@@ -113,5 +113,5 @@
 | 11-20 | 예소 | P2의 앞부분(빈 Next.js 앱 뼈대)을 Claude Code가 저장소 시작점에 넣었다. C1을 `npm test`로 확인하려면 뼈대가 먼저 있어야 했다 | 예소 결정. 그 뒤 Vercel 연결까지 끝나 P2의 끝났다는 기준(공개 주소에서 '공고대로')을 채웠다. 현준 쪽 Codex 검토에서도 확인(PR #2) |
 | 11-20 | 예소 (Claude Code가 확인) | Vercel이 예소 계정에 있어서 생기는 일 두 가지. ① 현준의 커밋은 배포가 막힐 수 있다(아직 해 보지 못함). 예소의 커밋은 Claude 표시가 붙어 있어도 배포됐다. ② 미리보기 주소는 Vercel 로그인이 있어야 열려서 현준은 볼 수 없다. AGENTS.md의 "화면 작업이면 미리보기 주소에서 직접 눌러 확인"을 현준이 지킬 방법이 필요하다 | 미정. 10시 통화에서 정하기 (누가 합칠지, 현준이 화면을 어디서 확인할지) |
 | 11-20 | 예소 (Claude Code가 확인) | Vercel 프로젝트의 Node 버전은 26.x다(새 프로젝트의 기본값). 저장소에는 24로 적혀 있었다 | `.nvmrc`와 README를 26으로 고침. Node 26에서 테스트와 빌드가 통과하는 것을 확인 |
-| 11-20 | 현준 (Codex 검토, PR #2) | Windows에서 `npm run build`가 Turbopack 오류 `Failed to write app endpoint /page`로 실패한다. main에서도, Node 24와 26 모두에서 같다. 테스트·린트·타입 검사는 통과한다. 예소 컴퓨터(Linux)와 Vercel에서는 빌드가 된다 | 원인 모름. 현준 컴퓨터의 오류 전체 글(`Caused by` 아래, panic log)과 `npm run dev`가 되는지를 확인해야 한다 |
+| 11-20 | 현준 (Codex 검토, PR #2) | Windows에서 `npm run build`가 Turbopack 오류 `Failed to write app endpoint /page`로 실패한다. main에서도, Node 24와 26 모두에서 같다. 테스트·린트·타입 검사는 통과한다. 예소 컴퓨터(Linux)와 Vercel에서는 빌드가 된다 | 원인 모름. 현준 컴퓨터의 오류 전체 글(`Caused by` 아래, panic log)과 `npm run dev`가 되는지를 확인해야 한다. 참고: Claude Code가 Linux에서 같은 오류 문구를 재현했다. 프로젝트 폴더 경로에 `#`가 있으면 난다(`webpack loader path ... is outside configured roots`). 한글·공백·괄호가 든 경로는 괜찮았다. 현준 컴퓨터의 원인이 이것인지는 아직 모른다 |
 | | | | |
