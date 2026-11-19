@@ -1,0 +1,169 @@
+import { describe, expect, it } from "vitest";
+import { judgeEntry, type EntryMark, type EntryValue } from "./entry";
+
+/** 공고에서 뽑은 경력 표기 하나를 만든다. */
+function mark(where: string, value: EntryValue, text: string): EntryMark {
+  return {
+    where,
+    value,
+    text,
+    sourceName: "공고 본문(잡코리아 게시본)",
+    asOf: "2026-11-20",
+  };
+}
+
+describe("판정 규칙 A: 신입 지원 가능", () => {
+  it("제목은 신입, 지원자격은 경력이면 ② 불일치이고 신입도 되는지 묻는다", () => {
+    const verdict = judgeEntry([
+      mark("제목", "신입가능", "[판교] 회계 담당자(신입)"),
+      mark("지원자격", "경력만", "경력 3년 이상"),
+    ]);
+
+    expect(verdict.code).toBe("CONFLICT");
+    expect(verdict.questions).toEqual([
+      "제목은 신입, 지원자격은 경력으로 되어 있는데, 신입도 지원할 수 있나요?",
+    ]);
+  });
+
+  it("경력이 먼저 나와도 질문은 뽑힌 순서대로 적는다", () => {
+    const verdict = judgeEntry([
+      mark("제목", "경력만", "경력직 채용"),
+      mark("지원자격", "신입가능", "신입 지원 가능"),
+    ]);
+
+    expect(verdict.questions).toEqual([
+      "제목은 경력, 지원자격은 신입으로 되어 있는데, 신입도 지원할 수 있나요?",
+    ]);
+  });
+
+  it("표기가 모두 신입이면 ① 확인이고 질문이 없다", () => {
+    const verdict = judgeEntry([
+      mark("제목", "신입가능", "2027년 신입 공채"),
+      mark("지원자격", "신입가능", "신입 및 경력 1년 이상"),
+    ]);
+
+    expect(verdict.code).toBe("CONFIRMED");
+    expect(verdict.questions).toEqual([]);
+    expect(verdict.reason).toContain("신입이 지원할 수 있습니다");
+  });
+
+  it("표기가 모두 경력이면 ① 확인이되, 이유에 신입은 대상이 아니라고 적는다", () => {
+    const verdict = judgeEntry([
+      mark("제목", "경력만", "경력직 채용"),
+      mark("지원자격", "경력만", "경력 3년 이상"),
+    ]);
+
+    expect(verdict.code).toBe("CONFIRMED");
+    expect(verdict.reason).toContain("신입은 지원 대상이 아닙니다");
+  });
+
+  it("한쪽은 신입, 다른 쪽은 경력 무관이면 서로 맞는 것으로 보아 ① 확인이다", () => {
+    const verdict = judgeEntry([
+      mark("제목", "신입가능", "신입 채용"),
+      mark("지원자격", "무관", "경력 무관"),
+    ]);
+
+    expect(verdict.code).toBe("CONFIRMED");
+    expect(verdict.reason).toContain("신입이 지원할 수 있습니다");
+  });
+
+  it("경력 무관과 경력이 섞이면 ② 불일치다", () => {
+    const verdict = judgeEntry([
+      mark("제목", "무관", "경력 무관"),
+      mark("지원자격", "경력만", "경력 5년 이상"),
+    ]);
+
+    expect(verdict.code).toBe("CONFLICT");
+    expect(verdict.questions).toEqual([
+      "제목은 경력 무관, 지원자격은 경력으로 되어 있는데, 신입도 지원할 수 있나요?",
+    ]);
+  });
+
+  it("표기가 없는 칸은 빼고, 표기가 있는 칸만으로 판정한다", () => {
+    const verdict = judgeEntry([
+      mark("제목", "표기없음", "[판교] 회계 담당자"),
+      mark("지원자격", "신입가능", "신입 지원 가능"),
+    ]);
+
+    expect(verdict.code).toBe("CONFIRMED");
+    expect(verdict.evidence.map((evidence) => evidence.text)).toEqual([
+      "신입 지원 가능",
+    ]);
+  });
+
+  it("표기가 없는 칸은 불일치를 만들지 않는다", () => {
+    const verdict = judgeEntry([
+      mark("제목", "표기없음", "회계 담당자 채용"),
+      mark("지원자격", "경력만", "경력 3년 이상"),
+    ]);
+
+    expect(verdict.code).toBe("CONFIRMED");
+  });
+
+  it("전부 표기가 없으면 ④ 근거 부족이고 신입도 되는지 묻는다", () => {
+    const verdict = judgeEntry([
+      mark("제목", "표기없음", "회계 담당자 채용"),
+      mark("지원자격", "표기없음", "관련 학과 졸업자"),
+    ]);
+
+    expect(verdict.code).toBe("NO_EVIDENCE");
+    expect(verdict.questions).toHaveLength(1);
+  });
+
+  it("뽑힌 문장이 하나도 없으면 ④ 근거 부족이다", () => {
+    const verdict = judgeEntry([]);
+
+    expect(verdict.code).toBe("NO_EVIDENCE");
+    expect(verdict.evidence).toEqual([]);
+  });
+
+  it("두 번째 게시본의 표기가 다르면 ② 불일치다", () => {
+    const verdict = judgeEntry([
+      mark("제목", "신입가능", "회계 담당자(신입)"),
+      mark("지원자격", "신입가능", "신입"),
+      mark("두 번째 게시본 지원자격", "경력만", "경력"),
+    ]);
+
+    expect(verdict.code).toBe("CONFLICT");
+    expect(verdict.questions).toEqual([
+      "제목은 신입, 두 번째 게시본 지원자격은 경력으로 되어 있는데, 신입도 지원할 수 있나요?",
+    ]);
+  });
+
+  it("근거에는 판정에 쓴 공고 문장을 원문 그대로, 출처와 기준일과 함께 싣는다", () => {
+    const verdict = judgeEntry([
+      {
+        where: "제목",
+        value: "신입가능",
+        text: "[판교] 회계 담당자(신입)",
+        sourceName: "공고 제목(잡코리아 게시본)",
+        sourceUrl: "https://example.com/posting/1",
+        asOf: "2026-11-20",
+      },
+      mark("지원자격", "경력만", "경력 3년 이상"),
+    ]);
+
+    expect(verdict.evidence).toEqual([
+      {
+        kind: "posting",
+        text: "[판교] 회계 담당자(신입)",
+        sourceName: "공고 제목(잡코리아 게시본)",
+        sourceUrl: "https://example.com/posting/1",
+        asOf: "2026-11-20",
+      },
+      {
+        kind: "posting",
+        text: "경력 3년 이상",
+        sourceName: "공고 본문(잡코리아 게시본)",
+        asOf: "2026-11-20",
+      },
+    ]);
+  });
+
+  it("조건은 entry이고, AI가 쓴 항목은 없다고 표시한다", () => {
+    const verdict = judgeEntry([mark("지원자격", "신입가능", "신입")]);
+
+    expect(verdict.condition).toBe("entry");
+    expect(verdict.aiWritten).toEqual([]);
+  });
+});
