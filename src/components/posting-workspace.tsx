@@ -156,7 +156,7 @@ function ConditionPicker({
   onChange: (condition: Condition) => void;
 }) {
   return (
-    <fieldset className="condition-picker" aria-describedby={issue ? "condition-error" : undefined}>
+    <fieldset className="condition-picker">
       <legend id="condition-title" tabIndex={-1}>확인할 조건</legend>
       <p className="section-hint">한 가지만 선택해 주세요</p>
       {issue && <p id="condition-error" className="field-error">{issue}</p>}
@@ -170,7 +170,8 @@ function ConditionPicker({
               value={id}
               checked={selected === id}
               aria-labelledby={`condition-label-${id}`}
-              aria-describedby={`condition-description-${id}`}
+              aria-invalid={issue ? true : undefined}
+              aria-describedby={`condition-description-${id}${issue ? " condition-error" : ""}`}
               onChange={() => onChange(id)}
             />
             <span className="condition-title" id={`condition-label-${id}`}>{title}</span>
