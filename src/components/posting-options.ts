@@ -1,4 +1,4 @@
-import type { Condition, VerdictCode } from "@/types";
+import type { Condition, Verdict, VerdictCode } from "@/types";
 
 export const views = [
   {
@@ -49,7 +49,7 @@ export const examples: readonly Example[] = [
   {
     id: "location",
     title: "근무지와 본사 주소",
-    posting: "물류 운영 담당자 채용\n근무지: 인천 서구 물류센터\n본사: 서울 영등포구\n고용형태: 정규직",
+    posting: "물류 운영 담당자 채용\n근무지: 인천 서해구 물류센터\n본사: 서울 영등포구\n고용형태: 정규직",
     condition: "location",
   },
   {
@@ -60,26 +60,23 @@ export const examples: readonly Example[] = [
   },
 ];
 
-type DemoScenario = {
-  id: VerdictCode;
-  label: string;
-  exampleId: string;
-  condition: Condition;
-  reason: string;
-  evidence: { source: string; quote: string }[];
-  questions: readonly string[];
+export const verdictLabels: Record<VerdictCode, string> = {
+  CONFIRMED: "① 근거로 확인",
+  CONFLICT: "② 출처 간 불일치",
+  NOT_COMPARABLE: "③ 기준이 달라 비교 곤란",
+  NO_EVIDENCE: "④ 공개 근거 부족",
 };
 
-export const demoScenarios: readonly DemoScenario[] = [
+export const demoScenarios: readonly (Verdict & { exampleId: string })[] = [
   {
-    id: "CONFLICT",
-    label: "출처 간 불일치",
+    code: "CONFLICT",
+    aiWritten: [],
     exampleId: "entry",
     condition: "entry",
     reason: "같은 직무인데 기준 공고는 경력 무관으로, 비교 공고는 경력 2년 이상으로 안내해요",
     evidence: [
-      { source: "기준 공고 · 지원자격", quote: "지원자격: 경력 무관" },
-      { source: "비교 공고 · 지원자격", quote: "지원자격: 관련 경력 2년 이상" },
+      { kind: "posting", sourceName: "기준 공고 · 지원자격", text: "지원자격: 경력 무관", asOf: "2026-11-20" },
+      { kind: "posting", sourceName: "비교 공고 · 지원자격", text: "지원자격: 관련 경력 2년 이상", asOf: "2026-11-20" },
     ],
     questions: [
       "지원자격이 게시본마다 다르게 적혀 있는데, 경력이 없는 신입도 지원할 수 있나요?",
@@ -88,26 +85,27 @@ export const demoScenarios: readonly DemoScenario[] = [
     ],
   },
   {
-    id: "CONFIRMED",
-    label: "근거로 확인",
+    code: "CONFIRMED",
+    aiWritten: [],
     exampleId: "location",
     condition: "location",
-    reason: "공고에 적힌 근무지와 예시 사업장 자료의 주소가 인천 서구로 일치해요",
+    reason: "공고에 적힌 근무지와 예시 사업장 자료의 주소가 인천 서해구로 일치해요. 서울 영등포구 본사와 다른 사업장이에요",
     evidence: [
-      { source: "기준 공고 · 근무지", quote: "근무지: 인천 서구 물류센터" },
-      { source: "예시 사업장 자료 · 사업장 주소", quote: "인천광역시 서구 물류센터" },
+      { kind: "posting", sourceName: "기준 공고 · 근무지", text: "근무지: 인천 서해구 물류센터", asOf: "2026-11-20" },
+      { kind: "official", sourceName: "예시 사업장 자료 · 사업장 주소", text: "인천광역시 서해구 물류센터", asOf: "2026-10-31" },
+      { kind: "official", sourceName: "예시 본사 자료 · 본사 주소", text: "서울특별시 영등포구", asOf: "2026-10-31" },
     ],
     questions: [],
   },
   {
-    id: "NOT_COMPARABLE",
-    label: "기준이 달라 비교 곤란",
+    code: "NOT_COMPARABLE",
+    aiWritten: [],
     exampleId: "pay",
     condition: "pay",
     reason: "예시 공시의 평균은 전체 직원의 급여예요. 이 직무의 제안 연봉을 알 수 있는 근거가 부족해요",
     evidence: [
-      { source: "기준 공고 · 급여", quote: "급여: 회사 내규에 따름" },
-      { source: "예시 공시 자료 · 전체 직원", quote: "1인당 연평균 급여 6,200만 원" },
+      { kind: "posting", sourceName: "기준 공고 · 급여", text: "급여: 회사 내규에 따름", asOf: "2026-11-20" },
+      { kind: "official", sourceName: "예시 공시 자료 · 전체 직원", text: "1인당 연평균 급여 6,200만 원", asOf: "2025-12-31" },
     ],
     questions: [
       "이 고객지원 직무의 기본 연봉 범위가 어떻게 되나요?",
@@ -116,14 +114,14 @@ export const demoScenarios: readonly DemoScenario[] = [
     ],
   },
   {
-    id: "NO_EVIDENCE",
-    label: "공개 근거 부족",
+    code: "NO_EVIDENCE",
+    aiWritten: [],
     exampleId: "entry",
     condition: "pay",
     reason: "두 게시본에 급여 금액이 없고 대조할 공개 자료도 제공되지 않았어요",
     evidence: [
-      { source: "기준 공고 · 급여", quote: "급여: 회사 내규에 따름" },
-      { source: "비교 공고 · 급여", quote: "급여: 회사 내규에 따름" },
+      { kind: "posting", sourceName: "기준 공고 · 급여", text: "급여: 회사 내규에 따름", asOf: "2026-11-20" },
+      { kind: "posting", sourceName: "비교 공고 · 급여", text: "급여: 회사 내규에 따름", asOf: "2026-11-20" },
     ],
     questions: [
       "공고에 적힌 회사 내규에 따라 이 직무에는 어느 정도의 연봉이 적용되나요?",

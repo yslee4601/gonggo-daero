@@ -1,79 +1,79 @@
 "use client";
 
 import { useState } from "react";
-import { conditions, demoScenarios, examples } from "./posting-options";
+import type { Verdict, VerdictCode } from "@/types";
+import { conditions, demoScenarios, verdictLabels } from "./posting-options";
 
-type Scenario = (typeof demoScenarios)[number];
-
-export function DemoResults({
-  scenario, onChange,
-}: {
-  scenario: Scenario;
-  onChange: (scenario: Scenario["id"]) => void;
+export function DemoPicker({ selected, onChange }: {
+  selected: VerdictCode;
+  onChange: (code: VerdictCode) => void;
 }) {
-  const [copyStatus, setCopyStatus] = useState<{ caseId: Scenario["id"]; text: string }>();
-  const caseTitle = examples.find((example) => example.id === scenario.exampleId)?.title;
-  const conditionTitle = conditions.find((condition) => condition.id === scenario.condition)?.title;
+  return (
+    <fieldset className="demo-picker">
+      <legend>판정 사례 선택</legend>
+      <div className="demo-options">
+        {demoScenarios.map((item) => (
+          <label className="demo-option" key={item.code}>
+            <input className="sr-only" type="radio" name="demo-scenario" value={item.code}
+              checked={item.code === selected} onChange={() => onChange(item.code)} />
+            <span>{verdictLabels[item.code]}</span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
+export function DemoResults({ verdict, subtitle }: { verdict: Verdict; subtitle?: string }) {
+  const [copyStatus, setCopyStatus] = useState("");
+  const conditionTitle = conditions.find((condition) => condition.id === verdict.condition)?.title;
 
   async function copyQuestions() {
     try {
-      await navigator.clipboard.writeText(scenario.questions.join("\n"));
-      setCopyStatus({ caseId: scenario.id, text: "질문을 복사했어요" });
+      await navigator.clipboard.writeText(verdict.questions.join("\n"));
+      setCopyStatus("질문을 복사했어요");
     } catch {
-      setCopyStatus({ caseId: scenario.id, text: "문장을 선택해 직접 복사해 주세요" });
+      setCopyStatus("문장을 선택해 직접 복사해 주세요");
     }
   }
 
   return (
-    <section className="demo-results" data-verdict={scenario.id} aria-labelledby="demo-title">
-      <fieldset className="demo-picker">
-        <legend>판정 사례 선택</legend>
-        <div className="demo-options">
-          {demoScenarios.map((item) => (
-            <label className="demo-option" key={item.id}>
-              <input className="sr-only" type="radio" name="demo-scenario" value={item.id}
-                checked={item.id === scenario.id} onChange={() => {
-                  setCopyStatus(undefined);
-                  onChange(item.id);
-                }} />
-              <span>{item.label}</span>
-            </label>
-          ))}
+    <div className="demo-layout">
+      <article className="demo-surface">
+        <h2>{conditionTitle}</h2>
+        {subtitle && <p className="demo-subtitle">{subtitle}</p>}
+        <div className="verdict-panel">
+          <strong>{verdictLabels[verdict.code]}</strong>
+          <p>{verdict.reason}</p>
+          {verdict.aiWritten.includes("reason") && <small>AI가 만든 설명</small>}
         </div>
-      </fieldset>
+        <h3 className="evidence-heading">공고 원문과 근거</h3>
+        <ul className="evidence-list">
+          {verdict.evidence.map(({ kind, sourceName, sourceUrl, text, asOf }, index) => (
+            <li key={index}>
+              <p className="evidence-source">
+                {sourceUrl && /^https?:\/\//i.test(sourceUrl) ? <a href={sourceUrl}>{sourceName}</a> : sourceName}
+                {" · "}{kind === "posting" ? "공고 기준일" : "자료 기준일"} <time dateTime={asOf}>{asOf}</time>
+              </p>
+              <blockquote>{text}</blockquote>
+            </li>
+          ))}
+        </ul>
+      </article>
 
-      <div className="demo-layout">
-        <article className="demo-surface">
-          <h2>{conditionTitle}</h2>
-          <p className="demo-subtitle">{caseTitle} · 자료 기준일 2026.11.20</p>
-          <div className="verdict-panel">
-            <strong>{scenario.label}</strong>
-            <p>{scenario.reason}</p>
-          </div>
-          <h3 className="evidence-heading">공고 원문과 근거</h3>
-          <ul className="evidence-list">
-            {scenario.evidence.map(({ source, quote }) => (
-              <li key={source}>
-                <p className="evidence-source">{source}</p>
-                <blockquote>{quote}</blockquote>
-              </li>
-            ))}
-          </ul>
-        </article>
-
-        <aside className="demo-question">
-          <h3>담당자에게 물어볼 질문</h3>
-          {scenario.questions.length > 0 ? (
-            <>
-              <ol className="question-list">
-                {scenario.questions.map((question) => <li key={question}>{question}</li>)}
-              </ol>
-              <button type="button" className="secondary-button" onClick={() => void copyQuestions()}>질문 복사</button>
-              <p className="copy-status" role="status">{copyStatus?.caseId === scenario.id ? copyStatus.text : ""}</p>
-            </>
-          ) : <p>이 조건은 공고와 근거 자료에서 확인했어요</p>}
-        </aside>
-      </div>
-    </section>
+      <aside className="demo-question">
+        <h3>담당자에게 물어볼 질문</h3>
+        {verdict.questions.length > 0 ? (
+          <>
+            {verdict.aiWritten.includes("questions") && <small>AI가 만든 설명</small>}
+            <ol className="question-list">
+              {verdict.questions.map((question) => <li key={question}>{question}</li>)}
+            </ol>
+            <button type="button" className="secondary-button" onClick={() => void copyQuestions()}>질문 복사</button>
+            <p className="copy-status" role="status">{copyStatus}</p>
+          </>
+        ) : <p>{verdict.code === "CONFIRMED" ? "이 조건은 공고와 근거 자료에서 확인했어요" : "제공된 질문이 없어요"}</p>}
+      </aside>
+    </div>
   );
 }

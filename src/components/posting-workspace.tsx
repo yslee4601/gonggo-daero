@@ -1,15 +1,14 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { DemoResults } from "./demo-results";
-import type { Condition } from "@/types";
+import { DemoPicker, DemoResults } from "./demo-results";
+import type { Condition, VerdictCode } from "@/types";
 import { conditions, demoScenarios, examples, views, type View } from "./posting-options";
 
 type Draft = { posting: string; comparison: string; condition: Condition | null };
 type TextField = "posting" | "comparison";
 type Issues = { posting?: string; condition?: string };
 type Example = (typeof examples)[number];
-type ScenarioId = (typeof demoScenarios)[number]["id"];
 
 const numberFormat = new Intl.NumberFormat("ko-KR");
 const emptyDraft: Draft = { posting: "", comparison: "", condition: null };
@@ -134,7 +133,7 @@ function PostingEditor({
             onClick={onToggle}
           >
             <span className="disclosure-icon" aria-hidden="true" />
-            {expanded ? "비교 공고 접기" : "다른 사이트의 같은 공고 추가"}
+            {expanded ? "비교 공고 접기" : draft.comparison.trim() ? "비교 공고 입력됨 · 펼치기" : "다른 사이트의 같은 공고 추가"}
           </button>
         )}
         <div className="optional-posting" id="optional-posting" hidden={!compare && !expanded}>
@@ -160,7 +159,7 @@ function ConditionPicker({
     <fieldset className="condition-picker" aria-describedby={issue ? "condition-error" : undefined}>
       <legend id="condition-title" tabIndex={-1}>확인할 조건</legend>
       <p className="section-hint">한 가지만 선택해 주세요</p>
-      {issue && <p id="condition-error" className="field-error" role="alert">{issue}</p>}
+      {issue && <p id="condition-error" className="field-error">{issue}</p>}
       <div className="condition-grid">
         {conditions.map(({ id, title, description }) => (
           <label className="condition-option" key={id} htmlFor={`condition-${id}`}>
@@ -171,7 +170,7 @@ function ConditionPicker({
               value={id}
               checked={selected === id}
               aria-labelledby={`condition-label-${id}`}
-              aria-describedby={`condition-description-${id}${issue ? " condition-error" : ""}`}
+              aria-describedby={`condition-description-${id}`}
               onChange={() => onChange(id)}
             />
             <span className="condition-title" id={`condition-label-${id}`}>{title}</span>
@@ -264,11 +263,11 @@ export function PostingWorkspace() {
   const [comparisonOpen, setComparisonOpen] = useState(false);
   const [step, setStep] = useState<1 | 2>(1);
   const [reviewing, setReviewing] = useState(false);
-  const [scenarioId, setScenarioId] = useState<ScenarioId | null>(null);
+  const [scenarioId, setScenarioId] = useState<VerdictCode | null>(null);
 
   const selectedView = views.find((option) => option.id === view) ?? views[0];
   const conditionTitle = conditions.find((option) => option.id === draft.condition)?.title;
-  const scenario = demoScenarios.find((item) => item.id === scenarioId);
+  const scenario = demoScenarios.find((item) => item.code === scenarioId);
   const currentExample = examples.find((example) =>
     example.posting === draft.posting && (example.comparison ?? "") === draft.comparison
   );
@@ -327,14 +326,14 @@ export function PostingWorkspace() {
     }
     setIssues({});
     if (draftScenario) {
-      openDemo(draftScenario.id);
+      openDemo(draftScenario.code);
       return;
     }
     setReviewing(true);
     focusAfterRender("review-title");
   }
 
-  function openDemo(id: ScenarioId) {
+  function openDemo(id: VerdictCode) {
     setScenarioId(id);
     focusAfterRender("demo-title");
   }
@@ -378,7 +377,11 @@ export function PostingWorkspace() {
           {guided && !reviewing && !scenario && <StepList current={step} onChange={moveToStep} />}
 
           {scenario ? (
-            <DemoResults scenario={scenario} onChange={setScenarioId} />
+            <section className="demo-results" aria-labelledby="demo-title">
+              <DemoPicker selected={scenario.code} onChange={setScenarioId} />
+              <DemoResults key={scenario.code} verdict={scenario}
+                subtitle={examples.find((example) => example.id === scenario.exampleId)?.title} />
+            </section>
           ) : reviewing ? (
             <InputReview draft={draft} conditionTitle={conditionTitle} onEdit={returnToForm} />
           ) : (

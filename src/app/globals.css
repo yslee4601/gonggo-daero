@@ -475,10 +475,7 @@ button:disabled { cursor: default; }
 .review-note { margin-top: 0.85rem; color: var(--muted); font-size: 0.9rem; }
 
 .workspace:has(.demo-results) { display: block; }
-.demo-results { --verdict: #9b3938; --verdict-soft: #fff1ef; }
-.demo-results[data-verdict="CONFIRMED"] { --verdict: #1d6548; --verdict-soft: #eaf4ec; }
-.demo-results[data-verdict="NOT_COMPARABLE"] { --verdict: #6e4a18; --verdict-soft: #fff4da; }
-.demo-results[data-verdict="NO_EVIDENCE"] { --verdict: #465774; --verdict-soft: #edf2f8; }
+.demo-results, .demo-layout { --verdict: #465774; --verdict-soft: #edf2f8; }
 .demo-subtitle { color: var(--muted); font-size: 0.9rem; }
 .demo-picker { min-width: 0; margin-bottom: 1rem; }
 .demo-picker legend { margin-bottom: 0.45rem; font-weight: 750; font-size: 0.9rem; }
