@@ -20,6 +20,17 @@ function folderWith(files: Record<string, unknown>): string {
   return dir;
 }
 
+/** data/companies 폴더에 회사 파일 몇 개가 든 임시 프로젝트를 만들고, 그 맨 위 폴더를 돌려준다. */
+function projectWith(files: Record<string, unknown>): string {
+  const root = folderWith({});
+  const dir = join(root, "data", "companies");
+  mkdirSync(dir, { recursive: true });
+  for (const [name, content] of Object.entries(files)) {
+    writeFileSync(join(dir, name), JSON.stringify(content, null, 2));
+  }
+  return root;
+}
+
 /** 점검 명령을 실제로 돌린다. */
 function check(args: string[], cwd = process.cwd()) {
   const result = spawnSync(process.execPath, [SCRIPT, ...args], {
@@ -127,18 +138,56 @@ describe("회사 파일 점검 명령 (npm run check:data)", () => {
     expect(result.status).toBe(0);
   });
 
+  it("파일 이름이 id와 다른 파일의 사실은 화면에 나가는 값으로 세지 않는다", () => {
+    const dir = folderWith({ "other-name.json": exampleCompany() });
+
+    const result = check([dir]);
+
+    expect(result.stdout).toMatch(/화면에 나가는 값 0개/);
+  });
+
   it("폴더를 적지 않으면 지금 위치의 data/companies를 점검한다", () => {
-    const root = folderWith({});
-    mkdirSync(join(root, "data", "companies"), { recursive: true });
-    writeFileSync(
-      join(root, "data", "companies", "example-co.json"),
-      JSON.stringify(exampleWithFact({ level: "공식" })),
-    );
+    const root = projectWith({
+      "example-co.json": exampleWithFact({ level: "공식" }),
+    });
 
     const result = check([], root);
 
     expect(result.stdout).toContain("facts[0].level");
     expect(result.status).toBe(1);
+  });
+});
+
+describe("정식 자료 폴더(data/companies) 점검", () => {
+  it("확인자가 없는 사실이 있으면 그 자리를 짚고 실패로 종료한다", () => {
+    const root = projectWith({
+      "example-co.json": exampleWithFact({ checkedBy: "", checkedOn: "" }),
+    });
+
+    const result = check([], root);
+
+    expect(result.stdout).toContain("facts[0].checkedBy");
+    expect(result.status).toBe(1);
+  });
+
+  it("폴더를 data/companies라고 직접 적어도 똑같이 실패로 종료한다", () => {
+    const root = projectWith({
+      "example-co.json": exampleWithFact({ checkedBy: "", checkedOn: "" }),
+    });
+
+    const result = check([join("data", "companies")], root);
+
+    expect(result.stdout).toContain("facts[0].checkedBy");
+    expect(result.status).toBe(1);
+  });
+
+  it("확인자가 모두 있는 파일만 있으면 정상 종료한다", () => {
+    const root = projectWith({ "example-co.json": exampleCompany() });
+
+    const result = check([], root);
+
+    expect(result.stdout).toContain("example-co.json");
+    expect(result.status).toBe(0);
   });
 });
 

@@ -302,6 +302,37 @@ describe("회사 사실 파일 경고", () => {
   });
 });
 
+describe("정식 자료로 검사할 때 (requireChecked)", () => {
+  it("확인자가 비어 있는 사실은 경고가 아니라 오류다", () => {
+    const company = withFact({ checkedBy: "", checkedOn: "" });
+
+    const result = checkCompany(company, { requireChecked: true });
+
+    expect(result.ok ? [] : result.errors.map((issue) => issue.path)).toEqual([
+      "facts[0].checkedBy",
+    ]);
+    expect(result.warnings).toEqual([]);
+  });
+
+  it("확인자가 빈칸뿐인 사실도 오류다", () => {
+    const company = withFact({ checkedBy: "   " });
+
+    const result = checkCompany(company, { requireChecked: true });
+
+    expect(result.ok ? [] : result.errors.map((issue) => issue.path)).toEqual([
+      "facts[0].checkedBy",
+    ]);
+  });
+
+  it("확인자가 모두 있는 파일은 그대로 통과한다", () => {
+    expect(checkCompany(example(), { requireChecked: true })).toEqual({
+      ok: true,
+      company: example(),
+      warnings: [],
+    });
+  });
+});
+
 describe("화면에 낼 사실 고르기", () => {
   it("확인자가 비어 있거나 빈칸뿐인 사실은 화면용 목록에서 빠진다", () => {
     const checked = { ...example().facts[0], value: "확인한 값" };

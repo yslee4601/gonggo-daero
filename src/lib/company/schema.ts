@@ -10,6 +10,15 @@ export type CompanyCheck =
   | { ok: true; company: Company; warnings: Issue[] }
   | { ok: false; errors: Issue[]; warnings: Issue[] };
 
+export interface CheckOptions {
+  /**
+   * 정식 자료(data/companies)를 볼 때 켠다.
+   * 확인자가 비어 있는 사실을 경고가 아니라 오류로 본다.
+   * 그 폴더에는 사람이 원문을 확인한 값만 들어가기 때문이다 (AGENTS.md 5번).
+   */
+  requireChecked?: boolean;
+}
+
 // 타입(src/types.ts)에 값이 늘거나 줄면 여기서 컴파일 오류가 나도록 Record로 둔다.
 const COMPANY_TYPES: Record<CompanyType, true> = {
   상장: true,
@@ -156,6 +165,7 @@ function checkFact(
   index: number,
   errors: Issue[],
   warnings: Issue[],
+  options: CheckOptions,
 ): void {
   const path = `facts[${index}]`;
   if (!isRecord(fact)) {
@@ -231,20 +241,33 @@ function checkFact(
     });
   }
   if (typeof fact.checkedBy === "string" && !isFilledString(fact.checkedBy)) {
-    warnings.push({
-      path: at(path, "checkedBy"),
-      message:
-        "확인자가 비어 있어 화면에 나가지 않습니다. 원문을 확인한 뒤 checkedBy와 checkedOn을 채워 주세요.",
-    });
+    if (options.requireChecked) {
+      errors.push({
+        path: at(path, "checkedBy"),
+        message:
+          "확인자가 비어 있습니다. 정식 자료에는 사람이 원문을 확인한 값만 둘 수 있습니다. 원문을 확인한 뒤 checkedBy와 checkedOn을 채워 주세요.",
+      });
+    } else {
+      warnings.push({
+        path: at(path, "checkedBy"),
+        message:
+          "확인자가 비어 있어 화면에 나가지 않습니다. 원문을 확인한 뒤 checkedBy와 checkedOn을 채워 주세요.",
+      });
+    }
   }
 }
 
-function checkFacts(value: unknown, errors: Issue[], warnings: Issue[]): void {
+function checkFacts(
+  value: unknown,
+  errors: Issue[],
+  warnings: Issue[],
+  options: CheckOptions,
+): void {
   if (!Array.isArray(value)) {
     errors.push({ path: "facts", message: "목록([ ])이어야 합니다. 없으면 []로 둡니다." });
     return;
   }
-  value.forEach((fact, index) => checkFact(fact, index, errors, warnings));
+  value.forEach((fact, index) => checkFact(fact, index, errors, warnings, options));
 }
 
 /**
@@ -261,9 +284,13 @@ export function showableFacts(company: Company): CompanyFact[] {
  * - errors: 틀이 틀린 곳. 하나라도 있으면 ok가 false이고 company를 주지 않는다.
  * - warnings: 틀은 맞지만 사람이 한 번 봐야 하는 곳. ok와는 상관없이 함께 준다.
  *
+ * 확인자가 비어 있는 사실은 보통 경고지만, requireChecked를 켜면 오류다.
  * 값이 사실인지는 보지 않는다. 그것은 사람이 원문에서 확인한다.
  */
-export function checkCompany(input: unknown): CompanyCheck {
+export function checkCompany(
+  input: unknown,
+  options: CheckOptions = {},
+): CompanyCheck {
   if (!isRecord(input)) {
     return {
       ok: false,
@@ -303,7 +330,9 @@ export function checkCompany(input: unknown): CompanyCheck {
     });
   }
   if (Object.hasOwn(input, "fair")) checkFair(input.fair, errors);
-  if (Object.hasOwn(input, "facts")) checkFacts(input.facts, errors, warnings);
+  if (Object.hasOwn(input, "facts")) {
+    checkFacts(input.facts, errors, warnings, options);
+  }
 
   if (errors.length > 0) return { ok: false, errors, warnings };
   return { ok: true, company: input as unknown as Company, warnings };
