@@ -4,6 +4,8 @@
 
 2026 대한민국 청년 CAREER FAIR AI 해커톤에 내는 프로젝트입니다 (팀 대조군).
 
+공개 주소: https://gonggo-daero.vercel.app
+
 ## 문서
 
 - [AGENTS.md](AGENTS.md): 사람과 AI가 함께 지키는 작업 규칙
@@ -14,7 +16,7 @@
 
 ## 내 컴퓨터에서 돌리기
 
-Node.js 24가 필요합니다. nvm을 쓴다면 이 폴더에서 `nvm use`로 맞출 수 있습니다.
+Node.js 26이 필요합니다. Vercel 배포 환경과 같은 버전입니다. nvm을 쓴다면 이 폴더에서 `nvm use`로 맞출 수 있습니다.
 
 ```bash
 npm install
