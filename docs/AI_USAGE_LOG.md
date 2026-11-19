@@ -18,6 +18,7 @@
 | 11-20 | Claude Code 2.1.328 (모델: Claude Fable 5.2) | 저장소를 만들고 킥오프 문서 5개를 올림(P1). 빈 Next.js 앱 뼈대를 만듦(P2의 앞부분): create-next-app 16.4.6으로 만든 틀에 첫 화면 '공고대로', Vitest 설정, `THIRD_PARTY.md` 초안을 더함. 테스트·코드 검사·타입 검사·빌드를 돌리고, 빌드한 화면에 '공고대로'가 나오는지 확인 | 예소: 뼈대를 Claude Code가 만들기로 결정, GitHub 로그인 승인, Node 설치 방식 선택. ☐ 예소가 직접 실행해 화면 확인 ☐ 현준이 뼈대 확인 | main의 첫 두 커밋 |
 | 11-20 | Claude Code 2.1.328 (모델: Claude Fable 5.2) | C1: 기준 문서 7장을 `src/types.ts`로 옮기고, 회사 사실 파일 검사기(`src/lib/company/schema.ts`)와 점검 명령(`npm run check:data`)을 만듦. 테스트를 먼저 쓰고 실패하는 것을 본 뒤 구현함(테스트 103개). 검사기를 일부러 망가뜨려 테스트가 잡는지 확인. 타입이 기준 문서와 같은지 컴파일러로 대조. Codex 검토 의견 2건을 재현한 뒤 고침 | 예소: C1을 Claude Code에 지시, Codex 검토 의견이 맞으면 고치라고 지시. ☐ 기준 문서에 없어 Claude가 정한 해석을 두 사람이 확인(PR 설명에 목록) ☐ 현준이 자료 약속 확인 ☐ 예소가 직접 실행 | 가지 `c1-types-company-schema`의 PR |
 | 11-20 | Claude Code 2.1.328 (모델: Claude Fable 5.2) | Vercel 연결 뒤 점검: 공개 주소에 '공고대로'가 뜨는지, 프로젝트 설정과 배포 상태가 어떤지 확인. Vercel 안내문(get-started)에 따라 Vercel CLI를 설치하고 플러그인·MCP 연결을 확인. `.nvmrc`와 README를 Node 26으로 고침 | 예소: 자기 계정으로 Vercel 프로젝트를 만들고 저장소를 연결해 배포함. Vercel CLI 로그인을 승인. ☐ 현준의 커밋이 배포되는지, 현준이 화면을 어디서 확인할지 두 사람이 정하기 | 가지 `p2-vercel-node26`의 PR |
+| 11-20 | Codex | 공고 입력 시안 3개와 판정 예시 4개를 구현하고 팀 공용 타입에 맞춤 | 현준이 여러 시안을 직접 전환하는 방식과 별도 UI PR을 요청함 | 가지 `u1-posting-workspace`의 PR |
 | | | | | |
 
 ## 서비스 안에서 쓰는 AI
