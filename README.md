@@ -20,6 +20,7 @@ Node.js 24가 필요합니다. nvm을 쓴다면 이 폴더에서 `nvm use`로 �
 npm install
 npm run dev        # http://localhost:3000 에서 화면 보기
 npm test           # 테스트
+npm run check:data # 회사 사실 파일(data/companies) 점검
 npm run lint       # 코드 검사
 npm run typecheck  # 타입 검사
 npm run build      # 배포용 빌드
