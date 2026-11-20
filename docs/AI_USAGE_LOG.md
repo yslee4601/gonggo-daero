@@ -29,6 +29,8 @@
 | 11-20 | Codex (모델 GPT-6.1 Sol, 세션 메타데이터 `gpt-6.1-sol`, CLI 0.169.1) | PR #7 검증 기록의 누락된 모델명을 해당 채팅의 세션 메타데이터로 확인해 보완. THIRD_PARTY에 기존 앱 하위 의존성 2개의 사용 결정과 출처를 기록하고 개발 도구 5개와 구분. 이미 수정·CI 통과한 빌드·자료 검사 및 단일 라이선스 객체 처리 리뷰 스레드를 Resolve 처리 | 현준이 Next.js에 딸려오는 앱 의존성 2개를 받아들이기로 결정하고 미처리 리뷰의 Resolve를 요청. 사용 수용은 원문·배포 조건 확인 완료로 기록하지 않으며, 새 패키지는 추가하지 않음 | [PR #7](https://github.com/yslee4601/gonggo-daero/pull/7) |
 | | | | | |
 
+2026-11-20 추가 검토 — Codex (모델 GPT-6.1 Sol, CLI 0.169.1): PR #7의 두 앱 하위 의존성 파일 확인 상태를 보완했다. `caniuse-lite`는 설치된 package.json과 LICENSE를 대조했고, Linux sharp 패키지는 별도 검증 폴더에 설치해 package.json과 README를 읽었으나 LICENSE가 없어 미검증으로 유지했다. 사람의 사용 결정과 배포 조건 확인을 구분하고 개발 도구 5개는 그대로 뒀다. 현준이 지적 반영·push를 요청했다. CodeRabbit Auto 설정이 PR head를 읽는 공식 동작과 PR #7의 설정 파일 누락을 확인해, PR #5에서 main에 병합한 `.coderabbit.yaml`을 그대로 동기화했다. 근거: [PR #7](https://github.com/yslee4601/gonggo-daero/pull/7), [CodeRabbit 설정 브랜치 안내](https://docs.coderabbit.ai/configuration/branch).
+
 ## 서비스 안에서 쓰는 AI
 
 | 쓰는 곳 | 모델 | 하는 일 | 사람·코드가 막는 장치 |

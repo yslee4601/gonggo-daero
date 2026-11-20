@@ -44,12 +44,17 @@
 **앱 의존성 2개 — 사용 수용 (현준, 2026-11-20).** 기존 Next.js가 끌어오는
 하위 패키지이므로 두 패키지를 유지하기로 결정했다. 새 직접 의존성을 추가한 것은 아니다.
 AGENTS.md 9번의 느슨한 허가 조건 원칙에 대해 이 두 기존 하위 패키지에 한정한 예외로 기록한다.
-사용 결정과 사람이 라이선스 원문·배포 조건을 확인하는 일은 구분한다. 원문 확인 완료 여부는 아직 기록되지 않았다.
+사용 결정과 라이선스 원문·배포 조건 확인은 구분한다. 다음 상태는 2026-11-20 Codex가
+설치 원본을 대조한 결과이며, 사람이 배포 조건을 확인했다는 기록은 아니다.
 
-| 패키지 | 버전 | 선언된 허가 조건 | 용도 | 원본 저장소 |
+| 패키지 | 버전 | 선언된 허가 조건 | 파일 확인 상태 | 원본 저장소 |
 |---|---|---|---|---|
-| @img/sharp-libvips-linux-x64 | 1.3.4 | LGPL-3.0-or-later | 앱 의존성 | https://github.com/lovell/sharp-libvips |
-| caniuse-lite | 1.0.30001826 | CC-BY-4.0 | 앱 의존성 | https://github.com/browserslist/caniuse-lite |
+| @img/sharp-libvips-linux-x64 | 1.3.4 | LGPL-3.0-or-later (선언만 확인·미검증) | 별도 검증 폴더에 설치 훅 없이 설치한 원본의 package.json 선언 확인. LICENSE 파일이 없어 원문 검증 미완료 | https://github.com/lovell/sharp-libvips |
+| caniuse-lite | 1.0.30001826 | CC-BY-4.0 | 프로젝트에 설치된 package.json과 LICENSE의 Attribution 4.0 International 문구 대조 완료(AI). 사람의 배포 조건 확인 대기 | https://github.com/browserslist/caniuse-lite |
+
+Linux 전용 sharp 패키지는 프로젝트 의존성을 바꾸지 않고 검증 폴더에서 플랫폼 검사만
+건너뛰어 설치했으며 실행하지 않았다. README의 Licensing 절도 읽었으나 LICENSE 원문 확인을
+대신하지 않으므로 이 패키지는 **미검증**으로 유지한다.
 
 **개발 도구 5개 — 원문 확인 대기.** 아래는 보고서의 선언 정보이며, 이번 두 앱 의존성의
 사용 결정에 포함하지 않는다. 원문·배포 조건 검토와 사용 승인 완료 여부는 아직 기록되지 않았다.
