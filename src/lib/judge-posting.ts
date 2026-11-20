@@ -316,8 +316,10 @@ function groupBy(marks: LocationMark[], key: (mark: LocationMark) => string): Lo
  * (가) 한 문장: AI가 한 문장을 지역마다 나눠 답한 경우 ('인천, 부산, 강원' → 후보 셋. 실제 호출에서 확인).
  * (나) 한 칸의 여러 줄: 같은 출처의 같은 칸 안에서, 곳만 적은 줄들이 서로 다른 곳을 적은 경우
  *      ('근무지' 아래에 '- 부산 남구', '- 경남 하동군'. 실제 호출에서 ②가 나오던 모양). acrossLines가 true다.
- *      스스로 근무지라고 말하는 문장('근무지: 서울 강남구', '청주시 사업장에서 근무합니다')은 목록의 줄로 보지 않는다.
- *      그런 문장끼리 다른 곳을 적었으면 엔진이 ②로 알린다. 줄바꿈이 아니라 문장이 무엇을 말하는지로 가른다.
+ *      스스로 근무지라고 말하는 문장('근무지: 서울 강남구', '청주시 사업장에서 근무합니다')끼리만 다를 때는
+ *      목록이 아니다. 엔진이 ②로 알린다. 줄바꿈이 아니라 문장이 무엇을 말하는지로 가른다.
+ *      곳만 적은 줄이 하나라도 있으면, 같은 칸의 근무지라고 말하는 줄도 그 목록의 줄로 본다
+ *      ('근무지: 부산 남구 (본사)' 아래에 '경남 하동군'을 이어 적은 모양은 목록의 첫 줄에 칸 이름이 붙은 것이다).
  *
  * 기준 공고와 두 번째 게시본, 제목과 근무지 칸은 서로 다른 칸이라 묶지 않는다. 그 사이의 불일치는 엔진이 ②로 알린다.
  * (가)의 문장을 뺀 나머지로 (나)를 본다. 그래서 '근무지: 성남시 분당구' 한 줄과 '배치 가능 지역: 서울, 부산' 한 줄이
@@ -333,9 +335,10 @@ function placesListed(
   let acrossLines = false;
   const rest = marks.filter((mark) => !listed.has(mark));
   for (const field of groupBy(rest, fieldKey)) {
-    const items = field.filter((mark) => !STATES_WORKPLACE.test(mark.text));
-    if (!pointApart(items)) continue;
-    items.forEach((mark) => listed.add(mark));
+    // 곳만 적은 줄이 없으면(모두 근무지라고 말하는 문장이면) 목록이 아니다.
+    if (field.every((mark) => STATES_WORKPLACE.test(mark.text))) continue;
+    if (!pointApart(field)) continue;
+    field.forEach((mark) => listed.add(mark));
     acrossLines = true;
   }
   if (listed.size === 0) return undefined;
