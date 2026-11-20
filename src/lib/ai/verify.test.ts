@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { verifyEntry, verifyLocation } from "./verify";
+import { verifyEmployment, verifyEntry, verifyLocation } from "./verify";
 
 // 공고 글은 모두 지어낸 것이고, 연락처는 이미 가려진 상태다.
 const POSTING = [
@@ -356,5 +356,192 @@ describe("원문 일치 검사 — 지역과 본사·협의를 한 문장에 적
     expect(marks).toHaveLength(1);
     expect(marks[0].vague).toBe("협의");
     expect(marks[0]).not.toHaveProperty("sido");
+  });
+});
+
+describe("원문 일치 검사 — 고용형태·전환", () => {
+  // 지어낸 공고 글
+  const JOB = [
+    "회계 담당자 정규직 채용",
+    "고용형태: 계약직(정규직 전환 가능)",
+    "인턴 6개월 근무 후 평가 80점 이상이면 정규직 전환",
+    "근무형태: 정직원",
+    "기간제 근로자 모집",
+    "우수자는 정규직전환",
+    "복리후생: 4대 보험",
+  ].join("\n");
+  const JOB_TEXTS = { posting: JOB };
+  const candidate = (where: string, text: string, value: unknown, conversion: unknown = "") => ({
+    source: "posting",
+    where,
+    text,
+    value,
+    conversion,
+  });
+
+  it("원문에 있고 형태 말이 적힌 문장은 판정 재료가 된다", () => {
+    const { marks, dropped } = verifyEmployment(
+      [candidate("제목", "회계 담당자 정규직 채용", "정규직")],
+      JOB_TEXTS,
+      AS_OF,
+    );
+
+    expect(marks).toEqual([
+      {
+        where: "제목",
+        text: "회계 담당자 정규직 채용",
+        value: "정규직",
+        sourceName: "공고 본문(붙여넣은 글)",
+        asOf: AS_OF,
+      },
+    ]);
+    expect(dropped).toEqual([]);
+  });
+
+  it("원문에 없는 지어낸 문장은 버린다", () => {
+    const { marks, dropped } = verifyEmployment(
+      [candidate("고용형태", "고용형태: 정규직", "정규직")],
+      JOB_TEXTS,
+      AS_OF,
+    );
+
+    expect(marks).toEqual([]);
+    expect(dropped).toEqual([{ text: "고용형태: 정규직", reason: "not-in-posting" }]);
+  });
+
+  it("허용 목록 밖의 값이나 위치는 버린다", () => {
+    const { marks, dropped } = verifyEmployment(
+      [
+        candidate("고용형태", "기간제 근로자 모집", "임시직"),
+        candidate("지원자격", "기간제 근로자 모집", "계약직"),
+        candidate("고용형태", "기간제 근로자 모집", "계약직", "아마도"),
+        candidate("고용형태", "기간제 근로자 모집", "계약직", 3),
+      ],
+      JOB_TEXTS,
+      AS_OF,
+    );
+
+    expect(marks).toEqual([]);
+    expect(dropped.map((item) => item.reason)).toEqual(["bad-value", "bad-value", "bad-value", "bad-value"]);
+  });
+
+  it("'정직원'은 정규직, '기간제'는 계약직 말로 본다", () => {
+    const { marks } = verifyEmployment(
+      [
+        candidate("고용형태", "근무형태: 정직원", "정규직"),
+        candidate("본문", "기간제 근로자 모집", "계약직"),
+      ],
+      JOB_TEXTS,
+      AS_OF,
+    );
+
+    expect(marks.map((mark) => mark.value)).toEqual(["정규직", "계약직"]);
+  });
+
+  it("문장에 형태 말이 없는데 그 형태라고 하면 후보를 버린다", () => {
+    const { marks, dropped } = verifyEmployment(
+      [
+        candidate("본문", "기간제 근로자 모집", "인턴"),
+        candidate("고용형태", "근무형태: 정직원", "계약직"),
+        candidate("고용형태", "고용형태: 계약직(정규직 전환 가능)", "인턴", "기준없음"),
+      ],
+      JOB_TEXTS,
+      AS_OF,
+    );
+
+    expect(marks).toEqual([]);
+    expect(dropped).toEqual([
+      { text: "기간제 근로자 모집", reason: "value-not-in-text", field: "value" },
+      { text: "근무형태: 정직원", reason: "value-not-in-text", field: "value" },
+      { text: "고용형태: 계약직(정규직 전환 가능)", reason: "value-not-in-text", field: "value" },
+    ]);
+  });
+
+  it("'정규직 전환'의 정규직만 있는 문장을 정규직이라고 하면 버린다", () => {
+    const { marks, dropped } = verifyEmployment(
+      [
+        candidate("고용형태", "고용형태: 계약직(정규직 전환 가능)", "정규직", "기준없음"),
+        candidate("본문", "우수자는 정규직전환", "정규직", "기준없음"),
+      ],
+      JOB_TEXTS,
+      AS_OF,
+    );
+
+    expect(marks).toEqual([]);
+    expect(dropped.map((item) => [item.reason, item.field])).toEqual([
+      ["value-not-in-text", "value"],
+      ["value-not-in-text", "value"],
+    ]);
+  });
+
+  it("'정규직 전환' 밖에도 정규직이 적혀 있으면 정규직으로 받는다", () => {
+    const posting = "정규직 채용이며 수습 후 정규직 전환";
+    const { marks } = verifyEmployment(
+      [candidate("본문", posting, "정규직", "기준없음")],
+      { posting },
+      AS_OF,
+    );
+
+    expect(marks.map((mark) => mark.value)).toEqual(["정규직"]);
+  });
+
+  it("'기타'와 '표기없음'은 형태 말을 찾지 않는다", () => {
+    const { marks } = verifyEmployment(
+      [
+        candidate("본문", "기간제 근로자 모집", "기타"),
+        candidate("본문", "우수자는 정규직전환", "표기없음", "기준없음"),
+      ],
+      JOB_TEXTS,
+      AS_OF,
+    );
+
+    expect(marks.map((mark) => mark.value)).toEqual(["기타", "표기없음"]);
+  });
+
+  it("전환 문장의 기준 표시는 그대로 둔다", () => {
+    const { marks } = verifyEmployment(
+      [
+        candidate("고용형태", "고용형태: 계약직(정규직 전환 가능)", "계약직", "기준없음"),
+        candidate("본문", "인턴 6개월 근무 후 평가 80점 이상이면 정규직 전환", "인턴", "기준있음"),
+      ],
+      JOB_TEXTS,
+      AS_OF,
+    );
+
+    expect(marks.map((mark) => mark.conversion)).toEqual(["기준없음", "기준있음"]);
+  });
+
+  it("빈 전환 값은 없는 것으로 본다", () => {
+    const { marks } = verifyEmployment(
+      [candidate("제목", "회계 담당자 정규직 채용", "정규직", "")],
+      JOB_TEXTS,
+      AS_OF,
+    );
+
+    expect(marks[0]).not.toHaveProperty("conversion");
+  });
+
+  it("문장에 '전환'이 없는데 전환을 말한다고 하면 전환 값만 지우고 문장은 남긴다", () => {
+    const { marks, dropped } = verifyEmployment(
+      [candidate("본문", "기간제 근로자 모집", "계약직", "기준없음")],
+      JOB_TEXTS,
+      AS_OF,
+    );
+
+    expect(marks).toHaveLength(1);
+    expect(marks[0].value).toBe("계약직");
+    expect(marks[0]).not.toHaveProperty("conversion");
+    expect(dropped).toEqual([{ text: "기간제 근로자 모집", reason: "value-not-in-text", field: "conversion" }]);
+  });
+
+  it("두 번째 게시본에서 뽑은 문장은 '두 번째 게시본'을 붙인다", () => {
+    const { marks } = verifyEmployment(
+      [{ source: "comparison", where: "고용형태", text: "근무형태: 인턴", value: "인턴", conversion: "" }],
+      { posting: JOB, comparison: "근무형태: 인턴" },
+      AS_OF,
+    );
+
+    expect(marks[0].where).toBe("두 번째 게시본 고용형태");
+    expect(marks[0].sourceName).toBe("두 번째 게시본(붙여넣은 글)");
   });
 });

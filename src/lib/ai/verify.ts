@@ -3,6 +3,7 @@
  * AI가 뽑았다는 문장을 가린 원문에서 글자 그대로 찾고, 없으면 버린다.
  * 값은 정해진 목록 안의 것만 받는다. 판정은 하지 않는다 (src/engine이 한다).
  */
+import type { EmploymentMark, EmploymentValue } from "@/engine/employment";
 import type { EntryMark, EntryValue } from "@/engine/entry";
 import type { LocationMark } from "@/engine/location";
 
@@ -27,6 +28,15 @@ export interface LocationCandidate {
   vague?: "본사" | "협의";
 }
 
+/** AI가 돌려준 고용형태·전환 후보 하나 (검사 전) */
+export interface EmploymentCandidate {
+  source: CandidateSource;
+  where: "제목" | "고용형태" | "본문";
+  text: string;
+  value: EmploymentValue;
+  conversion?: "기준있음" | "기준없음";
+}
+
 export type DropReason =
   /** 틀(객체, 글자 text)에 맞지 않는다 */
   | "bad-shape"
@@ -36,14 +46,17 @@ export type DropReason =
   | "too-short"
   /** 그 출처의 원문에 글자 그대로 없다 */
   | "not-in-posting"
-  /** 문장은 남기고, 문장에 없는 값 하나만 지웠다 */
+  /**
+   * 문장에 없는 값이다. 대개 문장은 남기고 그 값 하나만 지운다.
+   * 고용형태의 value는 판정의 중심이라, 문장에 그 형태 말이 없으면 후보를 통째로 버린다.
+   */
   | "value-not-in-text";
 
 export interface Dropped {
   text: string;
   reason: DropReason;
-  /** value-not-in-text일 때 지운 값 이름 */
-  field?: "sido" | "sigungu" | "vague";
+  /** value-not-in-text일 때 문장에 없던 값 이름 */
+  field?: "sido" | "sigungu" | "vague" | "value" | "conversion";
 }
 
 export interface SourceTexts {
@@ -68,6 +81,19 @@ const ENTRY_WHERE: readonly string[] = ["제목", "지원자격"];
 const ENTRY_VALUES: readonly string[] = ["신입가능", "경력만", "무관", "표기없음"];
 const LOCATION_WHERE: readonly string[] = ["제목", "근무지", "본문"];
 const VAGUE: readonly string[] = ["본사", "협의"];
+const EMPLOYMENT_WHERE: readonly string[] = ["제목", "고용형태", "본문"];
+const EMPLOYMENT_VALUES: readonly string[] = ["정규직", "계약직", "인턴", "기타", "표기없음"];
+const CONVERSIONS: readonly string[] = ["기준있음", "기준없음"];
+
+/**
+ * 형태마다 문장에 있어야 하는 말. 하나라도 있어야 그 형태로 받는다 (AI가 형태를 지어내지 못하게).
+ * "기타"와 "표기없음"은 말이 정해져 있지 않아 찾지 않는다.
+ */
+const EMPLOYMENT_WORDS: Partial<Record<EmploymentValue, readonly string[]>> = {
+  정규직: ["정규직", "정직원"],
+  계약직: ["계약직", "기간제"],
+  인턴: ["인턴"],
+};
 
 /** 연속된 공백(띄어쓰기·탭·줄바꿈)을 하나로 줄이고 앞뒤를 자른다. 그 밖에는 바꾸지 않는다. */
 export function collapseSpace(text: string): string {
@@ -221,6 +247,60 @@ export function verifyLocation(
       delete regionOnly.vague;
       marks.push(regionOnly, { ...markBase(checked, asOf), vague: mark.vague });
       continue;
+    }
+    marks.push(mark);
+  }
+  return { marks, dropped };
+}
+
+/**
+ * 문장이 그 형태를 지금의 고용형태로 적고 있는지 본다.
+ * '정규직 전환'의 '정규직'은 전환한 뒤의 형태라서, 정규직 말이 그것뿐이면 정규직 표기로 보지 않는다
+ * (예: '계약직(정규직 전환 가능)'을 AI가 정규직이라고 답한 경우).
+ */
+function statesForm(value: EmploymentValue, text: string): boolean {
+  const words = EMPLOYMENT_WORDS[value];
+  if (words === undefined) return true;
+  const compact = text.replace(/\s/g, "");
+  const checked = value === "정규직" ? compact.replaceAll("정규직전환", "") : compact;
+  return words.some((word) => checked.includes(word));
+}
+
+/**
+ * 고용형태·전환 후보를 검사해 판정 재료로 바꾼다.
+ * - 형태(value)는 허용 목록 안이어야 하고, 정규직·계약직·인턴이면 그 말이 문장에 있어야 한다.
+ *   없으면 후보를 버린다 ('value-not-in-text', field "value").
+ * - 전환 표시(conversion)는 문장에 '전환'이 있어야 한다. 없으면 그 값만 지우고 문장은 남긴다.
+ */
+export function verifyEmployment(
+  candidates: readonly unknown[],
+  texts: SourceTexts,
+  asOf: string,
+): Verified<EmploymentMark> {
+  const marks: EmploymentMark[] = [];
+  const dropped: Dropped[] = [];
+  for (const raw of candidates) {
+    const checked = checkCommon(raw, EMPLOYMENT_WHERE, texts, dropped);
+    if (!checked) continue;
+    const value = checked.item.value;
+    const conversion = optionalString(checked.item.conversion);
+    if (
+      typeof value !== "string" ||
+      !EMPLOYMENT_VALUES.includes(value) ||
+      conversion === null ||
+      (conversion !== undefined && !CONVERSIONS.includes(conversion))
+    ) {
+      dropped.push({ text: checked.text, reason: "bad-value" });
+      continue;
+    }
+    if (!statesForm(value as EmploymentValue, checked.text)) {
+      dropped.push({ text: checked.text, reason: "value-not-in-text", field: "value" });
+      continue;
+    }
+    const mark: EmploymentMark = { ...markBase(checked, asOf), value: value as EmploymentValue };
+    if (conversion !== undefined) {
+      if (checked.text.includes("전환")) mark.conversion = conversion as "기준있음" | "기준없음";
+      else dropped.push({ text: checked.text, reason: "value-not-in-text", field: "conversion" });
     }
     marks.push(mark);
   }

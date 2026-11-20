@@ -8,7 +8,7 @@
 import type { AskModel, AskRequest } from "./client";
 import type { SourceTexts } from "./verify";
 
-export type ExtractCondition = "entry" | "location";
+export type ExtractCondition = "entry" | "location" | "employment";
 
 const COMMON_RULES = `당신은 채용공고에서 문장을 찾아 옮기는 일만 합니다. 판정이나 평가는 하지 않습니다.
 
@@ -57,6 +57,30 @@ const LOCATION_RULES = `${COMMON_RULES}
 - 한 문장에 지역이 여러 곳 적혀 있으면(예: '인천, 부산, 강원'), 지역마다 후보를 하나씩 만들고 text에는 그 문장을 똑같이 적습니다. sido나 sigungu 하나에 여러 지역을 함께 적지 않습니다.
 '연봉 협의', '급여 협의', '입사일 협의'처럼 근무지가 아닌 것의 협의는 "협의"가 아닙니다. 그런 문장은 근무지 문장이 아니므로 옮기지 않습니다.
 값은 문장에 적힌 글자만 씁니다. 주소를 보고 시·도를 짐작해 채우거나, 줄임말을 늘려 쓰지 않습니다.`;
+
+const EMPLOYMENT_RULES = `${COMMON_RULES}
+
+찾을 것: 어떤 고용형태로 뽑는지 적은 문장과, 정규직 전환을 말하는 문장.
+- 고용형태(근무형태, 채용형태, 고용구분) 칸의 문장 → where "고용형태".
+- 제목에 고용형태 말이 있으면 → where "제목". 제목은 공고의 첫 줄(공고 이름)입니다. 고용형태 말이 없는 제목은 옮기지 않습니다.
+- 그 밖의 본문에서 고용형태나 정규직 전환을 말하는 문장 → where "본문".
+- 칸 이름만 있는 줄(예: '고용형태', '근무형태')은 옮기지 않습니다. 그 칸에 적힌 내용을 옮깁니다.
+- 복리후생, 회사 소개, 급여 문장은 고용형태 문장이 아닙니다. 옮기지 않습니다.
+두 번째 게시본이 있으면 같은 항목을 거기서도 찾습니다.
+
+value는 다음 중 하나입니다.
+- "정규직": 예: '정규직', '정직원'.
+- "계약직": 예: '계약직', '기간제'.
+- "인턴": 예: '인턴', '청년인턴', '체험형 인턴', '채용형 인턴'.
+- "기타": 무기계약직, 파견, 프리랜서, 아르바이트처럼 그 밖의 형태.
+- "표기없음": 정규직 전환만 말하고 지금의 고용형태는 적지 않은 문장.
+'정규직 전환'의 '정규직'은 지금의 고용형태가 아닙니다. 전환한 뒤의 형태입니다. 예: '계약직(정규직 전환 가능)' → value "계약직", conversion "기준없음". '인턴 6개월 근무 후 평가 80점 이상이면 정규직 전환' → value "인턴", conversion "기준있음".
+
+conversion은 다음 중 하나입니다.
+- 빈 글자: 문장이 정규직 전환을 말하지 않는다.
+- "기준있음": 정규직 전환을 말하고, 전환 조건·시기·심사 방법 가운데 하나라도 구체적으로 적혀 있다.
+- "기준없음": 정규직 전환을 말하지만, '전환 가능', '우수자 전환'처럼 기준이 적혀 있지 않다.
+한 문장에 고용형태가 여러 가지 적혀 있으면(예: '정규직, 계약직'), 형태마다 후보를 하나씩 만들고 text에는 그 문장을 똑같이 적습니다. value 하나에 여러 형태를 함께 적지 않습니다.`;
 
 const SOURCE_SCHEMA = { type: "string", enum: ["posting", "comparison"] };
 
@@ -110,6 +134,29 @@ const LOCATION_SCHEMA = {
   additionalProperties: false,
 };
 
+const EMPLOYMENT_SCHEMA = {
+  type: "object",
+  properties: {
+    candidates: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          source: SOURCE_SCHEMA,
+          where: { type: "string", enum: ["제목", "고용형태", "본문"] },
+          text: { type: "string", description: "공고에 적힌 글자 그대로의 문장" },
+          value: { type: "string", enum: ["정규직", "계약직", "인턴", "기타", "표기없음"] },
+          conversion: { type: "string", enum: ["기준있음", "기준없음", ""] },
+        },
+        required: ["source", "where", "text", "value", "conversion"],
+        additionalProperties: false,
+      },
+    },
+  },
+  required: ["candidates"],
+  additionalProperties: false,
+};
+
 const SETTINGS: Record<
   ExtractCondition,
   { system: string; schema: Record<string, unknown>; ask: string }
@@ -123,6 +170,11 @@ const SETTINGS: Record<
     system: LOCATION_RULES,
     schema: LOCATION_SCHEMA,
     ask: "위 글에서 근무지 문장을 찾아 주세요.",
+  },
+  employment: {
+    system: EMPLOYMENT_RULES,
+    schema: EMPLOYMENT_SCHEMA,
+    ask: "위 글에서 고용형태와 정규직 전환 문장을 찾아 주세요.",
   },
 };
 

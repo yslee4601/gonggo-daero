@@ -14,7 +14,7 @@ function itemProperties(request: AskRequest): Record<string, { enum?: string[] }
 }
 
 describe("AI 요청 만들기 — 공통 지시", () => {
-  it.each(["entry", "location"] as const)("%s 지시문은 원문 그대로 옮기고 지어내지 말라고 한다", (condition) => {
+  it.each(["entry", "location", "employment"] as const)("%s 지시문은 원문 그대로 옮기고 지어내지 말라고 한다", (condition) => {
     const { system } = buildExtractRequest(condition, { posting: POSTING });
 
     expect(system).toContain("글자 그대로");
@@ -207,5 +207,73 @@ describe("AI 요청 만들기 — 실제 AI 호출에서 찾은 것", () => {
 
   it("근무지 지시문은 한 문장에 지역이 여러 곳이면 지역마다 후보를 내라고 한다", () => {
     expect(location()).toContain("지역마다 후보를 하나씩 만들고");
+  });
+});
+
+describe("AI 요청 만들기 — 고용형태·전환", () => {
+  const employment = () => buildExtractRequest("employment", { posting: "글" });
+
+  it("고용형태 틀은 모든 값을 반드시 채우게 하고, 전환이 없으면 빈 글자로 두게 한다", () => {
+    expect(employment().schema).toEqual({
+      type: "object",
+      properties: {
+        candidates: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              source: { type: "string", enum: ["posting", "comparison"] },
+              where: { type: "string", enum: ["제목", "고용형태", "본문"] },
+              text: { type: "string", description: "공고에 적힌 글자 그대로의 문장" },
+              value: { type: "string", enum: ["정규직", "계약직", "인턴", "기타", "표기없음"] },
+              conversion: { type: "string", enum: ["기준있음", "기준없음", ""] },
+            },
+            required: ["source", "where", "text", "value", "conversion"],
+            additionalProperties: false,
+          },
+        },
+      },
+      required: ["candidates"],
+      additionalProperties: false,
+    });
+  });
+
+  it("고용형태 요청은 고용형태와 정규직 전환 문장을 찾아 달라고 묻는다", () => {
+    expect(employment().user).toContain("위 글에서 고용형태와 정규직 전환 문장을 찾아 주세요.");
+  });
+
+  it("고용형태 지시문은 근무형태·채용형태·고용구분 칸을 고용형태로 보라고 한다", () => {
+    expect(employment().system).toContain('고용형태(근무형태, 채용형태, 고용구분) 칸의 문장 → where "고용형태"');
+  });
+
+  it("고용형태 지시문은 고용형태 말이 없는 제목과 칸 이름만 있는 줄을 옮기지 말라고 한다", () => {
+    const { system } = employment();
+
+    expect(system).toContain("고용형태 말이 없는 제목은 옮기지 않습니다");
+    expect(system).toContain("칸 이름만 있는 줄");
+    expect(system).toContain("제목은 공고의 첫 줄(공고 이름)입니다");
+  });
+
+  it("고용형태 지시문은 '정규직 전환'의 정규직을 지금의 고용형태로 보지 말라고 한다", () => {
+    const { system } = employment();
+
+    expect(system).toContain("'정규직 전환'의 '정규직'은 지금의 고용형태가 아닙니다");
+    expect(system).toContain("'계약직(정규직 전환 가능)' → value \"계약직\", conversion \"기준없음\"");
+    expect(system).toContain("value \"인턴\", conversion \"기준있음\"");
+  });
+
+  it("고용형태 지시문은 전환 조건·시기·심사 방법이 있을 때만 기준있음이라고 한다", () => {
+    const { system } = employment();
+
+    expect(system).toContain("전환 조건·시기·심사 방법 가운데 하나라도 구체적으로 적혀 있다");
+    expect(system).toContain("'전환 가능', '우수자 전환'처럼 기준이 적혀 있지 않다");
+  });
+
+  it("고용형태 지시문은 한 문장에 형태가 여러 가지면 형태마다 후보를 내라고 한다", () => {
+    expect(employment().system).toContain("형태마다 후보를 하나씩 만들고 text에는 그 문장을 똑같이 적습니다");
+  });
+
+  it("고용형태 지시문은 복리후생·회사 소개·급여 문장을 옮기지 말라고 한다", () => {
+    expect(employment().system).toContain("복리후생, 회사 소개, 급여 문장은 고용형태 문장이 아닙니다");
   });
 });
