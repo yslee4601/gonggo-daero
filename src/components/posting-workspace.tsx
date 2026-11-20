@@ -2,13 +2,16 @@
 
 import { useState, type FormEvent } from "react";
 import { DemoPicker, DemoResults } from "./demo-results";
+import { JudgeResult } from "./judge-result";
+import { requestJudgement, type JudgeOutcome } from "@/lib/judge-api";
 import type { Condition, VerdictCode } from "@/types";
 import { conditions, demoScenarios, examples, views, type View } from "./posting-options";
 
 type Draft = { posting: string; comparison: string; condition: Condition | null };
 type TextField = "posting" | "comparison";
-type Issues = { posting?: string; condition?: string };
+type Issues = { posting?: string; condition?: string; submit?: string };
 type Example = (typeof examples)[number];
+type Judged = Extract<JudgeOutcome, { ok: true }>;
 
 const numberFormat = new Intl.NumberFormat("ko-KR");
 const emptyDraft: Draft = { posting: "", comparison: "", condition: null };
@@ -227,44 +230,14 @@ function StepList({ current, onChange }: { current: 1 | 2; onChange: (step: 1 | 
   );
 }
 
-function InputReview({
-  draft, conditionTitle, onEdit,
-}: {
-  draft: Draft;
-  conditionTitle?: string;
-  onEdit: () => void;
-}) {
-  return (
-    <section className="input-review" aria-labelledby="review-title">
-      <div className="section-header">
-        <h2 id="review-title" tabIndex={-1}>입력 내용 확인</h2>
-        <button type="button" className="secondary-button" onClick={onEdit}>입력 수정</button>
-      </div>
-      <p className="review-condition">확인할 조건 <strong>{conditionTitle}</strong></p>
-      <div className="review-postings">
-        <div>
-          <h3 id="review-main">기준 공고</h3>
-          <pre tabIndex={0} aria-labelledby="review-main">{draft.posting}</pre>
-        </div>
-        {draft.comparison.trim() && (
-          <div>
-            <h3 id="review-other">비교 공고</h3>
-            <pre tabIndex={0} aria-labelledby="review-other">{draft.comparison}</pre>
-          </div>
-        )}
-      </div>
-      <p className="review-note">판정 결과는 판정 기능을 연결한 뒤 표시돼요</p>
-    </section>
-  );
-}
-
 export function PostingWorkspace() {
   const [view, setView] = useState<View>("quick");
   const [draft, setDraft] = useState<Draft>(emptyDraft);
   const [issues, setIssues] = useState<Issues>({});
   const [comparisonOpen, setComparisonOpen] = useState(false);
   const [step, setStep] = useState<1 | 2>(1);
-  const [reviewing, setReviewing] = useState(false);
+  const [judging, setJudging] = useState(false);
+  const [judged, setJudged] = useState<Judged | null>(null);
   const [scenarioId, setScenarioId] = useState<VerdictCode | null>(null);
 
   const selectedView = views.find((option) => option.id === view) ?? views[0];
@@ -281,7 +254,7 @@ export function PostingWorkspace() {
 
   function changeView(next: View) {
     setView(next);
-    setReviewing(false);
+    setJudged(null);
     setScenarioId(null);
     setIssues({});
     if (draft.comparison.trim()) setComparisonOpen(true);
@@ -289,7 +262,11 @@ export function PostingWorkspace() {
 
   function updateText(field: TextField, value: string) {
     setDraft((current) => ({ ...current, [field]: value }));
-    if (field === "posting" && value.trim()) setIssues((current) => ({ ...current, posting: undefined }));
+    setIssues((current) => ({
+      ...current,
+      submit: undefined,
+      posting: field === "posting" && value.trim() ? undefined : current.posting,
+    }));
   }
 
   function loadExample(example: Example) {
@@ -331,8 +308,21 @@ export function PostingWorkspace() {
       openDemo(draftScenario.code);
       return;
     }
-    setReviewing(true);
-    focusAfterRender("review-title");
+    if (draft.condition) void judge({ ...draft, condition: draft.condition });
+  }
+
+  /** 서버에 판정을 요청한다. 받은 판정은 결과 화면에, 실패 안내는 단추 위에 보여 준다. */
+  async function judge(input: { posting: string; comparison: string; condition: Condition }) {
+    if (judging) return;
+    setJudging(true);
+    const outcome = await requestJudgement(input);
+    setJudging(false);
+    if (!outcome.ok) {
+      setIssues({ submit: outcome.message });
+      return;
+    }
+    setJudged(outcome);
+    focusAfterRender("result-title");
   }
 
   function openDemo(id: VerdictCode) {
@@ -342,9 +332,11 @@ export function PostingWorkspace() {
 
   function returnToForm() {
     setScenarioId(null);
-    setReviewing(false);
+    setJudged(null);
     focusAfterRender(guided && step === 2 ? "condition-title" : "posting");
   }
+
+  const showingResult = Boolean(scenario) || Boolean(judged);
 
   return (
     <div className="app-shell" data-view={view}>
@@ -361,12 +353,17 @@ export function PostingWorkspace() {
       <main className="page-width main-content">
         <div className="page-intro">
           <div>
-            <h1 id={scenario ? "demo-title" : undefined} tabIndex={scenario ? -1 : undefined}>
-              {scenario ? "판정 결과 예시" : selectedView.title}
+            <h1 id={scenario ? "demo-title" : judged ? "result-title" : undefined}
+              tabIndex={showingResult ? -1 : undefined}>
+              {scenario ? "판정 결과 예시" : judged ? "판정 결과" : selectedView.title}
             </h1>
-            <p>{scenario ? "연습용으로 만든 공고와 근거 자료" : selectedView.description}</p>
+            <p>
+              {scenario ? "연습용으로 만든 공고와 근거 자료"
+                : judged ? "붙여넣은 공고에서 찾은 문장과 판정"
+                : selectedView.description}
+            </p>
           </div>
-          {scenario ? (
+          {showingResult ? (
             <button className="secondary-button" type="button" onClick={returnToForm}>입력 화면으로</button>
           ) : (
             <button className="secondary-button" type="button" onClick={() => openDemo("CONFLICT")}>
@@ -376,7 +373,7 @@ export function PostingWorkspace() {
         </div>
 
         <div className="workspace">
-          {guided && !reviewing && !scenario && <StepList current={step} onChange={moveToStep} />}
+          {guided && !showingResult && <StepList current={step} onChange={moveToStep} />}
 
           {scenario ? (
             <section className="demo-results" aria-labelledby="demo-title">
@@ -384,8 +381,8 @@ export function PostingWorkspace() {
               <DemoResults key={scenario.code} verdict={scenario}
                 subtitle={examples.find((example) => example.id === scenario.exampleId)?.title} />
             </section>
-          ) : reviewing ? (
-            <InputReview draft={draft} conditionTitle={conditionTitle} onEdit={returnToForm} />
+          ) : judged ? (
+            <JudgeResult verdict={judged.verdict} notes={judged.notes} />
           ) : (
             <form className="posting-form" method="post" noValidate onSubmit={submit}>
               {(!guided || step === 1) && (
@@ -403,30 +400,31 @@ export function PostingWorkspace() {
               {(!guided || step === 2) && (
                 <ConditionPicker selected={draft.condition} issue={issues.condition} onChange={(condition) => {
                   setDraft((current) => ({ ...current, condition }));
-                  setIssues((current) => ({ ...current, condition: undefined }));
+                  setIssues((current) => ({ ...current, condition: undefined, submit: undefined }));
                 }} />
               )}
+              {issues.submit && <p className="field-error" role="alert">{issues.submit}</p>}
               <div className="form-actions">
                 {guided && step === 2 && (
                   <button type="button" className="secondary-button" onClick={() => moveToStep(1)}>이전 단계</button>
                 )}
-                <button type="submit" className="primary-button">
-                  {firstStep ? "조건 선택으로" : draftScenario ? "예시 판정 보기" : "입력 내용 확인"}
+                <button type="submit" className="primary-button" disabled={judging} aria-busy={judging}>
+                  {firstStep ? "조건 선택으로"
+                    : draftScenario ? "예시 판정 보기"
+                    : judging ? "판정하는 중…" : "판정 보기"}
                 </button>
               </div>
             </form>
           )}
 
-          {!scenario && (
+          {!showingResult && (
             <div className="side-column">
               <DraftStatus draft={draft} conditionTitle={conditionTitle} />
-              {!reviewing && (
-                <aside className="posting-guide" aria-labelledby="posting-guide-title">
-                  <h2 id="posting-guide-title">공고 넣는 법</h2>
-                  <p>회사명과 직무명이 있는 부분도 함께 넣어 주세요</p>
-                  <p>비교 공고는 같은 회사의 같은 채용 건을 넣어 주세요</p>
-                </aside>
-              )}
+              <aside className="posting-guide" aria-labelledby="posting-guide-title">
+                <h2 id="posting-guide-title">공고 넣는 법</h2>
+                <p>회사명과 직무명이 있는 부분도 함께 넣어 주세요</p>
+                <p>비교 공고는 같은 회사의 같은 채용 건을 넣어 주세요</p>
+              </aside>
             </div>
           )}
         </div>

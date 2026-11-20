@@ -1,0 +1,138 @@
+/**
+ * 화면에서 판정 주소(/api/judge)를 부르는 곳. 브라우저에서 돈다.
+ *
+ * - 서버 전용 파일(src/lib/ai, judge-posting 등)을 불러오지 않는다. 타입만 가져온다.
+ * - 서버의 답을 그대로 믿지 않고 판정 틀(src/types.ts의 Verdict)에 맞는지 본다.
+ * - 실패하면 던지지 않고, 화면에 그대로 낼 수 있는 쉬운 안내문을 돌려준다.
+ */
+import type { Condition, Evidence, Verdict, VerdictCode } from "@/types";
+
+/** 화면에서 받은 입력 */
+export interface JudgeDraft {
+  posting: string;
+  comparison: string;
+  condition: Condition;
+}
+
+/** 판정과 함께 화면에 알릴 것 */
+export interface JudgeNotes {
+  /** AI에 보내기 전에 가린 연락처 개수 */
+  masked: { phone: number; email: number; name: number };
+  /** AI가 찾았지만 검사를 통과하지 못해 쓰지 않은 문장 수 */
+  discarded: number;
+  /** AI가 공고를 읽지 못했다 */
+  aiFailed: boolean;
+  /** 글이 너무 길어 AI에 보내지 않았다 */
+  tooLong: boolean;
+}
+
+export type JudgeOutcome =
+  | { ok: true; verdict: Verdict; notes: JudgeNotes }
+  | { ok: false; message: string };
+
+type FetchLike = (url: string, init: RequestInit) => Promise<Response>;
+
+const JUDGE_URL = "/api/judge";
+
+const SEND_FAILED = "판정 요청을 보내지 못했어요. 인터넷 연결을 확인한 뒤 다시 시도해 주세요.";
+const JUDGE_FAILED = "판정하지 못했어요. 잠시 뒤 다시 시도해 주세요.";
+const UNREADABLE = "판정 결과를 읽지 못했어요. 잠시 뒤 다시 시도해 주세요.";
+
+// 타입(src/types.ts)에 값이 늘거나 줄면 여기서 컴파일 오류가 나도록 Record로 둔다.
+const CONDITIONS: Record<Condition, true> = { entry: true, location: true, employment: true, pay: true };
+const CODES: Record<VerdictCode, true> = {
+  CONFIRMED: true,
+  CONFLICT: true,
+  NOT_COMPARABLE: true,
+  NO_EVIDENCE: true,
+};
+const EVIDENCE_KINDS: Record<Evidence["kind"], true> = { posting: true, official: true, calc: true };
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isStringList(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((item) => typeof item === "string");
+}
+
+function isOneOf(value: unknown, allowed: Record<string, true>): boolean {
+  return typeof value === "string" && Object.hasOwn(allowed, value);
+}
+
+function isEvidence(value: unknown): value is Evidence {
+  return (
+    isRecord(value) &&
+    isOneOf(value.kind, EVIDENCE_KINDS) &&
+    typeof value.text === "string" &&
+    typeof value.sourceName === "string" &&
+    typeof value.asOf === "string" &&
+    (value.sourceUrl === undefined || typeof value.sourceUrl === "string")
+  );
+}
+
+function isVerdict(value: unknown): value is Verdict {
+  return (
+    isRecord(value) &&
+    isOneOf(value.condition, CONDITIONS) &&
+    isOneOf(value.code, CODES) &&
+    typeof value.reason === "string" &&
+    Array.isArray(value.evidence) &&
+    value.evidence.every(isEvidence) &&
+    isStringList(value.questions) &&
+    isStringList(value.aiWritten)
+  );
+}
+
+function count(value: unknown): number {
+  return typeof value === "number" && Number.isInteger(value) && value > 0 ? value : 0;
+}
+
+function readNotes(body: Record<string, unknown>): JudgeNotes {
+  const masked = isRecord(body.masked) ? body.masked : {};
+  const dropped = Array.isArray(body.dropped) ? body.dropped : [];
+  return {
+    masked: { phone: count(masked.phone), email: count(masked.email), name: count(masked.name) },
+    // 'value-not-in-text'는 문장은 남기고 값 하나만 지운 것이라, 쓰지 않은 문장으로 세지 않는다.
+    discarded: dropped.filter((item) => isRecord(item) && item.reason !== "value-not-in-text").length,
+    aiFailed: body.aiFailed === true,
+    tooLong: body.tooLong === true,
+  };
+}
+
+/**
+ * 공고와 조건을 서버에 보내 판정을 받는다.
+ * fetchFn은 테스트에서 네트워크 대신 쓴다.
+ */
+export async function requestJudgement(
+  draft: JudgeDraft,
+  fetchFn: FetchLike = (url, init) => fetch(url, init),
+): Promise<JudgeOutcome> {
+  const payload: { posting: string; comparison?: string; condition: Condition } = {
+    posting: draft.posting,
+    condition: draft.condition,
+  };
+  if (draft.comparison.trim() !== "") payload.comparison = draft.comparison;
+
+  let response: Response;
+  try {
+    response = await fetchFn(JUDGE_URL, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+  } catch {
+    return { ok: false, message: SEND_FAILED };
+  }
+
+  const body: unknown = await response.json().catch(() => null);
+
+  if (!response.ok) {
+    const message = isRecord(body) && typeof body.message === "string" ? body.message.trim() : "";
+    return { ok: false, message: message || JUDGE_FAILED };
+  }
+  if (!isRecord(body) || !isVerdict(body.verdict)) {
+    return { ok: false, message: UNREADABLE };
+  }
+  return { ok: true, verdict: body.verdict, notes: readNotes(body) };
+}
