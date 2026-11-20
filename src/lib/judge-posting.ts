@@ -194,21 +194,30 @@ function writtenSidoOf(word: string): string | undefined {
  *
  * - 낱말 하나가 통째로(또는 조사만 붙어) 시·도 이름일 때만 센다.
  *   '서울가나다병원'의 '서울', '경기도 광주시'의 '광주시', '세종로'의 '세종'은 세지 않는다.
- * - '경기 광주'의 '광주'는 경기도 광주시를 줄여 쓴 것이라 세지 않는다.
+ * - '경기 광주'처럼 띄어쓰기만 두고 적은 '광주'는 경기도 광주시를 줄여 쓴 것이라 세지 않는다.
+ *   '경기, 광주', '경기와 광주', '경기 광주광역시'는 두 곳으로 센다.
  * - 같은 시·도인지는 지금의 시·도로 견준다 ('광주'와 '전남'은 2026-07-01부터 한 시·도다).
  */
 export function sidosWrittenIn(text: string): string[] {
   const written: string[] = [];
   const seen: string[] = [];
-  let previous: string | undefined;
-  for (const word of text.split(/[^가-힣]+/)) {
-    if (word === "") continue;
+  let previous: { word: string; end: number } | undefined;
+  for (const match of text.matchAll(/[가-힣]+/g)) {
+    const word = match[0];
+    const before = previous;
+    previous = { word, end: match.index + word.length };
+
     const name = writtenSidoOf(word);
     const sido = name === undefined ? undefined : normalizeSido(name);
-    const afterGyeonggi = previous === "경기";
-    previous = sido;
     if (name === undefined || sido === undefined) continue;
-    if (sido === "광주" && afterGyeonggi) continue;
+    // '경기 광주', '경기도 광주'는 경기도 광주시를 줄여 쓴 것이다. 띄어쓰기만 사이에 두고 '광주'라고만 적었을 때만 그렇게 본다.
+    // '경기, 광주', '경기와 광주', '경기 광주광역시'는 두 곳이다.
+    const shortForGwangjuCity =
+      name === "광주" &&
+      before !== undefined &&
+      (before.word === "경기" || before.word === "경기도") &&
+      text.slice(before.end, match.index).trim() === "";
+    if (shortForGwangjuCity) continue;
     const current = currentSido(sido);
     if (seen.includes(current)) continue;
     seen.push(current);
