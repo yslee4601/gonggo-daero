@@ -20,6 +20,53 @@
 | eslint-config-next | 16.4.6 | MIT | https://github.com/vercel/next.js/tree/canary/packages/eslint-config-next | 개발 도구 (코드 검사 규칙) | 2026-11-20 |
 | 타입 정의 (`@types/node`, `@types/react`, `@types/react-dom`) | 24.19.2 / 19.3.0 / 19.3.0 | MIT | https://github.com/DefinitelyTyped/DefinitelyTyped | 개발 도구 (타입 정의) | 2026-11-20 |
 
+## 자동 검사 도구 (P5)
+
+| 이름 | 버전·고정 커밋 | 허가 조건 | 출처 | 쓰는 곳 |
+|---|---|---|---|---|
+| Gitleaks | 8.30.1 | MIT | https://github.com/gitleaks/gitleaks/tree/v8.30.1 | 전체 커밋 이력의 비밀값 검사. 공식 배포 파일의 SHA-256을 검증 |
+| actions/checkout | v5, `fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09` | MIT | https://github.com/actions/checkout | 코드·커밋 이력 읽기 |
+| actions/setup-node | v7.1.0, `949feb2413d6458794dcd2491c4babbbce0c15c1` | MIT | https://github.com/actions/setup-node | `.nvmrc`의 Node와 npm 캐시 준비 |
+| actions/upload-artifact | v7.0.2, `cf430e030ddbb5b0abf93d22962f4752f3646cd9` | MIT | https://github.com/actions/upload-artifact | 허가 조건 목록과 SBOM 보관 |
+
+위 허가 조건은 공식 저장소의 LICENSE로 2026-11-20 확인했다.
+직접·하위 의존성의 자동 허가 조건 목록은 PR의 `License inventory` 작업 요약과
+`p5-license-inventory` 첨부 파일에서 확인한다. 생성에는
+[npm 내장 SBOM 명령](https://docs.npmjs.com/cli/v11/commands/npm-sbom/)을 사용한다.
+자료 범위와 사람이 확인할 항목은 [README의 PR 자동 검사](../README.md#pr-자동-검사-p5)에 적었다.
+
+### 하위 의존성 사용 결정과 원문 확인
+
+[0fa1e60의 Linux CI 보고서](https://github.com/yslee4601/gonggo-daero/actions/runs/44699715547)의
+패키지 378개 중 다음 7개는 기본 허가 조건 목록 밖이라 사람 확인 대상으로 표시됐다.
+새 실행에서는 해당 실행의 첨부 파일을 다시 확인한다. 운영체제별 선택 패키지 수는 다를 수 있다.
+
+**앱 의존성 2개 — 사용 수용 (현준, 2026-11-20).** 기존 Next.js가 끌어오는
+하위 패키지이므로 두 패키지를 유지하기로 결정했다. 새 직접 의존성을 추가한 것은 아니다.
+AGENTS.md 9번의 느슨한 허가 조건 원칙에 대해 이 두 기존 하위 패키지에 한정한 예외로 기록한다.
+사용 결정과 라이선스 원문·배포 조건 확인은 구분한다. 다음 상태는 2026-11-20 Codex가
+설치 원본을 대조한 결과이며, 사람이 배포 조건을 확인했다는 기록은 아니다.
+
+| 패키지 | 버전 | 선언된 허가 조건 | 파일 확인 상태 | 원본 저장소 |
+|---|---|---|---|---|
+| @img/sharp-libvips-linux-x64 | 1.3.4 | LGPL-3.0-or-later (선언만 확인·미검증) | 별도 검증 폴더에 설치 훅 없이 설치한 원본의 package.json 선언 확인. LICENSE 파일이 없어 원문 검증 미완료 | https://github.com/lovell/sharp-libvips |
+| caniuse-lite | 1.0.30001826 | CC-BY-4.0 | 프로젝트에 설치된 package.json과 LICENSE의 Attribution 4.0 International 문구 대조 완료(AI). 사람의 배포 조건 확인 대기 | https://github.com/browserslist/caniuse-lite |
+
+Linux 전용 sharp 패키지는 프로젝트 의존성을 바꾸지 않고 검증 폴더에서 플랫폼 검사만
+건너뛰어 설치했으며 실행하지 않았다. README의 Licensing 절도 읽었으나 LICENSE 원문 확인을
+대신하지 않으므로 이 패키지는 **미검증**으로 유지한다.
+
+**개발 도구 5개 — 원문 확인 대기.** 아래는 보고서의 선언 정보이며, 이번 두 앱 의존성의
+사용 결정에 포함하지 않는다. 원문·배포 조건 검토와 사용 승인 완료 여부는 아직 기록되지 않았다.
+
+| 패키지 | 버전 | 선언된 허가 조건 | 용도 | 원본 저장소 |
+|---|---|---|---|---|
+| axe-core | 4.14.1 | MPL-2.0 | 개발 도구 | https://github.com/dequelabs/axe-core |
+| lightningcss | 1.32.0 | MPL-2.0 | 개발 도구 | https://github.com/parcel-bundler/lightningcss |
+| lightningcss | 1.33.0 | MPL-2.0 | 개발 도구 | https://github.com/parcel-bundler/lightningcss |
+| lightningcss-linux-x64-gnu | 1.32.0 | MPL-2.0 | 개발 도구 | https://github.com/parcel-bundler/lightningcss |
+| lightningcss-linux-x64-gnu | 1.33.0 | MPL-2.0 | 개발 도구 | https://github.com/parcel-bundler/lightningcss |
+
 ## 외부 데이터·API
 
 | 이름 | 제공 기관 | 허가 조건 | 기준일 | 쓰는 곳 |
