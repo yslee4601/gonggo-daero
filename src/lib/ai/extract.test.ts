@@ -305,6 +305,17 @@ describe("AI 요청 만들기 — 고용형태 지시문 (실제 AI 호출에서
   });
 });
 
+describe("AI 요청 만들기 — 교육·면접 장소는 근무지가 아니다", () => {
+  it("근무지 지시문은 본문 문장 가운데 교육·연수·면접·시험을 하는 곳만 알리는 문장을 옮기지 말라고 한다", () => {
+    const { system } = buildExtractRequest("location", { posting: "공고" });
+
+    expect(system).toContain("교육·연수·면접·시험을 하는 곳만 알리는 문장");
+    // 이 말을 따로 한 줄로 두면 AI가 제목의 지역까지 옮기지 않았다(실제 호출에서 6번 중 0번).
+    // 그래서 '본문' 줄 안에 둔다.
+    expect(system).toMatch(/where "본문"\.[^\n]*교육·연수·면접·시험/);
+  });
+});
+
 describe("AI 요청 만들기 — 아니라고 적은 지역 (검토에서 찾음)", () => {
   it("근무지 지시문은 '서울이 아니라 부산'의 서울을 후보로 만들지 말라고 한다", () => {
     const { system } = buildExtractRequest("location", { posting: "글" });

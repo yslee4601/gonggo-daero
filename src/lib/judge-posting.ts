@@ -297,6 +297,13 @@ function pointApart(marks: LocationMark[]): boolean {
   );
 }
 
+/**
+ * 문장이 스스로 '여기가 근무지'라고 말하는지 ('근무지: 서울 강남구', '화성시 공장에서 근무합니다').
+ * 목록의 줄('- 부산 남구', '하동 3 6 9')은 그런 말 없이 곳만 적는다.
+ * 저마다 근무지라고 말하는 두 문장이 다른 곳을 적었으면 목록이 아니라 서로 어긋난 것이다.
+ */
+const STATES_WORKPLACE = /근무지|근무\s*장소|근무처|근무\s*예정지|에서\s*근무|에\s*근무|근무합니다|근무하게|근무하며|근무함/;
+
 function groupBy(marks: LocationMark[], key: (mark: LocationMark) => string): LocationMark[][] {
   const groups = new Map<string, LocationMark[]>();
   for (const mark of marks) groups.set(key(mark), [...(groups.get(key(mark)) ?? []), mark]);
@@ -307,8 +314,10 @@ function groupBy(marks: LocationMark[], key: (mark: LocationMark) => string): Lo
  * 여러 곳을 적은 목록을 찾는다. 목록에 든 표기(marks)와 그 지역 이름(places, 적힌 순서)을 돌려준다. 없으면 undefined.
  *
  * (가) 한 문장: AI가 한 문장을 지역마다 나눠 답한 경우 ('인천, 부산, 강원' → 후보 셋. 실제 호출에서 확인).
- * (나) 한 칸의 여러 줄: 같은 출처의 같은 칸 안에서 문장들이 서로 다른 곳을 적은 경우
+ * (나) 한 칸의 여러 줄: 같은 출처의 같은 칸 안에서, 곳만 적은 줄들이 서로 다른 곳을 적은 경우
  *      ('근무지' 아래에 '- 부산 남구', '- 경남 하동군'. 실제 호출에서 ②가 나오던 모양). acrossLines가 true다.
+ *      스스로 근무지라고 말하는 문장('근무지: 서울 강남구', '청주시 사업장에서 근무합니다')은 목록의 줄로 보지 않는다.
+ *      그런 문장끼리 다른 곳을 적었으면 엔진이 ②로 알린다. 줄바꿈이 아니라 문장이 무엇을 말하는지로 가른다.
  *
  * 기준 공고와 두 번째 게시본, 제목과 근무지 칸은 서로 다른 칸이라 묶지 않는다. 그 사이의 불일치는 엔진이 ②로 알린다.
  * (가)의 문장을 뺀 나머지로 (나)를 본다. 그래서 '근무지: 성남시 분당구' 한 줄과 '배치 가능 지역: 서울, 부산' 한 줄이
@@ -324,8 +333,9 @@ function placesListed(
   let acrossLines = false;
   const rest = marks.filter((mark) => !listed.has(mark));
   for (const field of groupBy(rest, fieldKey)) {
-    if (!pointApart(field)) continue;
-    field.forEach((mark) => listed.add(mark));
+    const items = field.filter((mark) => !STATES_WORKPLACE.test(mark.text));
+    if (!pointApart(items)) continue;
+    items.forEach((mark) => listed.add(mark));
     acrossLines = true;
   }
   if (listed.size === 0) return undefined;
