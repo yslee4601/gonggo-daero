@@ -59,7 +59,7 @@ Claude GitHub 앱은 설치하지 않습니다. 워크플로가 GitHub이 실행
 
 - 잠깐 끄기: `gh workflow disable claude-review.yml`. 다시 켜기: `gh workflow enable claude-review.yml`
 - 토큰 없애기: `gh secret delete CLAUDE_CODE_OAUTH_TOKEN`. 워크플로는 건너뛰기만 합니다.
-- 토큰이 새었다고 생각되면 시크릿을 지우고, claude.ai 설정에서 로그인된 기기 목록을 확인한 뒤 새 토큰을 만듭니다.
+- 토큰이 새었다고 생각되면: 시크릿을 지워도 옛 토큰 자체는 살아 있습니다. Anthropic 계정 쪽에서 옛 토큰을 무효로 만든 뒤 새 토큰을 만들어 넣습니다. 무효로 만드는 메뉴 위치는 이 문서를 쓸 때 확인하지 못했습니다. 그때 Claude Code 공식 문서에서 확인합니다.
 - 구독 사용량 한도에 걸리면 검토가 실패로 표시됩니다. 개발에 쓸 사용량이 모자라면 잠깐 끕니다.
 
 ## 한계

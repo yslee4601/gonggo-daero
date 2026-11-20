@@ -59,11 +59,16 @@ jobs:
           file=.github/claude/review-prompt.md
           out="$RUNNER_TEMP/review-prompt.md"
           if gh api "repos/$GITHUB_REPOSITORY/contents/$file?ref=$BASE_SHA" \
-               -H "Accept: application/vnd.github.raw" > "$out" 2>/dev/null; then
+               -H "Accept: application/vnd.github.raw" > "$out" 2> "$RUNNER_TEMP/prompt-error.txt"; then
             echo "검토 지시문: 대상 가지($BASE_SHA)"
-          else
+          elif grep -q "HTTP 404" "$RUNNER_TEMP/prompt-error.txt"; then
             cp "$file" "$out"
             echo "검토 지시문: 대상 가지에 없어 PR의 파일을 씀"
+          else
+            # 권한·서버 오류·사용량 제한일 때는 PR의 지시문으로 넘어가지 않고 멈춘다.
+            cat "$RUNNER_TEMP/prompt-error.txt"
+            echo "::error::대상 가지의 검토 지시문을 읽지 못했습니다. 다시 실행해 보세요."
+            exit 1
           fi
           delimiter="EOF_$(openssl rand -hex 16)"
           {

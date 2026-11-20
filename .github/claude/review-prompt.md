@@ -7,7 +7,7 @@
 1. `AGENTS.md` — 꼭 지킬 것 10가지, 폴더 담당, 끝났다고 말하는 기준
 2. `docs/PROJECT_BRIEF.md` — 4장 판정 규칙, 5장 AI와 코드의 역할, 6장 만들지 않는 것, 7장 자료 약속, 9장 대회 규정
 3. `docs/TASKS.md` — PR 제목의 작업 번호(E1 등)에 해당하는 줄과 '끝났다는 기준'
-4. `gh pr view <PR NUMBER>` 와 `gh pr diff <PR NUMBER>` — 설명과 바뀐 내용
+4. `gh pr view <PR NUMBER> --json title,body,author,createdAt,headRefName,files` 와 `gh pr diff <PR NUMBER>` — 설명과 바뀐 내용. `--json` 없이 쓰면 이 작업의 권한으로는 오류가 납니다.
 5. `.claude-review/inline-comments.jsonl`, `.claude-review/summary-comments.jsonl` — 이 PR에 이미 달린 의견
 
 바뀐 줄만 보지 말고, 그 코드를 부르는 곳과 자료가 흘러가는 길, 관련 테스트까지 열어 봅니다.
@@ -67,7 +67,7 @@
 
 ## 어떻게 남기나
 
-**줄 의견** — 문제마다 하나씩 `mcp__github_inline_comment__create_inline_comment`로 답니다(`confirmed: true`). 바뀐 줄에만 달 수 있습니다. 형식:
+**줄 의견** — 문제마다 하나씩 `mcp__github_inline_comment__create_inline_comment`로 답니다(`confirmed: true`). 바뀐 줄에만 달 수 있습니다. `commit_id`에는 위에 적힌 HEAD SHA를 넣습니다. 검토하는 동안 새 커밋이 올라와도 의견이 다른 커밋에 붙지 않게 하려는 것입니다. 형식:
 
 ```
 **[막음]** 한 문장 요약
