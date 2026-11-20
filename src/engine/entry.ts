@@ -1,0 +1,78 @@
+import type { Verdict } from "@/types";
+import { withDirection, withTopic } from "./korean";
+import { postingEvidence, type PostingMark } from "./marks";
+
+/** 경력 표기를 정리한 값 (기준 문서 4-2 A). */
+export type EntryValue = "신입가능" | "경력만" | "무관" | "표기없음";
+
+/** 공고에서 뽑은 경력 표기 하나. where 예: "제목", "지원자격", "두 번째 게시본 지원자격" */
+export interface EntryMark extends PostingMark {
+  value: EntryValue;
+}
+
+/** 이유와 질문 문장에 쓰는 말 */
+const LABELS: Record<EntryValue, string> = {
+  신입가능: "신입",
+  무관: "경력 무관",
+  경력만: "경력",
+  표기없음: "표기 없음",
+};
+
+/**
+ * 판정 규칙 A: 신입 지원 가능 (기준 문서 4-2 A).
+ *
+ * - 표기가 없는 칸은 빼고, 표기가 있는 칸끼리만 비교한다.
+ * - '신입'과 '경력 무관'은 둘 다 신입이 지원할 수 있다는 뜻이라 서로 맞는 것으로 본다.
+ * - 신입이 지원할 수 있다는 표기와 '경력'이 섞여 있으면 ② 불일치.
+ * - 표기가 하나도 없으면 ④ 근거 부족.
+ */
+export function judgeEntry(marks: EntryMark[]): Verdict {
+  const marked = marks.filter((mark) => mark.value !== "표기없음");
+
+  if (marked.length === 0) {
+    return {
+      condition: "entry",
+      code: "NO_EVIDENCE",
+      reason: "공고에서 신입·경력 표기를 찾지 못했습니다.",
+      // 표기는 없어도, 어느 문장을 살펴봤는지는 보여 준다.
+      evidence: marks.map(postingEvidence),
+      questions: ["신입도 지원할 수 있나요?"],
+      aiWritten: [],
+    };
+  }
+
+  const evidence = marked.map(postingEvidence);
+  const summary = marked
+    .map((mark) => `${withTopic(mark.where)} '${LABELS[mark.value]}'`)
+    .join(", ");
+  const firstOpen = marked.find((mark) => mark.value !== "경력만");
+  const firstCareerOnly = marked.find((mark) => mark.value === "경력만");
+
+  if (firstOpen && firstCareerOnly) {
+    const [first, second] =
+      marked.indexOf(firstOpen) < marked.indexOf(firstCareerOnly)
+        ? [firstOpen, firstCareerOnly]
+        : [firstCareerOnly, firstOpen];
+    return {
+      condition: "entry",
+      code: "CONFLICT",
+      reason: `${summary}입니다. 신입이 지원할 수 있는지가 서로 다르게 적혀 있습니다.`,
+      evidence,
+      questions: [
+        `${withTopic(first.where)} ${LABELS[first.value]}, ${withTopic(second.where)} ${withDirection(LABELS[second.value])} 되어 있는데, 신입도 지원할 수 있나요?`,
+      ],
+      aiWritten: [],
+    };
+  }
+
+  return {
+    condition: "entry",
+    code: "CONFIRMED",
+    reason: firstCareerOnly
+      ? `${summary}입니다. 신입은 지원 대상이 아닙니다.`
+      : `${summary}입니다. 신입이 지원할 수 있습니다.`,
+    evidence,
+    questions: [],
+    aiWritten: [],
+  };
+}

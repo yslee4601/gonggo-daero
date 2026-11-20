@@ -271,11 +271,16 @@ function checkFacts(
 }
 
 /**
- * 화면에 내도 되는 사실만 고른다.
+ * 화면에 내도 되는 사실인지 본다.
  * 확인자(checkedBy)가 비어 있는 값은 화면에 내지 않는다 (기준 문서 7장).
  */
+export function isShowableFact(fact: CompanyFact): boolean {
+  return isFilledString(fact.checkedBy);
+}
+
+/** 화면에 내도 되는 사실만 고른다. */
 export function showableFacts(company: Company): CompanyFact[] {
-  return company.facts.filter((fact) => isFilledString(fact.checkedBy));
+  return company.facts.filter(isShowableFact);
 }
 
 /**
