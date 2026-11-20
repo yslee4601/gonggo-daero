@@ -772,20 +772,21 @@ describe("원문 일치 검사 — 보수", () => {
     expect(dropped).toEqual([{ text: "급여: 월 2,250,000원", reason: "value-not-in-text", field: "amount" }]);
   });
 
-  it("단위를 가리키는 말이 문장에 없으면 금액과 단위를 함께 버린다", () => {
+  it("단위를 가리키는 말이 문장에 없으면 단위만 버리고, 문장에서 확인한 금액은 남긴다", () => {
     const { marks, dropped } = verifyPay([candidate("급여", "급여: 3,000만원", "연봉", 30_000_000)], JOB_TEXTS, AS_OF);
 
     expect(marks).toHaveLength(1);
-    expect(marks[0].amount).toBeUndefined();
+    expect(marks[0].amount).toBe(30_000_000);
     expect(marks[0].unit).toBeUndefined();
     expect(dropped).toEqual([{ text: "급여: 3,000만원", reason: "value-not-in-text", field: "unit" }]);
   });
 
-  it("금액이 있는데 단위가 비어 있으면 금액을 쓰지 않는다", () => {
+  it("금액이 있는데 AI가 단위를 비워 두면, 금액만 남긴다 (버린 값은 없다)", () => {
     const { marks, dropped } = verifyPay([candidate("급여", "급여: 3,000만원", "", 30_000_000)], JOB_TEXTS, AS_OF);
 
-    expect(marks[0].amount).toBeUndefined();
-    expect(dropped).toEqual([{ text: "급여: 3,000만원", reason: "value-not-in-text", field: "unit" }]);
+    expect(marks[0].amount).toBe(30_000_000);
+    expect(marks[0].unit).toBeUndefined();
+    expect(dropped).toEqual([]);
   });
 
   it("금액이 0인 문장('회사 내규에 따름')은 금액 없는 문장으로 남긴다", () => {

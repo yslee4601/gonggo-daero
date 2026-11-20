@@ -226,8 +226,9 @@ describe("판정 규칙 D: 보수 — 금액이 없을 때", () => {
 
     expect(verdict.code).toBe("NO_EVIDENCE");
     expect(verdict.reason).toContain("공고에 급여 금액이 적혀 있지 않습니다.");
-    expect(verdict.reason).toContain("'급여: 회사 내규에 따름'");
-    expect(verdict.reason).toContain("라고만 적혀 있습니다");
+    expect(verdict.reason).toBe(
+      "공고에 급여 금액이 적혀 있지 않습니다. 급여 문장에는 금액 없이 이렇게만 적혀 있습니다: '급여: 회사 내규에 따름'.",
+    );
     expect(verdict.evidence.map((item) => item.text)).toEqual(["급여: 회사 내규에 따름"]);
   });
 
@@ -293,7 +294,9 @@ describe("판정 규칙 D: 보수 — 금액이 여러 개일 때", () => {
     expect(verdict.questions[0]).toContain("어느");
   });
 
-  it("다른 칸에 같은 단위로 다른 금액이 적혀 있으면 ② 불일치이고 어느 쪽이 맞는지 묻는다", () => {
+  it("같은 공고 안에서는 칸이 달라도(제목과 급여 칸) 금액이 다르면 ②가 아니라 ④다", () => {
+    // 제목의 '최대 연봉'과 급여 칸의 범위처럼, 한 공고 안의 다른 금액은 어긋난 것이 아닐 때가 많다.
+    // 틀린 ②를 내지 않고 어느 금액이 내 자리인지 묻는다.
     const verdict = judgePay(
       [
         paid("제목", "연봉", 32_000_000, "[판교] 회계 담당자 연봉 3,200만원"),
@@ -304,15 +307,13 @@ describe("판정 규칙 D: 보수 — 금액이 여러 개일 때", () => {
       AS_OF,
     );
 
-    expect(verdict.code).toBe("CONFLICT");
-    expect(verdict.reason).toContain("제목은 연봉 32,000,000원, 급여는 연봉 30,000,000원");
-    expect(verdict.reason).toContain("서로 다르게");
-    expect(verdict.questions).toEqual([
-      "제목은 연봉 32,000,000원, 급여는 연봉 30,000,000원으로 되어 있는데, 어느 쪽이 맞나요?",
-    ]);
+    expect(verdict.code).toBe("NO_EVIDENCE");
+    expect(verdict.reason).toBe(
+      "공고에 급여가 여러 가지 적혀 있습니다(연봉 32,000,000원, 연봉 30,000,000원). 지원하는 자리의 금액이 어느 것인지는 공고만으로 알 수 없습니다.",
+    );
   });
 
-  it("기준 공고와 두 번째 게시본의 같은 칸 금액이 다르면 ② 불일치다", () => {
+  it("기준 공고와 두 번째 게시본의 금액이 같은 단위로 다르면 ② 불일치이고 어느 쪽이 맞는지 묻는다", () => {
     const verdict = judgePay(
       [
         paid("급여", "월급", 2_500_000, "급여: 월 250만원"),
@@ -324,6 +325,53 @@ describe("판정 규칙 D: 보수 — 금액이 여러 개일 때", () => {
     );
 
     expect(verdict.code).toBe("CONFLICT");
+    expect(verdict.reason).toBe(
+      "급여는 월 2,500,000원, 두 번째 게시본 급여는 월 2,300,000원입니다. 두 게시본의 급여가 서로 다르게 적혀 있습니다.",
+    );
+    expect(verdict.questions).toEqual([
+      "급여는 월 2,500,000원, 두 번째 게시본 급여는 월 2,300,000원으로 되어 있는데, 어느 쪽이 맞나요?",
+    ]);
+  });
+
+  it("두 번째 게시본에만 금액이 여러 가지 적혀 있어도 ④이고, 어느 게시본인지 적는다", () => {
+    const text = "급여: 사원 월 250만원, 주임 월 280만원";
+    const verdict = judgePay(
+      [
+        paid("급여", "월급", 2_500_000, "급여: 월 250만원"),
+        paid("두 번째 게시본 급여", "월급", 2_500_000, text, { sourceName: SECOND_SOURCE }),
+        paid("두 번째 게시본 급여", "월급", 2_800_000, text, { sourceName: SECOND_SOURCE }),
+        HOURS_40,
+      ],
+      [],
+      AS_OF,
+    );
+
+    expect(verdict.code).toBe("NO_EVIDENCE");
+    expect(verdict.reason).toContain("두 번째 게시본에 급여가 여러 가지 적혀 있습니다(월 2,500,000원, 월 2,800,000원)");
+  });
+
+  it("같은 급여를 연봉과 월급으로 함께 적었으면(연봉 3,000만원 = 월 250만원) 여러 가지로 보지 않고 월 금액으로 견준다", () => {
+    const text = "급여: 연봉 3,000만원 (월 250만원)";
+    const verdict = judgePay(
+      [paid("급여", "연봉", 30_000_000, text), paid("급여", "월급", 2_500_000, text), HOURS_40],
+      [],
+      AS_OF,
+    );
+
+    expect(verdict.code).toBe("CONFIRMED");
+    expect(verdict.reason).toContain("공고의 급여는 월 2,500,000원(주 40시간)입니다.");
+  });
+
+  it("연봉을 12로 나눈 값과 월급이 다르면(연봉 3,000만원, 월 200만원) 여러 가지로 본다", () => {
+    const text = "급여: 연봉 3,000만원 (수습 기간 월 200만원)";
+    const verdict = judgePay(
+      [paid("급여", "연봉", 30_000_000, text), paid("급여", "월급", 2_000_000, text), HOURS_40],
+      [],
+      AS_OF,
+    );
+
+    expect(verdict.code).toBe("NO_EVIDENCE");
+    expect(verdict.reason).toContain("연봉 30,000,000원, 월 2,000,000원");
   });
 
   it("다른 칸에 같은 금액이 적혀 있으면 엇갈림이 아니라 그대로 견준다", () => {
@@ -340,18 +388,19 @@ describe("판정 규칙 D: 보수 — 금액이 여러 개일 때", () => {
     expect(verdict.code).toBe("CONFIRMED");
   });
 
-  it("단위가 다른 금액끼리는 서로 다르다고 보지 않는다", () => {
+  it("두 게시본의 단위가 다르면(연봉과 월급) 서로 다르다고 보지 않고 기준 공고의 금액으로 견준다", () => {
     const verdict = judgePay(
       [
-        paid("제목", "연봉", 30_000_000, "회계 담당자 연봉 3,000만원"),
         paid("급여", "월급", 2_500_000, "급여: 월 250만원"),
+        paid("두 번째 게시본 급여", "연봉", 36_000_000, "급여: 연봉 3,600만원", { sourceName: SECOND_SOURCE }),
         HOURS_40,
       ],
       [],
       AS_OF,
     );
 
-    expect(verdict.code).not.toBe("CONFLICT");
+    expect(verdict.code).toBe("CONFIRMED");
+    expect(verdict.reason).toContain("공고의 급여는 월 2,500,000원(주 40시간)입니다.");
   });
 });
 
@@ -462,5 +511,44 @@ describe("판정 규칙 D: 보수 — 근거", () => {
     const verdict = judgePay([paid("급여", "시급", 11_000, "급여: 시급 11,000원")], [], AS_OF);
 
     expect(verdict.aiWritten).toEqual([]);
+  });
+});
+
+describe("판정 규칙 D: 보수 — 금액은 있는데 단위를 알 수 없을 때", () => {
+  /** 금액은 문장에서 확인했지만 단위 말이 없는 문장 */
+  function amountOnly(text: string, amount: number): PayMark {
+    return { where: "급여", text, sourceName: POSTING_SOURCE, asOf: AS_OF, amount };
+  }
+
+  it("금액만 있고 시급·월급·연봉 가운데 어느 것인지 적혀 있지 않으면 ③이고 단위를 묻는다", () => {
+    const verdict = judgePay([amountOnly("급여: 3,000만원", 30_000_000), HOURS_40], [], AS_OF);
+
+    expect(verdict.code).toBe("NOT_COMPARABLE");
+    expect(verdict.reason).toBe(
+      "공고에 금액(30,000,000원)은 적혀 있지만, 시급·월급·연봉 가운데 어느 단위인지 적혀 있지 않아 최저임금과 견주지 못했습니다.",
+    );
+    expect(verdict.questions).toEqual(["공고에 적힌 30,000,000원은 시급·월급·연봉 가운데 어느 것인가요?"]);
+    expect(verdict.evidence.map((item) => item.text)).toEqual(["급여: 3,000만원"]);
+  });
+
+  it("단위가 적힌 금액이 따로 있으면 단위 없는 금액은 보지 않고 그 금액으로 견준다", () => {
+    const verdict = judgePay(
+      [amountOnly("급여: 3,000만원", 30_000_000), paid("본문", "월급", 2_500_000, "월 250만원 지급"), HOURS_40],
+      [],
+      AS_OF,
+    );
+
+    expect(verdict.code).toBe("CONFIRMED");
+  });
+});
+
+describe("판정 규칙 D: 보수 — 공식 자료의 등급", () => {
+  it("2차 출처의 평균 급여는 공식 자료로 쓰지 않는다 (금액이 없으면 ④)", () => {
+    const secondary: CompanyFact = { ...fact("avg_pay", "1인 평균 급여액 60,000,000원"), level: "secondary" };
+
+    const verdict = judgePay([], [secondary], AS_OF);
+
+    expect(verdict.code).toBe("NO_EVIDENCE");
+    expect(verdict.evidence).toEqual([]);
   });
 });

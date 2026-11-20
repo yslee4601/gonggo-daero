@@ -10,7 +10,7 @@ export type PayUnit = "시급" | "일급" | "월급" | "연봉";
 export interface PayMark extends PostingMark {
   /** 원. 코드가 문장에서 읽어 확인한 금액. 금액이 없는 문장('회사 내규')은 없다 */
   amount?: number;
-  /** amount가 있을 때만 */
+  /** amount가 있을 때만. 금액은 있는데 단위 말이 문장에 없으면('급여: 3,000만원') 비어 있다 */
   unit?: PayUnit;
   /** 이 문장에서 코드가 읽은 주 근무시간 */
   weeklyHours?: number;
@@ -72,11 +72,46 @@ function postingEvidenceOf(marks: PayMark[]): Evidence[] {
   return result;
 }
 
-const hasAmount = (mark: PayMark): mark is PayMark & { amount: number; unit: PayUnit } =>
-  mark.amount !== undefined && mark.unit !== undefined;
+type Paid = PayMark & { amount: number; unit: PayUnit };
 
-/** 같은 칸 = 같은 출처의 같은 위치 */
-const placeKey = (mark: PayMark) => JSON.stringify([mark.sourceName, mark.where]);
+/** 금액과 단위가 모두 확인된 문장 */
+const hasAmount = (mark: PayMark): mark is Paid => mark.amount !== undefined && mark.unit !== undefined;
+
+/** 금액은 확인했지만 단위 말이 없는 문장 */
+const hasAmountOnly = (mark: PayMark): mark is PayMark & { amount: number } =>
+  mark.amount !== undefined && mark.unit === undefined;
+
+/** 월 금액으로 바꾼 값. 월급과 연봉만 바꿀 수 있다. */
+function monthlyOf(mark: Paid): number | undefined {
+  if (mark.unit === "월급") return mark.amount;
+  if (mark.unit === "연봉") return mark.amount / 12;
+  return undefined;
+}
+
+/**
+ * 같은 급여인지. 단위가 같으면 금액이 같아야 한다.
+ * '연봉 3,000만원 (월 250만원)'처럼 같은 급여를 두 단위로 적은 것도 같다고 본다 (월 금액으로 바꿔 0.5% 안).
+ */
+function samePay(a: Paid, b: Paid): boolean {
+  if (a.unit === b.unit) return a.amount === b.amount;
+  const [monthlyA, monthlyB] = [monthlyOf(a), monthlyOf(b)];
+  if (monthlyA === undefined || monthlyB === undefined) return false;
+  return Math.abs(monthlyA - monthlyB) <= Math.max(monthlyA, monthlyB) * 0.005;
+}
+
+/** 한 게시본에 적힌 서로 다른 급여 (적힌 순서). 같은 급여를 두 단위로 적었으면 견주기 쉬운 월급 쪽을 남긴다. */
+function distinctPays(marks: Paid[]): Paid[] {
+  const result: Paid[] = [];
+  for (const mark of marks) {
+    const at = result.findIndex((other) => samePay(other, mark));
+    if (at === -1) result.push(mark);
+    else if (result[at].unit === "연봉" && mark.unit === "월급") result[at] = mark;
+  }
+  return result;
+}
+
+/** 두 번째 게시본에서 뽑은 문장인지 (verify.ts가 where 앞에 '두 번째 게시본'을 붙인다) */
+const fromSecond = (mark: PayMark) => mark.where.startsWith("두 번째 게시본");
 
 /**
  * 판정 규칙 D: 보수 (기준 문서 4-2 D, 4-3).
@@ -86,49 +121,50 @@ const placeKey = (mark: PayMark) => JSON.stringify([mark.sourceName, mark.where]
  *      기준 문서 4-2 D 셋째 줄의 '공공기관이면 알리오 신입 초임 → ①'은 결정 대기라 구현하지 않았다.
  *      신입 초임도 ③으로만 둔다.
  *    - 없으면 ④.
- * 2. 금액이 적힌 문장이 있을 때
- *    - 같은 칸에 서로 다른 금액이 둘 이상이면(목록) 어느 자리의 금액인지 알 수 없어 ④.
- *    - 다른 칸에 같은 단위로 다른 금액이면 ②.
- *    - 그 밖에는 첫 금액을 그해 최저임금과 견준다. 시급은 바로, 월급·연봉은 주 40시간일 때만 월 환산액과.
+ * 2. 금액은 있는데 단위(시급·월급·연봉)를 알 수 없으면 ③. 어느 단위인지 묻는다.
+ * 3. 금액과 단위가 적힌 문장이 있을 때
+ *    - 한 게시본 안에 서로 다른 급여가 둘 이상이면(직급별 금액, 수습 급여, 제목의 최대 금액 등)
+ *      어느 것이 지원하는 자리의 금액인지 알 수 없어 ④. 한 게시본 안의 다른 금액은 ②로 알리지 않는다.
+ *      '연봉 3,000만원 (월 250만원)'처럼 같은 급여를 두 단위로 적은 것은 하나로 센다.
+ *    - 기준 공고와 두 번째 게시본이 같은 단위로 다른 금액을 적었으면 ②.
+ *    - 그 밖에는 그 금액을 그해 최저임금과 견준다. 시급은 바로, 월급·연봉은 주 40시간일 때만 월 환산액과.
  *      같거나 많으면 ①(최저임금 이상이라는 뜻일 뿐이다), 적으면 ②. 견줄 수 없으면 ③.
  */
 export function judgePay(marks: PayMark[], facts: CompanyFact[], asOf: string): Verdict {
   const amounts = marks.filter(hasAmount);
-  if (amounts.length === 0) return withoutAmount(marks, facts);
-
-  // 같은 칸에 서로 다른 금액이 둘 이상: 목록
-  const byPlace = new Map<string, { where: string; labels: string[] }>();
-  for (const mark of amounts) {
-    const key = placeKey(mark);
-    const place = byPlace.get(key) ?? { where: mark.where, labels: [] };
-    const label = money(mark.unit, mark.amount);
-    if (!place.labels.includes(label)) place.labels.push(label);
-    byPlace.set(key, place);
+  if (amounts.length === 0) {
+    const amountOnly = marks.filter(hasAmountOnly);
+    return amountOnly.length > 0 ? withoutUnit(amountOnly) : withoutAmount(marks, facts);
   }
-  for (const place of byPlace.values()) {
-    if (place.labels.length < 2) continue;
-    const listed = place.labels;
+
+  // 게시본마다 서로 다른 급여를 모은다. 기준 공고가 먼저다.
+  const sources = [amounts.filter((mark) => !fromSecond(mark)), amounts.filter(fromSecond)]
+    .filter((group) => group.length > 0)
+    .map((group) => ({ second: fromSecond(group[0]), pays: distinctPays(group) }));
+
+  // 한 게시본 안에 서로 다른 급여가 둘 이상: 목록
+  const listing = sources.find((source) => source.pays.length >= 2);
+  if (listing) {
+    const listed = listing.pays.map((mark) => money(mark.unit, mark.amount));
     const joined = [...listed.slice(0, -1), withDirection(listed[listed.length - 1])].join(", ");
     return {
       condition: "pay",
       code: "NO_EVIDENCE",
-      reason: `공고의 ${place.where} 칸에 급여가 여러 가지 적혀 있습니다(${listed.join(", ")}). 지원하는 자리의 금액이 어느 것인지는 공고만으로 알 수 없습니다.`,
+      reason: `${listing.second ? "두 번째 게시본" : "공고"}에 급여가 여러 가지 적혀 있습니다(${listed.join(", ")}). 지원하는 자리의 금액이 어느 것인지는 공고만으로 알 수 없습니다.`,
       evidence: postingEvidenceOf(amounts),
       questions: [`급여가 ${joined} 적혀 있는데, 제가 지원하는 자리의 금액은 어느 것인가요?`],
       aiWritten: [],
     };
   }
 
-  // 다른 칸에 같은 단위로 다른 금액: 불일치
-  const first = amounts[0];
-  for (const a of amounts) {
-    const b = amounts.find((other) => other.unit === a.unit && other.amount !== a.amount && placeKey(other) !== placeKey(a));
-    if (!b) continue;
+  // 두 게시본이 같은 단위로 다른 금액을 적었으면 불일치
+  const [a, b] = sources.map((source) => source.pays[0]);
+  if (b && a.unit === b.unit && a.amount !== b.amount) {
     const pair = `${withTopic(a.where)} ${money(a.unit, a.amount)}, ${withTopic(b.where)} ${money(b.unit, b.amount)}`;
     return {
       condition: "pay",
       code: "CONFLICT",
-      reason: `${pair}입니다. 공고 안에서 급여가 서로 다르게 적혀 있습니다.`,
+      reason: `${pair}입니다. 두 게시본의 급여가 서로 다르게 적혀 있습니다.`,
       evidence: postingEvidenceOf(amounts),
       questions: [
         `${withTopic(a.where)} ${money(a.unit, a.amount)}, ${withTopic(b.where)} ${withDirection(money(b.unit, b.amount))} 되어 있는데, 어느 쪽이 맞나요?`,
@@ -137,16 +173,32 @@ export function judgePay(marks: PayMark[], facts: CompanyFact[], asOf: string): 
     };
   }
 
-  return compareWithMinimumWage(first, marks, asOf);
+  return compareWithMinimumWage(a, marks, asOf);
+}
+
+/** 금액은 문장에서 확인했지만 시급·월급·연봉 가운데 어느 것인지 적혀 있지 않을 때 */
+function withoutUnit(marks: (PayMark & { amount: number })[]): Verdict {
+  const amounts = [...new Set(marks.map((mark) => `${won(mark.amount)}원`))];
+  return {
+    condition: "pay",
+    code: "NOT_COMPARABLE",
+    reason: `공고에 금액(${amounts.join(", ")})은 적혀 있지만, 시급·월급·연봉 가운데 어느 단위인지 적혀 있지 않아 최저임금과 견주지 못했습니다.`,
+    evidence: postingEvidenceOf(marks),
+    questions: [`공고에 적힌 ${amounts.join(", ")}은 시급·월급·연봉 가운데 어느 것인가요?`],
+    aiWritten: [],
+  };
 }
 
 function withoutAmount(marks: PayMark[], facts: CompanyFact[]): Verdict {
-  const payFacts = facts.filter((fact) => fact.key in PAY_FACT_NOTES && fact.checkedBy.trim() !== "");
+  // 사람이 원문을 확인한 공식 자료만 쓴다. 2차 출처 값은 '공식 자료'라고 적을 수 없다.
+  const payFacts = facts.filter(
+    (fact) => fact.key in PAY_FACT_NOTES && fact.level === "official" && fact.checkedBy.trim() !== "",
+  );
   // 금액도 근무시간도 없는 급여 문장('급여: 회사 내규에 따름' 등)
   const vague = marks.filter((mark) => mark.weeklyHours === undefined && !mark.where.endsWith("근무시간"));
   const only =
     vague.length > 0
-      ? ` 공고의 급여 문장에는 금액 없이 ${vague.map((mark) => `'${mark.text}'`).join(", ")}라고만 적혀 있습니다.`
+      ? ` 급여 문장에는 금액 없이 이렇게만 적혀 있습니다: ${vague.map((mark) => `'${mark.text}'`).join(", ")}.`
       : "";
   const evidence = postingEvidenceOf(marks);
   const questions = [AMOUNT_QUESTION, HOURS_QUESTION];

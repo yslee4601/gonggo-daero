@@ -76,7 +76,7 @@ const UNREAD_PLACE_REASON =
   "근무지 문장 가운데 AI가 지역을 읽어 내지 못한 것이 있어 판정하지 않았습니다. 아래 문장을 직접 확인해 주세요.";
 
 const UNREAD_AMOUNT_REASON =
-  "급여 문장 가운데 AI가 금액을 읽었다고 했지만 문장에서 그 금액이나 급여 단위를 확인하지 못한 것이 있어 판정하지 않았습니다. 아래 문장을 직접 확인해 주세요.";
+  "급여 문장 가운데 AI가 읽었다고 한 금액을 문장에서 확인하지 못한 것이 있어 판정하지 않았습니다. 아래 문장을 직접 확인해 주세요.";
 
 const AI_FAILED_REASON =
   "AI가 공고를 읽지 못했습니다. 잠시 뒤 다시 시도해 주세요. 공고 문장 없이는 판정할 수 없어 근거 부족으로 두었습니다.";
@@ -106,11 +106,12 @@ function judge(
   }
   if (input.condition === "pay") {
     const { marks, dropped } = verifyPay(candidates, texts, input.asOf);
-    // AI가 금액을 답했는데 코드가 문장에서 확인하지 못한 문장이 있으면 엔진을 부르지 않는다.
+    // AI가 금액을 답했는데 코드가 문장에서 그 금액을 확인하지 못한 문장이 있으면 엔진을 부르지 않는다.
     // 엔진은 그 문장을 금액 없는 문장으로 보므로 '금액이 적혀 있지 않다'거나,
     // 남은 금액만으로 ①·②를 낼 수 있기 때문이다 (근무지의 '지역을 읽지 못함'과 같은 처리).
+    // 단위만 확인하지 못한 문장은 금액을 남겨 엔진에 넘긴다. 엔진이 어느 단위인지 묻는다.
     const unreadAmount = dropped.some(
-      (item) => item.reason === "value-not-in-text" && (item.field === "amount" || item.field === "unit"),
+      (item) => item.reason === "value-not-in-text" && item.field === "amount",
     );
     if (unreadAmount) {
       return {

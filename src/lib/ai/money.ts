@@ -9,8 +9,12 @@ import type { PayUnit } from "@/engine/pay";
 const NUM = String.raw`\d{1,3}(?:,\d{3})+(?!\d)|\d+(?:\.\d+)?`;
 /** 숫자에 붙는 한자어 단위 ('3천5백만'의 천·백·만) */
 const PART = String.raw`(?:${NUM})[억만천백십]{0,2}`;
-/** 띄어쓰기 하나까지 두고 이어 적은 조각들: '1억 2천만', '1만1천' */
-const PARTS = String.raw`${PART}(?:\s?${PART})*`;
+/**
+ * 이어 적은 조각들: '1억 2천만', '1만1천', '3천 5백만'.
+ * 띄어쓰기는 억·만·천 같은 단위 글자 바로 뒤에서만 잇는다.
+ * 그냥 숫자 뒤의 띄어쓰기까지 이으면 '2026 3,000만원'을 한 금액으로 읽는다.
+ */
+const PARTS = String.raw`${PART}(?:(?<=[억만천백십])\s?${PART})*`;
 /**
  * 금액 표현. '원'으로 끝나는 것만 금액이다. 앞에 범위('250~')가 붙을 수 있다.
  * '원격', '원서'처럼 '원'으로 시작하는 다른 말은 뺀다.
@@ -87,13 +91,31 @@ function numbersOf(text: string, pattern: RegExp): number[] {
   return [...text.matchAll(pattern)].map((match) => Number(match[1]));
 }
 
+/** 바로 뒤에 오면 일하기로 한 시간이 아니라 한도를 적은 말 ('주 52시간 이내') */
+const LIMIT_AFTER = /^\s*(?:이내|이하|미만|한도|까지|[을를]\s*(?:넘지|초과하지))/;
+/** 바로 앞에 오면 연장·최대 시간을 적은 말 ('연장근로 주 12시간') */
+const LIMIT_BEFORE = /(?:연장근로|연장근무|초과근로|초과근무|연장|최대|최장)(?:는|은|시간은|시간)?\s*1?$/;
+
+/** 한도가 아닌, 일하기로 한 주 근무시간만 */
+function scheduledHours(text: string, pattern: RegExp): number[] {
+  const hours: number[] = [];
+  for (const match of text.matchAll(pattern)) {
+    const after = text.slice(match.index + match[0].length);
+    const before = text.slice(0, match.index);
+    if (LIMIT_AFTER.test(after) || LIMIT_BEFORE.test(before)) continue;
+    hours.push(Number(match[1]));
+  }
+  return hours;
+}
+
 /**
  * 문장에 적힌 주 근무시간. 읽지 못하거나, 한 문장에 서로 다른 값이 적혀 있으면 undefined.
  * 받는 모양: '주 40시간', '주40시간', '주당 40시간', '40시간/주', '1일(일, 하루) 8시간' × '주 5일'.
  * '09:00~18:00' 같은 시각은 읽지 않는다 (쉬는 시간을 알 수 없다).
+ * '주 52시간 이내', '연장근로 주 12시간'처럼 한도를 적은 말도 읽지 않는다.
  */
 export function weeklyHoursIn(text: string): number | undefined {
-  const values = [...numbersOf(text, WEEKLY), ...numbersOf(text, PER_WEEK)];
+  const values = [...scheduledHours(text, WEEKLY), ...scheduledHours(text, PER_WEEK)];
   const daily = [...new Set(numbersOf(text, DAILY))];
   const days = [...new Set(numbersOf(text, DAYS))];
   if (daily.length === 1 && days.length === 1) values.push(daily[0] * days[0]);

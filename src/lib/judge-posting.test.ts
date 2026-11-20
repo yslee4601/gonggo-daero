@@ -1080,9 +1080,10 @@ describe("공고 판정 — 보수", () => {
   });
 
   it("AI가 답한 금액을 코드가 문장에서 확인하지 못하면, 금액이 없다고 하지 않고 ④로 두어 직접 확인하게 한다", async () => {
-    const posting = "급여: 3,000만원\n근무시간: 주 40시간";
+    const posting = "급여: 연봉 3,000만원\n근무시간: 주 40시간";
     const ask = fakeAsk([
-      pay("급여", "급여: 3,000만원", "연봉", 30_000_000),
+      // 문장에는 3,000만원인데 AI가 3,500만원이라고 답한 경우
+      pay("급여", "급여: 연봉 3,000만원", "연봉", 35_000_000),
       pay("근무시간", "근무시간: 주 40시간", "", 0, 40),
     ]);
 
@@ -1091,7 +1092,21 @@ describe("공고 판정 — 보수", () => {
     expect(result.verdict.code).toBe("NO_EVIDENCE");
     expect(result.verdict.reason).not.toContain("금액이 적혀 있지 않습니다");
     expect(result.verdict.reason).toContain("직접 확인");
-    expect(result.verdict.evidence.map((item) => item.text)).toContain("급여: 3,000만원");
+    expect(result.verdict.evidence.map((item) => item.text)).toContain("급여: 연봉 3,000만원");
+    expect(result.dropped).toContainEqual({ text: "급여: 연봉 3,000만원", reason: "value-not-in-text", field: "amount" });
+  });
+
+  it("금액은 문장에 있는데 단위 말이 없으면 ③이고, 어느 단위인지 묻는다", async () => {
+    const posting = "급여: 3,000만원\n근무시간: 주 40시간";
+    const ask = fakeAsk([
+      pay("급여", "급여: 3,000만원", "연봉", 30_000_000),
+      pay("근무시간", "근무시간: 주 40시간", "", 0, 40),
+    ]);
+
+    const result = await judgePosting({ posting, condition: "pay", asOf: AS_OF }, { ask });
+
+    expect(result.verdict.code).toBe("NOT_COMPARABLE");
+    expect(result.verdict.questions).toEqual(["공고에 적힌 30,000,000원은 시급·월급·연봉 가운데 어느 것인가요?"]);
     expect(result.dropped).toContainEqual({ text: "급여: 3,000만원", reason: "value-not-in-text", field: "unit" });
   });
 

@@ -427,7 +427,8 @@ function isCount(value: unknown, integer: boolean): value is number {
 /**
  * 보수 후보를 검사해 판정 재료로 바꾼다 (판정 규칙 D).
  * - 금액은 코드가 문장에서 읽은 금액(amountsIn) 가운데 하나여야 한다. 아니면 금액과 단위를 버린다 (field "amount").
- * - 단위는 그 단위를 가리키는 말이 문장에 있어야 한다. 없거나 비어 있으면 금액과 단위를 버린다 (field "unit").
+ * - 단위는 그 단위를 가리키는 말이 문장에 있어야 한다. 없으면 단위만 버리고 (field "unit"), 문장에서 확인한 금액은 남긴다.
+ *   엔진은 단위 없는 금액을 최저임금과 견주지 않고, 어느 단위인지 묻는다 ('급여: 3,000만원').
  * - 주 근무시간은 AI의 답을 쓰지 않고 코드가 문장에서 읽는다(weeklyHoursIn). AI가 시간을 답했는데
  *   코드가 다른 값을 읽거나 읽지 못하면 dropped에 적는다 (field "weeklyHours").
  * - 금액도 시간도 없는 급여 문장('급여: 회사 내규에 따름')은 그대로 남긴다.
@@ -455,10 +456,10 @@ export function verifyPay(candidates: readonly unknown[], texts: SourceTexts, as
 
     if (amount > 0) {
       if (!amountsIn(checked.text).includes(amount)) removed("amount");
-      else if (unit === "" || !unitWritten(unit as PayUnit, checked.text)) removed("unit");
       else {
         mark.amount = amount;
-        mark.unit = unit as PayUnit;
+        if (unit !== "" && unitWritten(unit as PayUnit, checked.text)) mark.unit = unit as PayUnit;
+        else if (unit !== "") removed("unit");
       }
     }
 
