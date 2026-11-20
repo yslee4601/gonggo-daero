@@ -19,6 +19,7 @@
 | ESLint (`eslint`) | 9.39.5 | MIT | https://github.com/eslint/eslint | 개발 도구 (코드 검사) | 2026-11-20 |
 | eslint-config-next | 16.4.6 | MIT | https://github.com/vercel/next.js/tree/canary/packages/eslint-config-next | 개발 도구 (코드 검사 규칙) | 2026-11-20 |
 | 타입 정의 (`@types/node`, `@types/react`, `@types/react-dom`) | 24.19.2 / 19.3.0 / 19.3.0 | MIT | https://github.com/DefinitelyTyped/DefinitelyTyped | 개발 도구 (타입 정의) | 2026-11-20 |
+| spdx-expression-parse | 5.0.0 | MIT | https://github.com/jslicense/spdx-expression-parse.js | 개발 도구 (허가 조건 표현식 구문 검증) | 2026-11-20 |
 
 ## 자동 검사 도구 (P5)
 

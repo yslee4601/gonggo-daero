@@ -125,4 +125,30 @@ describe('라이브러리 허가 조건 목록', () => {
     } });
     expect(renderLicenseReport(withDeclaredLicenses(bom([mit]), root)).unknown).toBe(1);
   });
+  it('사용자 정의 라이선스 대안을 잘못된 SPDX 표현식으로 내보내지 않는다', () => {
+    const root = installed({ 'node_modules/example-library': {
+      name: mit.name, version: mit.version, licenses: [{ type: 'Custom License' }, { type: 'MIT' }],
+    } });
+    const corrected = withDeclaredLicenses(bom([mit]), root);
+    expect(corrected.components[0].licenses).toEqual([{ license: { name: '(Custom License OR MIT)' } }]);
+    expect(renderLicenseReport(corrected).markdown).toContain('(Custom License OR MIT)');
+    expect(renderLicenseReport(corrected).needsReview).toBe(1);
+  });
+  it('잘못된 WITH 예외는 이름으로 보존하고 사람 확인 대상으로 남긴다', () => {
+    const root = installed({ 'node_modules/example-library': {
+      name: mit.name, version: mit.version, license: 'Apache-2.0 WITH Not-A-Real-Exception',
+    } });
+    const corrected = withDeclaredLicenses(bom([mit]), root);
+    expect(corrected.components[0].licenses).toEqual([
+      { license: { name: 'Apache-2.0 WITH Not-A-Real-Exception' } },
+    ]);
+    expect(renderLicenseReport(corrected).needsReview).toBe(1);
+  });
+  it('AND라는 단어가 들어간 사용자 정의 이름도 SPDX로 추측하지 않는다', () => {
+    const root = installed({ 'node_modules/example-library': {
+      name: mit.name, version: mit.version, license: 'Custom AND Terms',
+    } });
+    expect(withDeclaredLicenses(bom([mit]), root).components[0].licenses)
+      .toEqual([{ license: { name: 'Custom AND Terms' } }]);
+  });
 });

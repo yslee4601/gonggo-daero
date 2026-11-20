@@ -2,6 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { isAbsolute, relative, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import parseSpdx from 'spdx-expression-parse';
 
 const permissive = new Set([
   'MIT', 'Apache-2.0', 'ISC', 'BSD-2-Clause', 'BSD-3-Clause', '0BSD',
@@ -11,6 +12,15 @@ const permissive = new Set([
 function cell(value) {
   return String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;')
     .replaceAll('>', '&gt;').replaceAll('|', '\\|').replace(/[\r\n]+/g, ' ');
+}
+
+function isSpdx(declaration) {
+  try {
+    parseSpdx(declaration);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 // npm's CycloneDX conversion can drop standalone SPDX WITH exceptions.
@@ -54,11 +64,13 @@ export function withDeclaredLicenses(sbom, root = process.cwd()) {
     if (choices.length > 1) {
       const alternatives = choices.map(declaration => /\b(?:AND|OR)\b/.test(declaration)
         ? `(${declaration})` : declaration).join(' OR ');
-      return { ...component, licenses: [{ expression: `(${alternatives})` }] };
+      const declaration = `(${alternatives})`;
+      const license = choices.every(isSpdx) ? { expression: declaration } : { license: { name: declaration } };
+      return { ...component, licenses: [license] };
     }
     return { ...component, licenses: choices.map(declaration => {
-      if (/\b(?:AND|OR|WITH)\b/.test(declaration)) return { expression: declaration };
-      const knownId = component.licenses?.some(item => item.license?.id === declaration);
+      if (/\b(?:AND|OR|WITH)\b/.test(declaration) && isSpdx(declaration)) return { expression: declaration };
+      const knownId = isSpdx(declaration) && component.licenses?.some(item => item.license?.id === declaration);
       return { license: knownId ? { id: declaration } : { name: declaration } };
     }) };
   }) };

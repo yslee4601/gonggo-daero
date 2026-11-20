@@ -13,6 +13,7 @@
 
 | 날짜 | 도구 (모델·버전) | AI가 한 일 | 사람이 판단·수정·검증한 일 | 근거 (커밋, PR, 링크) |
 |---|---|---|---|---|
+| 11-20 | CodeRabbit, Codex | PR #7 추가 재검토 반영: SPDX 파서(MIT)를 개발 의존성으로 고정. 사용자 정의 라이선스·알 수 없는 WITH 예외를 유효한 SPDX 표현식으로 잘못 기록하지 않고 이름과 선택 관계를 보존 | 현준이 추가 지적 수정·resolve를 요청. 원본 LICENSE와 package.json에서 파서의 MIT 허가 조건 확인 | [PR #7](https://github.com/yslee4601/gonggo-daero/pull/7) |
 | 11-20 | CodeRabbit, Codex | PR #7 재검토의 추가 두 지적 반영: UNKNOWN 선언을 정보 누락으로 처리하고 구형 licenses 배열의 대안을 OR 관계로 보존. 단일 선언 유지·UNKNOWN 포함 대안 회귀 검사 추가 | 현준이 재검토 완료까지 확인하고 추가 지적 수정·스레드 resolve를 요청 | [PR #7](https://github.com/yslee4601/gonggo-daero/pull/7) |
 | 11-20 | CodeRabbit, Codex | PR #7 검토 반영: 병합 결과에서만 추가됐다가 삭제된 가짜 토큰의 탐지를 CI에서 검증. 설치 package.json에서 라이선스 선언을 읽어 WITH 예외를 표와 SBOM에 보존. 삭제된 안내 문서 링크를 README로 변경 | 현준이 PR #7 재검토·수정을 요청. 라이선스 표현식은 사용 승인 없이 원문 그대로 보존 | [PR #7](https://github.com/yslee4601/gonggo-daero/pull/7) |
 | 11-20 | Codex | P5 본래 범위의 자동 검사 구성: PR마다 테스트·린트·타입 검사, Gitleaks 비밀값 검사, npm SBOM 기반 허가 조건 목록 생성·첨부. 로컬 테스트 112건과 GitHub 세 작업 통과. CI 보고서 378개 패키지와 정보 누락 0개를 확인. 삭제한 가짜 토큰의 이력 탐지 검증 | 현준이 세 자동 검사를 별도 PR로 요청. 허가 조건 확인 표시는 사용 승인이 아니며 사람이 원문을 검토함. 원문 확인이 필요한 7개 항목은 보고서에 표시 | [PR #7](https://github.com/yslee4601/gonggo-daero/pull/7), README |
