@@ -6,6 +6,8 @@
 import type { EmploymentMark, EmploymentValue } from "@/engine/employment";
 import type { EntryMark, EntryValue } from "@/engine/entry";
 import type { LocationMark } from "@/engine/location";
+import type { PayMark, PayUnit } from "@/engine/pay";
+import { amountsIn, unitWritten, weeklyHoursIn } from "./money";
 
 export type CandidateSource = "posting" | "comparison";
 
@@ -26,6 +28,18 @@ export interface LocationCandidate {
   sido?: string;
   sigungu?: string;
   vague?: "본사" | "협의";
+}
+
+/** AI가 돌려준 보수 후보 하나 (검사 전). 빈 값은 ""(단위)와 0(금액·시간)으로 온다. */
+export interface PayCandidate {
+  source: CandidateSource;
+  where: "제목" | "급여" | "근무시간" | "본문";
+  text: string;
+  unit: PayUnit | "";
+  /** 원. 없으면 0 */
+  amount: number;
+  /** 없으면 0. 판정에는 쓰지 않는다 (코드가 문장에서 읽는다) */
+  weeklyHours: number;
 }
 
 /** AI가 돌려준 고용형태·전환 후보 하나 (검사 전) */
@@ -56,7 +70,7 @@ export interface Dropped {
   text: string;
   reason: DropReason;
   /** value-not-in-text일 때 문장에 없던 값 이름 */
-  field?: "sido" | "sigungu" | "vague" | "value" | "conversion";
+  field?: "sido" | "sigungu" | "vague" | "value" | "conversion" | "amount" | "unit" | "weeklyHours";
 }
 
 export interface SourceTexts {
@@ -85,6 +99,8 @@ const EMPLOYMENT_WHERE: readonly string[] = ["제목", "고용형태", "본문"]
 const EMPLOYMENT_VALUES: readonly string[] = ["정규직", "계약직", "인턴", "기타", "표기없음"];
 /** AI가 답할 수 있는 전환 값. '없음'(전환이 없다고 적힌 문장)은 AI의 답이 아니라 코드가 문장에서 읽는다. */
 const CONVERSIONS: readonly string[] = ["기준있음", "기준없음"];
+const PAY_WHERE: readonly string[] = ["제목", "급여", "근무시간", "본문"];
+const PAY_UNITS: readonly string[] = ["시급", "일급", "월급", "연봉"];
 
 /** '전환' 바로 뒤에 오는, 전환이 없다는 말. '~하는 경우'처럼 조건을 다는 말은 넣지 않았다. */
 const NO_CONVERSION_AFTER = new RegExp(
@@ -401,4 +417,56 @@ export function verifyEmployment(
     marks.push(mark);
   }
   return { marks: withoutInternDescriptions(marks, dropped), dropped };
+}
+
+/** 0 이상의 수인지 (금액은 정수만) */
+function isCount(value: unknown, integer: boolean): value is number {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 && (!integer || Number.isInteger(value));
+}
+
+/**
+ * 보수 후보를 검사해 판정 재료로 바꾼다 (판정 규칙 D).
+ * - 금액은 코드가 문장에서 읽은 금액(amountsIn) 가운데 하나여야 한다. 아니면 금액과 단위를 버린다 (field "amount").
+ * - 단위는 그 단위를 가리키는 말이 문장에 있어야 한다. 없거나 비어 있으면 금액과 단위를 버린다 (field "unit").
+ * - 주 근무시간은 AI의 답을 쓰지 않고 코드가 문장에서 읽는다(weeklyHoursIn). AI가 시간을 답했는데
+ *   코드가 다른 값을 읽거나 읽지 못하면 dropped에 적는다 (field "weeklyHours").
+ * - 금액도 시간도 없는 급여 문장('급여: 회사 내규에 따름')은 그대로 남긴다.
+ */
+export function verifyPay(candidates: readonly unknown[], texts: SourceTexts, asOf: string): Verified<PayMark> {
+  const marks: PayMark[] = [];
+  const dropped: Dropped[] = [];
+  for (const raw of candidates) {
+    const checked = checkCommon(raw, PAY_WHERE, texts, dropped);
+    if (!checked) continue;
+    const { unit, amount, weeklyHours } = checked.item;
+    if (
+      typeof unit !== "string" ||
+      (unit !== "" && !PAY_UNITS.includes(unit)) ||
+      !isCount(amount, true) ||
+      !isCount(weeklyHours, false)
+    ) {
+      dropped.push({ text: checked.text, reason: "bad-value" });
+      continue;
+    }
+
+    const mark: PayMark = markBase(checked, asOf);
+    const removed = (field: "amount" | "unit" | "weeklyHours") =>
+      dropped.push({ text: checked.text, reason: "value-not-in-text", field });
+
+    if (amount > 0) {
+      if (!amountsIn(checked.text).includes(amount)) removed("amount");
+      else if (unit === "" || !unitWritten(unit as PayUnit, checked.text)) removed("unit");
+      else {
+        mark.amount = amount;
+        mark.unit = unit as PayUnit;
+      }
+    }
+
+    const hours = weeklyHoursIn(checked.text);
+    if (hours !== undefined) mark.weeklyHours = hours;
+    if (weeklyHours > 0 && weeklyHours !== hours) removed("weeklyHours");
+
+    marks.push(mark);
+  }
+  return { marks, dropped };
 }

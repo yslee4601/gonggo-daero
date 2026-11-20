@@ -1,0 +1,116 @@
+/**
+ * 보수 문장에서 금액·주 근무시간·급여 단위를 코드로 읽는다 (판정 규칙 D의 재료 검사).
+ * AI가 답한 숫자를 그대로 믿지 않고, 여기서 문장에서 직접 읽은 값과 맞을 때만 쓴다.
+ * AI를 부르지 않는 순수 함수만 둔다.
+ */
+import type { PayUnit } from "@/engine/pay";
+
+/** 숫자 하나: '2,250,000'처럼 쉼표로 묶은 것, 또는 '250', '2.5' */
+const NUM = String.raw`\d{1,3}(?:,\d{3})+(?!\d)|\d+(?:\.\d+)?`;
+/** 숫자에 붙는 한자어 단위 ('3천5백만'의 천·백·만) */
+const PART = String.raw`(?:${NUM})[억만천백십]{0,2}`;
+/** 띄어쓰기 하나까지 두고 이어 적은 조각들: '1억 2천만', '1만1천' */
+const PARTS = String.raw`${PART}(?:\s?${PART})*`;
+/**
+ * 금액 표현. '원'으로 끝나는 것만 금액이다. 앞에 범위('250~')가 붙을 수 있다.
+ * '원격', '원서'처럼 '원'으로 시작하는 다른 말은 뺀다.
+ */
+const MONEY = new RegExp(
+  String.raw`(?<![\d,.])(?:(${PARTS})\s?[~∼～〜]\s?)?(${PARTS})\s?원(?!격|서|본|활|칙|래|룸|하[는고여])`,
+  "g",
+);
+const TOKEN = new RegExp(String.raw`(${NUM})|([억만천백십])`, "g");
+
+const SMALL: Record<string, number> = { 십: 10, 백: 100, 천: 1000 };
+const BIG: Record<string, number> = { 만: 10_000, 억: 100_000_000 };
+
+/** '3천5백만', '1억 2천만', '2,250,000' 같은 표현 하나를 원 단위 수로 바꾼다. */
+function parseKorean(expression: string): number {
+  let total = 0;
+  let group = 0; // 만·억 아래의 값
+  let pending: number | undefined;
+  for (const match of expression.matchAll(TOKEN)) {
+    const [, num, unit] = match;
+    if (num !== undefined) {
+      if (pending !== undefined) group += pending;
+      pending = Number(num.replaceAll(",", ""));
+      continue;
+    }
+    if (unit in SMALL) {
+      group += (pending ?? 1) * SMALL[unit];
+    } else {
+      group += pending ?? 0;
+      total += (group === 0 ? 1 : group) * BIG[unit];
+      group = 0;
+    }
+    pending = undefined;
+  }
+  return Math.round(total + group + (pending ?? 0));
+}
+
+/** 표현이 끝나는 큰 단위(만·억). 없으면 "" */
+function trailingBigUnit(expression: string): string {
+  const match = /[만억]$/.exec(expression.trim());
+  return match ? match[0] : "";
+}
+
+/**
+ * 문장에 적힌 금액(원)을 적힌 순서대로 모두 돌려준다.
+ * - '원'으로 끝나는 표현만 금액이다. '40시간', '6개월', '2026년', '122명', '80점', '5%'는 아니다.
+ * - 범위 '250~300만원'은 두 금액(2,500,000, 3,000,000)을 모두 돌려준다.
+ *   앞 금액에 만·억이 없으면 뒤 금액의 끝 단위를 빌려 쓴다.
+ */
+export function amountsIn(text: string): number[] {
+  const amounts: number[] = [];
+  for (const match of text.matchAll(MONEY)) {
+    const [, from, to] = match;
+    if (from !== undefined) {
+      const borrowed = /[만억]/.test(from) ? from : from + trailingBigUnit(to);
+      amounts.push(parseKorean(borrowed));
+    }
+    amounts.push(parseKorean(to));
+  }
+  return amounts;
+}
+
+const HOURS = String.raw`(\d+(?:\.\d+)?)\s*시간`;
+/** 주 40시간, 주40시간, 주당 40시간 */
+const WEEKLY = new RegExp(String.raw`주\s*당?\s*${HOURS}`, "g");
+/** 40시간/주 */
+const PER_WEEK = new RegExp(String.raw`${HOURS}\s*\/\s*주`, "g");
+/** 1일 8시간, 일 8시간, 하루 8시간 ('11일', '5일'의 일은 아니다) */
+const DAILY = new RegExp(String.raw`(?:(?<!\d)1\s*일|하루|(?<![가-힣\d])일)\s*${HOURS}`, "g");
+/** 주 5일 */
+const DAYS = /주\s*(\d)\s*일/g;
+
+function numbersOf(text: string, pattern: RegExp): number[] {
+  return [...text.matchAll(pattern)].map((match) => Number(match[1]));
+}
+
+/**
+ * 문장에 적힌 주 근무시간. 읽지 못하거나, 한 문장에 서로 다른 값이 적혀 있으면 undefined.
+ * 받는 모양: '주 40시간', '주40시간', '주당 40시간', '40시간/주', '1일(일, 하루) 8시간' × '주 5일'.
+ * '09:00~18:00' 같은 시각은 읽지 않는다 (쉬는 시간을 알 수 없다).
+ */
+export function weeklyHoursIn(text: string): number | undefined {
+  const values = [...numbersOf(text, WEEKLY), ...numbersOf(text, PER_WEEK)];
+  const daily = [...new Set(numbersOf(text, DAILY))];
+  const days = [...new Set(numbersOf(text, DAYS))];
+  if (daily.length === 1 && days.length === 1) values.push(daily[0] * days[0]);
+  const distinct = [...new Set(values)];
+  return distinct.length === 1 ? distinct[0] : undefined;
+}
+
+/** 단위마다 문장에 있어야 하는 말 */
+const UNIT_WORDS: Record<PayUnit, RegExp> = {
+  시급: /시급|시간급|시간당/,
+  일급: /일급|일당/,
+  // '12월 1일'의 월은 아니다 (숫자 바로 뒤의 월).
+  월급: /월급|매월|\/\s*월|(?<!\d)월(?=\s|\d)/,
+  연봉: /연봉|연간|(?<![가-힣])연\s*\d/,
+};
+
+/** 문장에 그 급여 단위를 가리키는 말이 있는지 */
+export function unitWritten(unit: PayUnit, text: string): boolean {
+  return UNIT_WORDS[unit].test(text);
+}

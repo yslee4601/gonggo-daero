@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { verifyEmployment, verifyEntry, verifyLocation } from "./verify";
+import { verifyEmployment, verifyEntry, verifyLocation, verifyPay } from "./verify";
 
 // 공고 글은 모두 지어낸 것이고, 연락처는 이미 가려진 상태다.
 const POSTING = [
@@ -709,5 +709,151 @@ describe("원문 일치 검사 — 인턴 문장을 AI가 계약직이라고만 
 
     expect(marks.map((mark) => mark.value)).toEqual(["인턴"]);
     expect(dropped).toEqual([]);
+  });
+});
+
+describe("원문 일치 검사 — 보수", () => {
+  // 지어낸 공고 글
+  const JOB = [
+    "[판교] 회계 담당자 연봉 3,000만원",
+    "급여: 월 2,250,000원",
+    "근무시간: 주 40시간 (1일 8시간, 주 5일)",
+    "급여: 회사 내규에 따름",
+    "급여: 3,000만원",
+    "시급 11,000원, 09:00~18:00 근무",
+    "식대 월 20만원 별도",
+  ].join("\n");
+  const JOB_TEXTS = { posting: JOB };
+  const candidate = (where: string, text: string, unit: unknown, amount: unknown, weeklyHours: unknown = 0) => ({
+    source: "posting",
+    where,
+    text,
+    unit,
+    amount,
+    weeklyHours,
+  });
+
+  it("문장에 적힌 금액과 단위 말이 있으면 금액·단위를 받는다", () => {
+    const { marks, dropped } = verifyPay([candidate("급여", "급여: 월 2,250,000원", "월급", 2_250_000)], JOB_TEXTS, AS_OF);
+
+    expect(marks).toEqual([
+      {
+        where: "급여",
+        text: "급여: 월 2,250,000원",
+        sourceName: "공고 본문(붙여넣은 글)",
+        asOf: AS_OF,
+        amount: 2_250_000,
+        unit: "월급",
+      },
+    ]);
+    expect(dropped).toEqual([]);
+  });
+
+  it("'3,000만원'처럼 줄여 적은 금액도 코드가 읽어 AI의 답과 맞춰 본다", () => {
+    const { marks } = verifyPay(
+      [candidate("제목", "[판교] 회계 담당자 연봉 3,000만원", "연봉", 30_000_000)],
+      JOB_TEXTS,
+      AS_OF,
+    );
+
+    expect(marks[0]).toMatchObject({ amount: 30_000_000, unit: "연봉" });
+  });
+
+  it("AI가 답한 금액이 문장에 없으면 금액과 단위를 버리고 문장은 남긴다", () => {
+    const { marks, dropped } = verifyPay(
+      [candidate("급여", "급여: 월 2,250,000원", "월급", 2_500_000)],
+      JOB_TEXTS,
+      AS_OF,
+    );
+
+    expect(marks).toHaveLength(1);
+    expect(marks[0].amount).toBeUndefined();
+    expect(marks[0].unit).toBeUndefined();
+    expect(dropped).toEqual([{ text: "급여: 월 2,250,000원", reason: "value-not-in-text", field: "amount" }]);
+  });
+
+  it("단위를 가리키는 말이 문장에 없으면 금액과 단위를 함께 버린다", () => {
+    const { marks, dropped } = verifyPay([candidate("급여", "급여: 3,000만원", "연봉", 30_000_000)], JOB_TEXTS, AS_OF);
+
+    expect(marks).toHaveLength(1);
+    expect(marks[0].amount).toBeUndefined();
+    expect(marks[0].unit).toBeUndefined();
+    expect(dropped).toEqual([{ text: "급여: 3,000만원", reason: "value-not-in-text", field: "unit" }]);
+  });
+
+  it("금액이 있는데 단위가 비어 있으면 금액을 쓰지 않는다", () => {
+    const { marks, dropped } = verifyPay([candidate("급여", "급여: 3,000만원", "", 30_000_000)], JOB_TEXTS, AS_OF);
+
+    expect(marks[0].amount).toBeUndefined();
+    expect(dropped).toEqual([{ text: "급여: 3,000만원", reason: "value-not-in-text", field: "unit" }]);
+  });
+
+  it("금액이 0인 문장('회사 내규에 따름')은 금액 없는 문장으로 남긴다", () => {
+    const { marks, dropped } = verifyPay([candidate("급여", "급여: 회사 내규에 따름", "", 0)], JOB_TEXTS, AS_OF);
+
+    expect(marks).toEqual([
+      { where: "급여", text: "급여: 회사 내규에 따름", sourceName: "공고 본문(붙여넣은 글)", asOf: AS_OF },
+    ]);
+    expect(dropped).toEqual([]);
+  });
+
+  it("주 근무시간은 코드가 문장에서 읽는다 (1일 8시간 × 주 5일도)", () => {
+    const { marks } = verifyPay(
+      [candidate("근무시간", "근무시간: 주 40시간 (1일 8시간, 주 5일)", "", 0, 40)],
+      JOB_TEXTS,
+      AS_OF,
+    );
+
+    expect(marks[0].weeklyHours).toBe(40);
+  });
+
+  it("코드가 읽지 못한 주 근무시간은 AI가 뭐라고 답했든 쓰지 않는다", () => {
+    const { marks, dropped } = verifyPay(
+      [candidate("급여", "시급 11,000원, 09:00~18:00 근무", "시급", 11_000, 40)],
+      JOB_TEXTS,
+      AS_OF,
+    );
+
+    expect(marks[0].weeklyHours).toBeUndefined();
+    expect(marks[0].amount).toBe(11_000);
+    expect(dropped).toEqual([
+      { text: "시급 11,000원, 09:00~18:00 근무", reason: "value-not-in-text", field: "weeklyHours" },
+    ]);
+  });
+
+  it("AI가 답한 시간과 코드가 읽은 시간이 다르면 코드가 읽은 값을 쓴다", () => {
+    const { marks } = verifyPay(
+      [candidate("근무시간", "근무시간: 주 40시간 (1일 8시간, 주 5일)", "", 0, 45)],
+      JOB_TEXTS,
+      AS_OF,
+    );
+
+    expect(marks[0].weeklyHours).toBe(40);
+  });
+
+  it("원문에 없는 문장과 허용 목록 밖의 위치·단위는 버린다", () => {
+    const { marks, dropped } = verifyPay(
+      [
+        candidate("급여", "급여: 월 3,000,000원", "월급", 3_000_000),
+        candidate("복리후생", "급여: 월 2,250,000원", "월급", 2_250_000),
+        candidate("급여", "급여: 월 2,250,000원", "주급", 2_250_000),
+        candidate("급여", "급여: 월 2,250,000원", "월급", "2,250,000"),
+      ],
+      JOB_TEXTS,
+      AS_OF,
+    );
+
+    expect(marks).toEqual([]);
+    expect(dropped.map((item) => item.reason)).toEqual(["not-in-posting", "bad-value", "bad-value", "bad-value"]);
+  });
+
+  it("두 번째 게시본의 문장은 위치 앞에 '두 번째 게시본'을 붙인다", () => {
+    const { marks } = verifyPay(
+      [{ source: "comparison", where: "급여", text: "급여: 월 230만원", unit: "월급", amount: 2_300_000, weeklyHours: 0 }],
+      { posting: JOB, comparison: "급여: 월 230만원" },
+      AS_OF,
+    );
+
+    expect(marks[0]).toMatchObject({ where: "두 번째 게시본 급여", sourceName: "두 번째 게시본(붙여넣은 글)", amount: 2_300_000 });
   });
 });
