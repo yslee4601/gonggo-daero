@@ -4,11 +4,14 @@ import type { CompanyNote, JudgeNotes } from "@/lib/judge-api";
 import type { Condition, Verdict } from "@/types";
 import { DemoResults } from "./demo-results";
 
-/** 어느 회사의 공식 자료와 대조했는지 알리는 글. 잘못 찾은 회사가 눈에 띄게 한다. */
+/**
+ * 어느 회사의 공식 자료를 찾았는지 알리는 글. 잘못 찾은 회사가 눈에 띄게 한다.
+ * '썼어요'라고 적지 않는다. 회사를 찾았어도 공고에 근무지 문장이 없으면 공식 자료와 대조하지 못한다.
+ */
 function describeCompany(company: CompanyNote): string {
   if (company.status === "matched") {
     return company.by === "chosen"
-      ? `고른 회사 '${company.name}'의 공식 자료를 썼어요.`
+      ? `고른 회사 '${company.name}'의 공식 자료를 찾았어요.`
       : `공고에 적힌 회사 이름으로 '${company.name}'의 공식 자료를 찾았어요. 다른 회사의 공고라면 이 판정은 맞지 않을 수 있어요.`;
   }
   if (company.status === "ambiguous") {
