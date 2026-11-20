@@ -14,7 +14,14 @@ export interface RateRule {
 }
 
 export interface RateLimiter {
-  /** 이 열쇠(접속 주소)의 요청을 받아도 되는지. 받으면 한 번으로 센다. 막은 요청은 세지 않는다. */
+  /**
+   * 지금 이 열쇠(접속 주소)의 요청을 받을 수 있으면 0, 아니면 다시 받을 수 있을 때까지 남은 시간(ms).
+   * 물어보기만 하고 세지 않는다.
+   */
+  waitMs(key: string, now?: number): number;
+  /** 받은 요청 하나를 센다. */
+  record(key: string, now?: number): void;
+  /** 받을 수 있으면 한 번으로 세고 true. 막은 요청은 세지 않는다. */
   allow(key: string, now?: number): boolean;
 }
 
@@ -30,22 +37,42 @@ export function createRateLimiter(
   /** 열쇠마다 받은 요청의 시각. Map은 넣은 순서를 지키므로, 쓸 때마다 다시 넣어 '최근에 쓴 순서'로 둔다. */
   const hits = new Map<string, number[]>();
 
-  return {
-    allow(key, now = Date.now()) {
-      const recent = (hits.get(key) ?? []).filter((time) => now - time < longest);
-      const blocked = rules.some(
-        (rule) => recent.filter((time) => now - time < rule.windowMs).length >= rule.limit,
-      );
-      if (!blocked) recent.push(now);
+  /** 이 열쇠의 요청 가운데 아직 어느 한도에든 걸리는 것 (오래된 것부터) */
+  const recentOf = (key: string, now: number): number[] =>
+    (hits.get(key) ?? []).filter((time) => now - time < longest).sort((a, b) => a - b);
 
-      hits.delete(key);
-      hits.set(key, recent);
-      while (hits.size > maxKeys) {
-        const oldest = hits.keys().next().value;
-        if (oldest === undefined) break;
-        hits.delete(oldest);
-      }
-      return !blocked;
+  const waitMs = (key: string, now: number): number => {
+    const recent = recentOf(key, now);
+    let wait = 0;
+    for (const rule of rules) {
+      const inWindow = recent.filter((time) => now - time < rule.windowMs);
+      if (inWindow.length < rule.limit) continue;
+      // 한도 안으로 들어오려면, 넘친 만큼의 오래된 요청이 이 시간 창에서 빠져야 한다.
+      const mustExpire = inWindow[inWindow.length - rule.limit];
+      wait = Math.max(wait, mustExpire + rule.windowMs - now);
+    }
+    return wait;
+  };
+
+  const record = (key: string, now: number): void => {
+    const recent = recentOf(key, now);
+    recent.push(now);
+    hits.delete(key);
+    hits.set(key, recent);
+    while (hits.size > maxKeys) {
+      const oldest = hits.keys().next().value;
+      if (oldest === undefined) break;
+      hits.delete(oldest);
+    }
+  };
+
+  return {
+    waitMs: (key, now = Date.now()) => waitMs(key, now),
+    record: (key, now = Date.now()) => record(key, now),
+    allow(key, now = Date.now()) {
+      if (waitMs(key, now) > 0) return false;
+      record(key, now);
+      return true;
     },
   };
 }
