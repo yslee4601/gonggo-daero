@@ -30,7 +30,7 @@ const ENTRY_RULES = `${COMMON_RULES}
 찾을 것: 신입이 지원할 수 있는지에 관한 경력 표기.
 - 제목에 있는 경력 표기 → where "제목"
 - 지원자격(자격요건) 칸의 경력 문장 → where "지원자격"
-- 그 밖의 본문에 있는 경력 문장 → where "본문"
+- 제목과 지원자격 칸 밖의 본문에 있는 경력 문장(예: 함께 뽑는 다른 직급의 경력 조건)은 옮기지 않습니다.
 두 번째 게시본이 있으면 같은 항목을 거기서도 찾습니다.
 
 value는 다음 중 하나입니다.
@@ -66,7 +66,7 @@ const ENTRY_SCHEMA = {
         type: "object",
         properties: {
           source: SOURCE_SCHEMA,
-          where: { type: "string", enum: ["제목", "지원자격", "본문"] },
+          where: { type: "string", enum: ["제목", "지원자격"] },
           text: { type: "string", description: "공고에 적힌 글자 그대로의 문장" },
           value: { type: "string", enum: ["신입가능", "경력만", "무관", "표기없음"] },
         },
