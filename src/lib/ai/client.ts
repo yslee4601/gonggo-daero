@@ -5,25 +5,32 @@
  * - 키는 환경변수 ANTHROPIC_API_KEY, 모델은 AI_MODEL에서만 읽는다.
  * - 키·요청·공고 글을 기록(로그)에 남기지 않는다. 오류에는 상태 코드와 오류 종류만 담는다.
  * - SDK 없이 fetch로 Messages API를 부른다. 새 라이브러리를 들이지 않기 위해서다.
+ * - 답은 JSON 틀(output_config.format)로 받는다. 도구 강제 호출(tool_choice)은 일부 모델
+ *   (claude-opus-5-5, claude-sonnet-5-5 등)에서 거절되므로 쓰지 않는다. 그래서 AI_MODEL만 바꿔도 된다.
  */
 
 export interface AskRequest {
   system: string;
   user: string;
+  /** 답 틀의 이름. JSON 틀 방식에서는 API에 보내지 않는다 (처음 정한 틀을 지키려고 남겨 둔다). */
   toolName: string;
+  /** 답 틀의 설명. JSON 틀 방식에서는 API에 보내지 않는다. */
   toolDescription: string;
-  /** 도구 입력의 JSON Schema. AI는 이 틀에 맞춰 답한다. */
+  /** 답의 JSON Schema. AI는 이 틀에 맞춰 답한다. 모든 object에 additionalProperties: false가 있어야 한다. */
   schema: Record<string, unknown>;
 }
 
-/** AI에게 한 번 묻고, 정해진 틀(도구 입력)로 받은 값을 돌려준다. 테스트에서는 가짜로 바꾼다. */
+/** AI에게 한 번 묻고, 정해진 틀(JSON)로 받은 값을 돌려준다. 테스트에서는 가짜로 바꾼다. */
 export type AskModel = (request: AskRequest) => Promise<unknown>;
 
 export const DEFAULT_MODEL = "claude-haiku-5-5";
 const API_URL = "https://api.anthropic.com/v1/messages";
 const API_VERSION = "2026-10-21";
-/** 문장 몇 개를 담을 만큼만. 공고 한 건에서 뽑는 문장은 많지 않다. */
-const MAX_TOKENS = 2048;
+/**
+ * 문장 몇 개를 담을 만큼. 공고 한 건에서 뽑는 문장은 많지 않다.
+ * 최신 모델은 생각(thinking)을 먼저 하고 그것도 이 한도에 들어가서 조금 넉넉히 둔다.
+ */
+const MAX_TOKENS = 4096;
 const DEFAULT_TIMEOUT_MS = 20_000;
 
 type FetchLike = (url: string, init: RequestInit) => Promise<Response>;
@@ -67,15 +74,8 @@ export function createAskClaude(options: AskClaudeOptions = {}): AskModel {
       max_tokens: MAX_TOKENS,
       system: request.system,
       messages: [{ role: "user", content: request.user }],
-      tools: [
-        {
-          name: request.toolName,
-          description: request.toolDescription,
-          input_schema: request.schema,
-        },
-      ],
-      // 이 도구를 반드시 부르게 해서, 답이 늘 정해진 틀(JSON)로 오게 한다.
-      tool_choice: { type: "tool", name: request.toolName },
+      // 답을 이 JSON Schema에 맞는 글 하나로만 받는다.
+      output_config: { format: { type: "json_schema", schema: request.schema } },
     };
 
     let response: Response;
@@ -109,15 +109,21 @@ export function createAskClaude(options: AskClaudeOptions = {}): AskModel {
     if (message.stop_reason === "max_tokens") {
       throw new Error("AI 응답이 길이 한도(max_tokens)에서 잘렸습니다.");
     }
-    const toolUse = message.content.find(
-      (block: unknown) =>
-        isRecord(block) && block.type === "tool_use" && block.name === request.toolName,
-    );
-    if (!isRecord(toolUse) || !("input" in toolUse)) {
-      const stop = typeof message.stop_reason === "string" ? message.stop_reason : "unknown";
-      throw new Error(`AI가 정해진 틀로 답하지 않았습니다 (stop_reason: ${stop}).`);
+    if (message.stop_reason === "refusal") {
+      throw new Error("AI가 답을 거절했습니다 (stop_reason: refusal).");
     }
-    return toolUse.input;
+    // 생각(thinking) 블록이 앞에 올 수 있다. JSON은 글(text) 블록에 있다.
+    const textBlock = message.content.find(
+      (block: unknown) => isRecord(block) && block.type === "text" && typeof block.text === "string",
+    );
+    if (!isRecord(textBlock)) {
+      throw new Error("AI 응답에 글 블록이 없습니다.");
+    }
+    try {
+      return JSON.parse(textBlock.text as string) as unknown;
+    } catch {
+      throw new Error("AI 응답이 JSON 틀로 읽히지 않습니다.");
+    }
   };
 }
 

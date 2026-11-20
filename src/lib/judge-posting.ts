@@ -36,7 +36,15 @@ export interface JudgePostingResult {
   dropped: Dropped[];
   /** AI 호출이 실패했거나 정해진 틀로 답하지 않았다 */
   aiFailed: boolean;
+  /** 글이 너무 길어 AI에 보내지 않았다 */
+  tooLong: boolean;
 }
+
+/** 가린 공고 본문 + 두 번째 게시본의 최대 글자 수. 넘으면 AI를 부르지 않는다 (요금·시간 한도). */
+export const MAX_TEXT_LENGTH = 12_000;
+
+const TOO_LONG_REASON =
+  "붙여넣은 글이 너무 깁니다. 채용공고 본문만 붙여 넣어 주세요. 글을 읽지 않아 근거 부족으로 두었습니다.";
 
 const AI_FAILED_REASON =
   "AI가 공고를 읽지 못했습니다. 잠시 뒤 다시 시도해 주세요. 공고 문장 없이는 판정할 수 없어 근거 부족으로 두었습니다.";
@@ -75,7 +83,20 @@ export async function judgePosting(
 
   // 빈 공고는 AI에 묻지 않는다. 엔진이 '문장을 찾지 못했다'고 판정한다.
   if (posting.text.trim() === "") {
-    return { ...judge(input, [], texts), masked, aiFailed: false };
+    return { ...judge(input, [], texts), masked, aiFailed: false, tooLong: false };
+  }
+
+  const noEvidence = (reason: string): Verdict => ({
+    condition: input.condition,
+    code: "NO_EVIDENCE",
+    reason,
+    evidence: [],
+    questions: [FALLBACK_QUESTIONS[input.condition]],
+    aiWritten: [],
+  });
+
+  if (posting.text.length + (texts.comparison?.length ?? 0) > MAX_TEXT_LENGTH) {
+    return { verdict: noEvidence(TOO_LONG_REASON), masked, dropped: [], aiFailed: false, tooLong: true };
   }
 
   let candidates: unknown[];
@@ -83,20 +104,8 @@ export async function judgePosting(
     candidates = await extractCandidates(deps.ask, input.condition, texts);
   } catch {
     // 오류 내용에는 공고 글이 없지만, 화면에는 쉬운 말만 낸다.
-    return {
-      verdict: {
-        condition: input.condition,
-        code: "NO_EVIDENCE",
-        reason: AI_FAILED_REASON,
-        evidence: [],
-        questions: [FALLBACK_QUESTIONS[input.condition]],
-        aiWritten: [],
-      },
-      masked,
-      dropped: [],
-      aiFailed: true,
-    };
+    return { verdict: noEvidence(AI_FAILED_REASON), masked, dropped: [], aiFailed: true, tooLong: false };
   }
 
-  return { ...judge(input, candidates, texts), masked, aiFailed: false };
+  return { ...judge(input, candidates, texts), masked, aiFailed: false, tooLong: false };
 }

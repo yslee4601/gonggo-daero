@@ -13,6 +13,7 @@ const REQUEST: AskRequest = {
     type: "object",
     properties: { candidates: { type: "array" } },
     required: ["candidates"],
+    additionalProperties: false,
   },
 };
 
@@ -23,20 +24,24 @@ function jsonResponse(status: number, body: unknown): Response {
   });
 }
 
-const TOOL_ANSWER = {
+const PAYLOAD = { candidates: [{ text: "경력 3년 이상" }] };
+
+/** 정해진 틀(JSON)로 답한 응답. 생각 블록이 앞에 올 수 있다. */
+const JSON_ANSWER = {
   id: "msg_test",
   type: "message",
   role: "assistant",
-  stop_reason: "tool_use",
+  stop_reason: "end_turn",
   content: [
-    {
-      type: "tool_use",
-      id: "toolu_test",
-      name: "report_sentences",
-      input: { candidates: [{ text: "경력 3년 이상" }] },
-    },
+    { type: "thinking", thinking: "", signature: "sig" },
+    { type: "text", text: JSON.stringify(PAYLOAD) },
   ],
 };
+
+function sentBody(fetchFn: ReturnType<typeof vi.fn>): Record<string, unknown> {
+  const [, init] = fetchFn.mock.calls[0] as unknown as [string, RequestInit];
+  return JSON.parse(init.body as string);
+}
 
 describe("AI 호출 — 키와 모델", () => {
   it("키가 없으면 네트워크를 부르기 전에 분명한 오류를 낸다", async () => {
@@ -55,8 +60,8 @@ describe("AI 호출 — 키와 모델", () => {
     expect(fetchFn).not.toHaveBeenCalled();
   });
 
-  it("모델 이름은 AI_MODEL에서 읽고, 정해진 도구를 반드시 쓰게 해서 보낸다", async () => {
-    const fetchFn = vi.fn(async () => jsonResponse(200, TOOL_ANSWER));
+  it("모델 이름은 AI_MODEL에서 읽고, 답을 JSON 틀(output_config.format)로 받게 해서 보낸다", async () => {
+    const fetchFn = vi.fn(async () => jsonResponse(200, JSON_ANSWER));
     const ask = createAskClaude({
       fetch: fetchFn,
       env: { ANTHROPIC_API_KEY: FAKE_KEY, AI_MODEL: "claude-test-model" },
@@ -70,51 +75,67 @@ describe("AI 호출 — 키와 모델", () => {
     expect(init.method).toBe("POST");
     const headers = init.headers as Record<string, string>;
     expect(headers["x-api-key"]).toBe(FAKE_KEY);
-    expect(headers["anthropic-version"]).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(headers["anthropic-version"]).toBe("2026-10-21");
     expect(init.signal).toBeInstanceOf(AbortSignal);
 
-    const body = JSON.parse(init.body as string);
+    const body = sentBody(fetchFn);
     expect(body.model).toBe("claude-test-model");
     expect(body.system).toBe("시스템 지시");
     expect(body.messages).toEqual([{ role: "user", content: "공고 글" }]);
-    expect(body.tools).toEqual([
-      {
-        name: "report_sentences",
-        description: "뽑은 문장을 돌려준다",
-        input_schema: REQUEST.schema,
-      },
-    ]);
-    expect(body.tool_choice).toEqual({ type: "tool", name: "report_sentences" });
+    expect(body.output_config).toEqual({ format: { type: "json_schema", schema: REQUEST.schema } });
     expect(body.max_tokens).toBeGreaterThan(0);
     expect(body.max_tokens).toBeLessThanOrEqual(4096);
     expect(body).not.toHaveProperty("temperature");
   });
 
+  it.each(["claude-haiku-5-5", "claude-opus-5-5", "claude-sonnet-5-5"])(
+    "%s에도 같은 요청을 보낸다 (도구 강제 호출을 쓰지 않는다)",
+    async (model) => {
+      const fetchFn = vi.fn(async () => jsonResponse(200, JSON_ANSWER));
+      const ask = createAskClaude({ fetch: fetchFn, env: { ANTHROPIC_API_KEY: FAKE_KEY, AI_MODEL: model } });
+
+      await ask(REQUEST);
+
+      const body = sentBody(fetchFn);
+      expect(body.model).toBe(model);
+      expect(body).not.toHaveProperty("tools");
+      expect(body).not.toHaveProperty("tool_choice");
+    },
+  );
+
   it("AI_MODEL이 없으면 claude-haiku-5-5를 쓴다", async () => {
-    const fetchFn = vi.fn(async () => jsonResponse(200, TOOL_ANSWER));
+    const fetchFn = vi.fn(async () => jsonResponse(200, JSON_ANSWER));
     const ask = createAskClaude({ fetch: fetchFn, env: { ANTHROPIC_API_KEY: FAKE_KEY } });
 
     await ask(REQUEST);
 
-    const [, init] = fetchFn.mock.calls[0] as unknown as [string, RequestInit];
-    expect(JSON.parse(init.body as string).model).toBe("claude-haiku-5-5");
+    expect(sentBody(fetchFn).model).toBe("claude-haiku-5-5");
   });
 });
 
 describe("AI 호출 — 답 읽기", () => {
-  it("도구 호출에 담긴 값을 그대로 돌려준다", async () => {
+  it("글 블록의 JSON을 읽어 돌려준다", async () => {
     const ask = createAskClaude({
-      fetch: async () => jsonResponse(200, TOOL_ANSWER),
+      fetch: async () => jsonResponse(200, JSON_ANSWER),
       env: { ANTHROPIC_API_KEY: FAKE_KEY },
     });
 
-    await expect(ask(REQUEST)).resolves.toEqual({ candidates: [{ text: "경력 3년 이상" }] });
+    await expect(ask(REQUEST)).resolves.toEqual(PAYLOAD);
   });
 
-  it("도구 호출 없이 글만 오면 오류를 낸다", async () => {
+  it("글 블록이 JSON이 아니면 오류를 낸다", async () => {
     const ask = createAskClaude({
       fetch: async () =>
-        jsonResponse(200, { ...TOOL_ANSWER, stop_reason: "end_turn", content: [{ type: "text", text: "모르겠어요" }] }),
+        jsonResponse(200, { ...JSON_ANSWER, content: [{ type: "text", text: "모르겠어요" }] }),
+      env: { ANTHROPIC_API_KEY: FAKE_KEY },
+    });
+
+    await expect(ask(REQUEST)).rejects.toThrow("JSON");
+  });
+
+  it("글 블록이 없으면 오류를 낸다", async () => {
+    const ask = createAskClaude({
+      fetch: async () => jsonResponse(200, { ...JSON_ANSWER, content: [] }),
       env: { ANTHROPIC_API_KEY: FAKE_KEY },
     });
 
@@ -123,11 +144,20 @@ describe("AI 호출 — 답 읽기", () => {
 
   it("답이 길이 한도에서 잘리면 오류를 낸다", async () => {
     const ask = createAskClaude({
-      fetch: async () => jsonResponse(200, { ...TOOL_ANSWER, stop_reason: "max_tokens" }),
+      fetch: async () => jsonResponse(200, { ...JSON_ANSWER, stop_reason: "max_tokens" }),
       env: { ANTHROPIC_API_KEY: FAKE_KEY },
     });
 
     await expect(ask(REQUEST)).rejects.toThrow("max_tokens");
+  });
+
+  it("AI가 답을 거절하면 오류를 낸다", async () => {
+    const ask = createAskClaude({
+      fetch: async () => jsonResponse(200, { ...JSON_ANSWER, stop_reason: "refusal" }),
+      env: { ANTHROPIC_API_KEY: FAKE_KEY },
+    });
+
+    await expect(ask(REQUEST)).rejects.toThrow("refusal");
   });
 
   it("오류 응답이면 상태 코드와 오류 종류만 담고, 키·요청·공고 글은 담지 않는다", async () => {
@@ -145,7 +175,6 @@ describe("AI 호출 — 답 읽기", () => {
       (caught: Error) => caught,
     );
 
-    expect(error).toBeInstanceOf(Error);
     expect(error.message).toContain("429");
     expect(error.message).toContain("rate_limit_error");
     expect(error.message).not.toContain(FAKE_KEY);

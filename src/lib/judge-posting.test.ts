@@ -210,6 +210,47 @@ describe("공고 판정 — AI가 실패할 때", () => {
     expect(result.verdict.code).toBe("NO_EVIDENCE");
   });
 
+  it("가린 공고와 두 번째 게시본을 합쳐 12,000자를 넘으면 AI를 부르지 않고 너무 길다고 알린다", async () => {
+    const ask = fakeAsk([]);
+
+    const result = await judgePosting(
+      { posting: "가".repeat(8_000), comparison: "나".repeat(4_001), condition: "entry", asOf: AS_OF },
+      { ask },
+    );
+
+    expect(ask).not.toHaveBeenCalled();
+    expect(result.verdict.code).toBe("NO_EVIDENCE");
+    expect(result.verdict.reason).toContain("너무 깁니다");
+    expect(result.verdict.reason).toContain("공고 본문만");
+    expect(result.verdict.evidence).toEqual([]);
+    expect(result.tooLong).toBe(true);
+    expect(result.aiFailed).toBe(false);
+  });
+
+  it("합쳐서 딱 12,000자면 AI를 부른다", async () => {
+    const ask = fakeAsk([]);
+
+    const result = await judgePosting(
+      { posting: "가".repeat(8_000), comparison: "나".repeat(4_000), condition: "entry", asOf: AS_OF },
+      { ask },
+    );
+
+    expect(ask).toHaveBeenCalledTimes(1);
+    expect(result.tooLong).toBe(false);
+  });
+
+  it("길이는 연락처를 가린 뒤의 글로 잰다", async () => {
+    const ask = fakeAsk([]);
+    // 가리기 전 11,990 + 1 + 13 = 12,004자, 가린 뒤 11,990 + 1 + 6('[전화번호]') = 11,997자
+    const posting = `${"가".repeat(11_990)} 010-0000-0000`;
+
+    const result = await judgePosting({ posting, condition: "entry", asOf: AS_OF }, { ask });
+
+    expect(posting.length).toBeGreaterThan(12_000);
+    expect(ask).toHaveBeenCalledTimes(1);
+    expect(result.tooLong).toBe(false);
+  });
+
   it("공고 글이 비어 있으면 AI를 부르지 않고 ④ 근거 부족이다", async () => {
     const ask = fakeAsk([]);
 
