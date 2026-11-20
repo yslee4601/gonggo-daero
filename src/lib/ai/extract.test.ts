@@ -222,3 +222,11 @@ describe("AI 요청 만들기 — 실제 AI 호출에서 찾은 것", () => {
     expect(location()).toContain("지역마다 후보를 하나씩 만들고");
   });
 });
+
+describe("AI 요청 만들기 — 아니라고 적은 지역 (검토에서 찾음)", () => {
+  it("근무지 지시문은 '서울이 아니라 부산'의 서울을 후보로 만들지 말라고 한다", () => {
+    const { system } = buildExtractRequest("location", { posting: "글" });
+
+    expect(system).toContain("아니라고 한 지역은 후보로 만들지 않습니다");
+  });
+});

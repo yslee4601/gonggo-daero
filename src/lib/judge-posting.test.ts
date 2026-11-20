@@ -639,10 +639,11 @@ describe("공고 판정 — 한 문장에 근무지를 여러 곳 적은 경우 
 
   it("두 게시본에 같은 글이 있고 지역만 다르게 읽혔으면 한 문장으로 보지 않는다", async () => {
     // 기준 공고와 비교 공고는 다른 출처다. 같은 글이어도 한 문장으로 묶지 않는다.
-    const text = "근무지: 서울 또는 부산";
+    // (시·도 이름이 둘 적힌 글은 문장 하나만으로 '여러 곳'이 되므로, 여기서는 시·도가 하나인 글을 쓴다.)
+    const text = "근무지: 경기 성남시 또는 화성시";
     const ask = fakeAsk([
-      { source: "posting", where: "근무지", text, sido: "서울", sigungu: "", vague: "" },
-      { source: "comparison", where: "근무지", text, sido: "부산", sigungu: "", vague: "" },
+      { source: "posting", where: "근무지", text, sido: "경기", sigungu: "성남시", vague: "" },
+      { source: "comparison", where: "근무지", text, sido: "경기", sigungu: "화성시", vague: "" },
     ]);
 
     const { verdict } = await judgePosting(
@@ -699,5 +700,71 @@ describe("공고 판정 — 여러 곳을 적은 문장과 다른 문장의 불�
     );
 
     expect(verdict.code).toBe("NO_EVIDENCE");
+  });
+});
+
+describe("공고 판정 — 여러 곳을 적은 문장을 AI가 한 곳으로만 답한 경우 (검토에서 찾음)", () => {
+  // 지시문은 지역마다 후보를 내라고 하지만, AI가 첫 지역 하나만 답할 수 있다.
+  // 그래서 AI가 준 값과 상관없이, 문장에 시·도 이름이 둘 이상 적혀 있는지를 코드가 글자로 본다.
+  const GANGNAM_HQ: CompanyFact = { ...HQ, value: "서울특별시 강남구 ○○로 1" };
+
+  it("첫 지역이 공식 본사와 같아도 ①을 내지 않고 ④다", async () => {
+    const text = "근무지: 서울 강남구, 부산 해운대구";
+    const ask = fakeAsk([{ source: "posting", where: "근무지", text, sido: "서울", sigungu: "강남구", vague: "" }]);
+
+    const { verdict } = await judgePosting(
+      { posting: ["생산직 모집", text].join("\n"), condition: "location", facts: [GANGNAM_HQ], asOf: AS_OF },
+      { ask },
+    );
+
+    expect(verdict.code).toBe("NO_EVIDENCE");
+    expect(verdict.reason).toBe(
+      "공고의 근무지 문장 하나에 지역이 여러 곳 적혀 있습니다(서울, 부산). 이 가운데 어디에서 일하게 되는지는 공고만으로 알 수 없습니다.",
+    );
+    expect(verdict.questions).toEqual([
+      "근무지가 서울, 부산으로 적혀 있는데, 제가 지원하는 자리는 어디에서 일하게 되나요?",
+    ]);
+  });
+
+  it("AI가 값을 비워 두어도 문장에 시·도가 둘이면 여러 곳으로 본다", async () => {
+    const text = "인천,부산,강원";
+    const ask = fakeAsk([{ source: "posting", where: "근무지", text, sido: "", sigungu: "", vague: "" }]);
+
+    const { verdict } = await judgePosting(
+      { posting: ["체험형인턴 채용", "근무지", text].join("\n"), condition: "location", asOf: AS_OF },
+      { ask },
+    );
+
+    expect(verdict.reason).toContain("지역이 여러 곳 적혀 있습니다(인천, 부산, 강원)");
+  });
+
+  it("같은 시·도를 두 번 적은 문장은 한 곳이다", async () => {
+    const text = "근무지: 서울특별시 강남구 (서울 본사)";
+    const ask = fakeAsk([{ source: "posting", where: "근무지", text, sido: "서울특별시", sigungu: "강남구", vague: "본사" }]);
+
+    const { verdict } = await judgePosting(
+      { posting: text, condition: "location", facts: [GANGNAM_HQ], asOf: AS_OF },
+      { ask },
+    );
+
+    expect(verdict.code).toBe("CONFIRMED");
+  });
+
+  it("회사 이름에 붙은 시·도 글자는 지역으로 세지 않는다", async () => {
+    const text = "근무지: 서울가나다병원 본원 (경기 고양시 일산동구)";
+    const ask = fakeAsk([{ source: "posting", where: "근무지", text, sido: "경기", sigungu: "고양시 일산동구", vague: "" }]);
+
+    const { verdict } = await judgePosting({ posting: text, condition: "location", asOf: AS_OF }, { ask });
+
+    expect(verdict.reason).toBe("이 회사의 확인된 공식 주소가 없어 공고의 근무지를 대조하지 못했습니다.");
+  });
+
+  it("'경기도 광주시'는 한 곳이다 ('광주시'는 시·도 이름이 아니다)", async () => {
+    const text = "근무지: 경기도 광주시 초월읍";
+    const ask = fakeAsk([{ source: "posting", where: "근무지", text, sido: "경기도", sigungu: "광주시", vague: "" }]);
+
+    const { verdict } = await judgePosting({ posting: text, condition: "location", asOf: AS_OF }, { ask });
+
+    expect(verdict.reason).toBe("이 회사의 확인된 공식 주소가 없어 공고의 근무지를 대조하지 못했습니다.");
   });
 });
