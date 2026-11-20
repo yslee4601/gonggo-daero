@@ -39,9 +39,10 @@ const CONVERSION_CONFLICT_QUESTION =
   "공고에 정규직 전환이 없다는 문장과 전환할 수 있다는 문장이 함께 있는데, 어느 쪽이 맞나요?";
 
 /**
- * 기간을 정해 일하는 형태. 인턴은 계약직의 한 가지다.
- * 그래서 서로 다른 문장의 '인턴'과 '계약직'은 어긋나는 표기로 보지 않는다
+ * 한 공고 안에 함께 적혀 있어도 서로 어긋나지 않는 두 표기.
+ * 서로 다른 문장의 '인턴'과 '계약직'은 같은 자리를 설명하는 표기로 보고 불일치로 알리지 않는다
  * (실제 공공기관 공고 요약에 '고용형태: 청년인턴(체험형)'과 '근무분야: 계약직'이 함께 나온다).
+ * '인턴은 계약직의 한 가지'라고 일반화하지 않는다. 인턴만 적힌 공고에 계약 기간이나 전환을 덧붙이지 않는다.
  */
 const FIXED_TERM: readonly EmploymentValue[] = ["인턴", "계약직"];
 
@@ -74,7 +75,8 @@ function formsListedInOneSentence(marks: EmploymentMark[]): string[] | undefined
  *
  * - 표기가 없는 문장은 빼고, 형태가 적힌 문장끼리만 비교한다. 하나도 없으면 ④.
  * - 한 문장에 형태가 여러 가지 적혀 있으면(목록) 어느 자리인지 알 수 없어 ④.
- * - 서로 다른 문장(제목·본문·두 번째 게시본)의 형태가 다르면 ②. 단, '인턴'과 '계약직'은 서로 맞는 표기로 본다.
+ * - 서로 다른 문장(제목·본문·두 번째 게시본)의 형태가 다르면 ②. 단, 한 공고의 '인턴'과 '계약직'은
+ *   같은 자리를 설명하는 표기로 보고 두 표기를 함께 보여 준다.
  * - 모두 같으면 ①. '전환 가능'처럼 전환 기준이 없는 전환 문장은 형태는 ①로 두고,
  *   이유에 전환 기준은 근거 부족이라고 따로 적고 질문을 만든다.
  * - 전환이 없다고 적힌 공고에는 전환 기준을 묻지 않는다. 전환이 없다는 문장과 있다는 문장이 함께 있으면 어느 쪽인지 묻는다.
@@ -135,13 +137,12 @@ export function judgeEmployment(marks: EmploymentMark[]): Verdict {
       ? "공고에서 표기를 찾은 곳은 이 한 곳뿐이고, 공식 자료와 대조한 것은 아닙니다."
       : "공고 안의 표기끼리 비교한 결과이고, 공식 자료와 대조한 것은 아닙니다.";
 
-  // 인턴과 계약직이 함께 적혀 있으면 더 좁은 말인 인턴으로 답하고, 왜 불일치로 보지 않았는지 적는다.
-  const hasIntern = stated.some((mark) => mark.value === "인턴");
-  const form = hasIntern ? "인턴" : first.value;
-  const mixedNote =
-    hasIntern && stated.some((mark) => mark.value === "계약직")
-      ? "인턴은 기간을 정해 일하는 계약직의 한 가지라, '인턴'과 '계약직'은 서로 다른 표기로 보지 않았습니다. "
-      : "";
+  // 인턴과 계약직이 함께 적혀 있으면 두 표기를 모두 보여 주고, 왜 불일치로 보지 않았는지 적는다.
+  const mixed =
+    stated.some((mark) => mark.value === "인턴") && stated.some((mark) => mark.value === "계약직");
+  const formSentence = mixed
+    ? "이 공고에는 '인턴'과 '계약직'이 함께 적혀 있습니다. 한 공고 안에서 같은 자리를 설명하는 표기로 보고, 서로 어긋난다고 보지 않았습니다."
+    : `고용형태는 ${LABELS[first.value]}입니다.`;
 
   const conversions = marks.filter((mark) => mark.conversion !== undefined);
   const saysNone = conversions.some((mark) => mark.conversion === "없음");
@@ -168,7 +169,7 @@ export function judgeEmployment(marks: EmploymentMark[]): Verdict {
   return {
     condition: "employment",
     code: "CONFIRMED",
-    reason: `${summary}입니다. 고용형태는 ${LABELS[form]}입니다. ${mixedNote}${basis}${conversionNote}`,
+    reason: `${summary}입니다. ${formSentence} ${basis}${conversionNote}`,
     evidence: shown.map(postingEvidence),
     questions,
     aiWritten: [],
