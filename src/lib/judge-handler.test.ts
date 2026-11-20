@@ -285,45 +285,56 @@ describe("판정 주소 — 요청 횟수 제한", () => {
 
   it("한도를 넘은 요청은 AI를 부르지 않고 429와 쉬운 안내문으로 답한다", async () => {
     const ask = vi.fn<AskModel>(ENTRY_ASK);
-    const response = await handleJudge(postFrom("203.0.113.7", body), { ...deps(ask), allow: () => false });
+    const response = await handleJudge(postFrom("203.0.113.7", body), { ...deps(ask), limit: () => 42_000 });
 
     expect(response.status).toBe(429);
     expectJsonNoStore(response);
-    expect(response.headers.get("retry-after")).toBe("60");
+    expect(response.headers.get("retry-after")).toBe("42");
     expect(await response.json()).toEqual({
       message: "요청이 너무 많습니다. 1분쯤 뒤에 다시 시도해 주세요.",
     });
     expect(ask).not.toHaveBeenCalled();
   });
 
+  it("오래 기다려야 하면 남은 시간을 분으로 올려 알린다", async () => {
+    // 47분 30초 → 48분
+    const wait = 47 * 60_000 + 30_000;
+    const response = await handleJudge(postFrom("203.0.113.7", body), { ...deps(), limit: () => wait });
+
+    expect(response.headers.get("retry-after")).toBe(String(wait / 1000));
+    expect(await response.json()).toEqual({
+      message: "요청이 너무 많습니다. 48분쯤 뒤에 다시 시도해 주세요.",
+    });
+  });
+
   it("접속 주소는 x-forwarded-for의 첫 값을 쓴다", async () => {
     const seen: string[] = [];
-    const allow = (key: string) => (seen.push(key), true);
+    const limit = (key: string) => (seen.push(key), 0);
 
-    await handleJudge(postFrom("203.0.113.7, 10.0.0.1", body), { ...deps(), allow });
+    await handleJudge(postFrom("203.0.113.7, 10.0.0.1", body), { ...deps(), limit });
 
     expect(seen).toEqual(["203.0.113.7"]);
   });
 
   it("접속 주소를 알 수 없으면 모두 한 묶음으로 센다", async () => {
     const seen: string[] = [];
-    const allow = (key: string) => (seen.push(key), true);
+    const limit = (key: string) => (seen.push(key), 0);
 
-    await handleJudge(postFrom(null, body), { ...deps(), allow });
+    await handleJudge(postFrom(null, body), { ...deps(), limit });
 
     expect(seen).toEqual(["unknown"]);
   });
 
   it("틀린 요청은 횟수로 세지 않는다", async () => {
-    const allow = vi.fn(() => true);
+    const limit = vi.fn(() => 0);
 
     const response = await handleJudge(postFrom("203.0.113.7", { posting: POSTING, condition: "score" }), {
       ...deps(),
-      allow,
+      limit,
     });
 
     expect(response.status).toBe(400);
-    expect(allow).not.toHaveBeenCalled();
+    expect(limit).not.toHaveBeenCalled();
   });
 
   it("제한을 주지 않으면 막지 않는다", async () => {
@@ -334,50 +345,66 @@ describe("판정 주소 — 요청 횟수 제한", () => {
 });
 
 describe("판정 주소 — 기본 요청 횟수 한도", () => {
-  it("한 곳에서 1분에 20번까지 받고 21번째는 막는다", () => {
-    const allow = createJudgeLimiter();
-    const results = Array.from({ length: 21 }, (_, i) => allow("203.0.113.7", i));
+  const MINUTE = 60_000;
+  const allowed = (wait: number) => wait === 0;
 
-    expect(results.slice(0, 20).every(Boolean)).toBe(true);
-    expect(results[20]).toBe(false);
+  it("한 곳에서 1분에 20번까지 받고 21번째는 막는다", () => {
+    const limit = createJudgeLimiter();
+    const results = Array.from({ length: 21 }, (_, i) => limit("203.0.113.7", i));
+
+    expect(results.slice(0, 20).every(allowed)).toBe(true);
+    expect(results[20]).toBeGreaterThan(0);
   });
 
   it("한 곳이 막혀도 다른 곳은 받는다", () => {
-    const allow = createJudgeLimiter();
-    for (let i = 0; i < 21; i += 1) allow("203.0.113.7", i);
+    const limit = createJudgeLimiter();
+    for (let i = 0; i < 21; i += 1) limit("203.0.113.7", i);
 
-    expect(allow("198.51.100.9", 30)).toBe(true);
+    expect(limit("198.51.100.9", 30)).toBe(0);
   });
 
-  it("한 곳에서 1시간에 200번을 넘으면 막는다", () => {
-    const allow = createJudgeLimiter();
-    const MINUTE = 60_000;
+  it("한 곳에서 1시간에 200번을 넘으면 막고, 남은 시간을 알려 준다", () => {
+    const limit = createJudgeLimiter();
     // 1분에 20번씩 10분 동안 200번
-    let allowed = 0;
+    let count = 0;
     for (let minute = 0; minute < 10; minute += 1) {
-      for (let i = 0; i < 20; i += 1) if (allow("203.0.113.7", minute * MINUTE + i)) allowed += 1;
+      for (let i = 0; i < 20; i += 1) if (limit("203.0.113.7", minute * MINUTE + i) === 0) count += 1;
     }
 
-    expect(allowed).toBe(200);
-    expect(allow("203.0.113.7", 11 * MINUTE)).toBe(false);
-    expect(allow("203.0.113.7", 61 * MINUTE)).toBe(true);
+    expect(count).toBe(200);
+    // 11분째: 맨 처음(0분) 요청이 빠지는 60분까지 49분 남았다. '1분 뒤'가 아니다.
+    expect(limit("203.0.113.7", 11 * MINUTE)).toBe(49 * MINUTE);
+    expect(limit("203.0.113.7", 61 * MINUTE)).toBe(0);
   });
 
   it("여러 곳을 합쳐 1분에 120번을 넘으면 막는다", () => {
-    const allow = createJudgeLimiter();
-    const results = Array.from({ length: 121 }, (_, i) => allow(`198.51.100.${i}`, i));
+    const limit = createJudgeLimiter();
+    const results = Array.from({ length: 121 }, (_, i) => limit(`198.51.100.${i}`, i));
 
-    expect(results.slice(0, 120).every(Boolean)).toBe(true);
-    expect(results[120]).toBe(false);
+    expect(results.slice(0, 120).every(allowed)).toBe(true);
+    expect(results[120]).toBeGreaterThan(0);
   });
 
   it("한 곳에서 막힌 요청은 전체 한도를 깎지 않는다", () => {
-    const allow = createJudgeLimiter();
+    const limit = createJudgeLimiter();
     // 한 곳에서 300번 누른다. 20번만 받아들여진다.
-    for (let i = 0; i < 300; i += 1) allow("203.0.113.7", i);
+    for (let i = 0; i < 300; i += 1) limit("203.0.113.7", i);
     // 다른 100곳은 모두 받아들여져야 한다 (전체 120 가운데 20만 쓰였다).
-    const others = Array.from({ length: 100 }, (_, i) => allow(`198.51.100.${i}`, 400 + i));
+    const others = Array.from({ length: 100 }, (_, i) => limit(`198.51.100.${i}`, 400 + i));
 
-    expect(others.every(Boolean)).toBe(true);
+    expect(others.every(allowed)).toBe(true);
+  });
+
+  it("전체 한도에서 막힌 요청은 그 접속 주소의 횟수로도 세지 않는다 (검토에서 찾음)", () => {
+    const limit = createJudgeLimiter();
+    // 다른 120곳이 전체 한도(1분 120번)를 채운다.
+    for (let i = 0; i < 120; i += 1) limit(`198.51.100.${i}`, i);
+    // 그동안 한 곳에서 19번 더 누른다. 전체 한도 때문에 모두 막힌다.
+    const blocked = Array.from({ length: 19 }, (_, i) => limit("203.0.113.7", 1_000 + i));
+    expect(blocked.every((wait) => wait > 0)).toBe(true);
+
+    // 전체 한도가 풀린 뒤, 이 곳은 자기 한도(1분 20번)를 처음부터 쓸 수 있어야 한다.
+    const after = Array.from({ length: 20 }, (_, i) => limit("203.0.113.7", 2 * MINUTE + i));
+    expect(after.every(allowed)).toBe(true);
   });
 });

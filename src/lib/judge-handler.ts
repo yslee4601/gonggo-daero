@@ -25,28 +25,44 @@ export interface JudgeHandlerDeps {
   log?: (line: string) => void;
   /** 대조에 쓸 수 있는 회사 목록 (사람이 확인한 정식 자료) */
   companies: readonly Company[];
-  /** 이 접속 주소의 요청을 받아도 되는지. 주지 않으면 횟수를 제한하지 않는다 (테스트용). */
-  allow?: (clientKey: string) => boolean;
+  /**
+   * 이 접속 주소의 요청을 받으면 0(한 번으로 센다), 막으면 다시 받을 때까지 남은 시간(ms).
+   * 주지 않으면 횟수를 제한하지 않는다 (테스트용).
+   */
+  limit?: (clientKey: string) => number;
 }
 
-export const TOO_MANY_MESSAGE = "요청이 너무 많습니다. 1분쯤 뒤에 다시 시도해 주세요.";
-
 const MINUTE_MS = 60_000;
+
+/** 막힌 요청에 주는 안내문. 남은 시간은 분으로 올려 적는다 (1분이 안 되면 1분). */
+export function tooManyMessage(waitMs: number): string {
+  const minutes = Math.max(1, Math.ceil(waitMs / MINUTE_MS));
+  return `요청이 너무 많습니다. ${minutes}분쯤 뒤에 다시 시도해 주세요.`;
+}
 
 /**
  * 판정 주소의 요청 횟수 제한을 만든다.
  * - 접속 주소 하나마다 1분에 20번, 1시간에 200번까지
  * - 모든 접속을 합쳐 1분에 120번까지
- * 접속 주소별 한도를 먼저 본다. 한 곳에서 막힌 요청이 전체 한도를 깎아 다른 사람까지 막지 않게 하기 위해서다.
+ * 두 한도를 모두 통과한 요청만 양쪽에 센다. 한쪽에서 막힌 요청이 다른 쪽 횟수를 깎으면,
+ * 한 곳에서 연달아 누른 것이 다른 사람을 막거나(전체 한도), 전체가 붐빌 때 다시 눌러 본 것이
+ * 자기 한도를 다 써 버린다(접속 주소별 한도).
+ * 받으면 0, 막으면 다시 받을 때까지 남은 시간(ms)을 돌려준다.
  * 서버 인스턴스마다 따로 센다 (rate-limit.ts의 한계 참고).
  */
-export function createJudgeLimiter(): (clientKey: string, now?: number) => boolean {
+export function createJudgeLimiter(): (clientKey: string, now?: number) => number {
   const perClient = createRateLimiter([
     { limit: 20, windowMs: MINUTE_MS },
     { limit: 200, windowMs: 60 * MINUTE_MS },
   ]);
   const everyone = createRateLimiter([{ limit: 120, windowMs: MINUTE_MS }], { maxKeys: 1 });
-  return (clientKey, now) => perClient.allow(clientKey, now) && everyone.allow("all", now);
+  return (clientKey, now = Date.now()) => {
+    const wait = Math.max(perClient.waitMs(clientKey, now), everyone.waitMs("all", now));
+    if (wait > 0) return wait;
+    perClient.record(clientKey, now);
+    everyone.record("all", now);
+    return 0;
+  };
 }
 
 /** 어느 회사의 자료로 대조했는지 */
@@ -126,8 +142,9 @@ export async function handleJudge(request: Request, deps: JudgeHandlerDeps): Pro
   }
 
   // 틀린 요청은 위에서 걸렀다. 여기부터는 AI를 부를 수 있는 요청이라 횟수를 센다.
-  if (deps.allow && !deps.allow(clientKeyOf(request))) {
-    return json(429, { message: TOO_MANY_MESSAGE }, { "retry-after": "60" });
+  const waitMs = deps.limit?.(clientKeyOf(request)) ?? 0;
+  if (waitMs > 0) {
+    return json(429, { message: tooManyMessage(waitMs) }, { "retry-after": String(Math.ceil(waitMs / 1000)) });
   }
 
   const result = await judgePosting(

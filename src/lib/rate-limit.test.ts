@@ -67,3 +67,39 @@ describe("요청 횟수 제한", () => {
     expect(limiter.allow("다", 4)).toBe(false);
   });
 });
+
+describe("요청 횟수 제한 — 기다릴 시간", () => {
+  it("받을 수 있으면 기다릴 시간은 0이다", () => {
+    const limiter = createRateLimiter([{ limit: 2, windowMs: MINUTE }]);
+    limiter.record("가", 0);
+
+    expect(limiter.waitMs("가", 10)).toBe(0);
+  });
+
+  it("물어보기만 해서는 횟수가 늘지 않는다", () => {
+    const limiter = createRateLimiter([{ limit: 1, windowMs: MINUTE }]);
+    for (let i = 0; i < 5; i += 1) limiter.waitMs("가", i);
+
+    expect(limiter.allow("가", 10)).toBe(true);
+  });
+
+  it("한도에 걸리면 가장 오래된 요청이 빠질 때까지 남은 시간을 알려 준다", () => {
+    const limiter = createRateLimiter([{ limit: 2, windowMs: MINUTE }]);
+    limiter.record("가", 1_000);
+    limiter.record("가", 5_000);
+
+    // 1초에 받은 요청이 1분 뒤(61초)에 빠져야 다시 받을 수 있다.
+    expect(limiter.waitMs("가", 10_000)).toBe(51_000);
+  });
+
+  it("한도가 여러 개면 가장 오래 기다려야 하는 쪽을 알려 준다", () => {
+    const limiter = createRateLimiter([
+      { limit: 2, windowMs: MINUTE },
+      { limit: 3, windowMs: 60 * MINUTE },
+    ]);
+    for (const t of [0, 1_000, 2 * MINUTE]) limiter.record("가", t);
+
+    // 1분 한도는 풀렸지만, 1시간 한도는 0초에 받은 요청이 빠지는 60분까지 걸려 있다.
+    expect(limiter.waitMs("가", 4 * MINUTE)).toBe(56 * MINUTE);
+  });
+});
