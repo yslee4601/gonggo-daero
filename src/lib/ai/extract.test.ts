@@ -292,3 +292,15 @@ describe("AI 요청 만들기 — 고용형태·전환", () => {
     expect(employment().system).toContain("복리후생, 회사 소개, 급여 문장은 고용형태 문장이 아닙니다");
   });
 });
+
+describe("AI 요청 만들기 — 고용형태 지시문 (실제 AI 호출에서 찾은 것)", () => {
+  const system = () => buildExtractRequest("employment", { posting: "글" }).system;
+
+  it("고용형태 칸에 적힌 형태는 다른 문장에 무엇이 있든 옮기라고 한다", () => {
+    expect(system()).toContain("고용형태 칸에 형태가 적혀 있으면 반드시 옮깁니다");
+  });
+
+  it("고용형태 말이 없는 문장을 '표기없음' 후보로 만들지 말라고 한다", () => {
+    expect(system()).toContain('고용형태 말이 없는 제목이나 문장을 "표기없음"으로 옮기지 않습니다');
+  });
+});

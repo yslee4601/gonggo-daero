@@ -485,17 +485,14 @@ describe("원문 일치 검사 — 고용형태·전환", () => {
     expect(marks.map((mark) => mark.value)).toEqual(["정규직"]);
   });
 
-  it("'기타'와 '표기없음'은 형태 말을 찾지 않는다", () => {
+  it("'표기없음'은 형태 말을 찾지 않는다", () => {
     const { marks } = verifyEmployment(
-      [
-        candidate("본문", "기간제 근로자 모집", "기타"),
-        candidate("본문", "우수자는 정규직전환", "표기없음", "기준없음"),
-      ],
+      [candidate("본문", "우수자는 정규직전환", "표기없음", "기준없음")],
       JOB_TEXTS,
       AS_OF,
     );
 
-    expect(marks.map((mark) => mark.value)).toEqual(["기타", "표기없음"]);
+    expect(marks.map((mark) => mark.value)).toEqual(["표기없음"]);
   });
 
   it("전환 문장의 기준 표시는 그대로 둔다", () => {
@@ -574,5 +571,36 @@ describe("원문 일치 검사 — 다른 말 안에 든 고용형태 글자", (
     const { marks } = verifyEmployment([candidate("비정규직에서 정규직으로 뽑습니다", "정규직")], texts, "2026-11-21");
 
     expect(marks.map((mark) => mark.value)).toEqual(["정규직"]);
+  });
+});
+
+describe("원문 일치 검사 — '기타'는 그 밖의 형태를 가리키는 말이 있을 때만 (실제 AI 호출에서 찾음)", () => {
+  // AI가 고용형태 말이 없는 제목('사무보조 채용')을 '기타'라고 답한 일이 있었다.
+  const posting = [
+    "사무보조 채용",
+    "고용형태: 무기계약직",
+    "파견 근무 (파견업체 소속)",
+    "프리랜서 디자이너 모집",
+    "주말 아르바이트 모집",
+    "위촉직 연구원",
+  ].join("\n");
+  const texts = { posting };
+  const candidate = (text: string) => ({ source: "posting", where: "본문", text, value: "기타", conversion: "" });
+
+  it.each(["고용형태: 무기계약직", "파견 근무 (파견업체 소속)", "프리랜서 디자이너 모집", "주말 아르바이트 모집", "위촉직 연구원"])(
+    "'%s'는 기타로 받는다",
+    (text) => {
+      const { marks, dropped } = verifyEmployment([candidate(text)], texts, "2026-11-21");
+
+      expect(marks.map((mark) => mark.value)).toEqual(["기타"]);
+      expect(dropped).toEqual([]);
+    },
+  );
+
+  it("고용형태 말이 없는 제목을 기타라고 하면 버린다", () => {
+    const { marks, dropped } = verifyEmployment([candidate("사무보조 채용")], texts, "2026-11-21");
+
+    expect(marks).toEqual([]);
+    expect(dropped).toEqual([{ text: "사무보조 채용", reason: "value-not-in-text", field: "value" }]);
   });
 });
