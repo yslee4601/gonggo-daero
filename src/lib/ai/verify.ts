@@ -262,7 +262,13 @@ function statesForm(value: EmploymentValue, text: string): boolean {
   const words = EMPLOYMENT_WORDS[value];
   if (words === undefined) return true;
   const compact = text.replace(/\s/g, "");
-  const checked = value === "정규직" ? compact.replaceAll("정규직전환", "") : compact;
+  // 다른 말 안에 든 글자는 그 형태를 적은 것이 아니다: '정규직 전환'·'비정규직'의 정규직, '무기계약직'의 계약직.
+  const checked =
+    value === "정규직"
+      ? compact.replaceAll("비정규직", "").replaceAll("정규직전환", "")
+      : value === "계약직"
+        ? compact.replaceAll("무기계약직", "")
+        : compact;
   return words.some((word) => checked.includes(word));
 }
 

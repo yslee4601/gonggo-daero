@@ -264,7 +264,9 @@ describe("AI 요청 만들기 — 고용형태·전환", () => {
 
     expect(system).toContain("고용형태 말이 없는 제목은 옮기지 않습니다");
     expect(system).toContain("칸 이름만 있는 줄");
-    expect(system).toContain("제목은 공고의 첫 줄(공고 이름)입니다");
+    expect(system).toContain("제목은 공고 이름이 적힌 줄입니다");
+    expect(system).toContain("회사 이름이나 사이트 이름만 있는 줄은 제목이 아닙니다");
+    expect(system).not.toContain("첫 줄");
   });
 
   it("고용형태 지시문은 '정규직 전환'의 정규직을 지금의 고용형태로 보지 말라고 한다", () => {

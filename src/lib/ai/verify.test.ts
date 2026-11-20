@@ -545,3 +545,34 @@ describe("원문 일치 검사 — 고용형태·전환", () => {
     expect(marks[0].sourceName).toBe("두 번째 게시본(붙여넣은 글)");
   });
 });
+
+describe("원문 일치 검사 — 다른 말 안에 든 고용형태 글자", () => {
+  const texts = { posting: ["비정규직 직원 모집", "고용형태: 무기계약직", "비정규직에서 정규직으로 뽑습니다"].join("\n") };
+  const candidate = (text: string, value: string) => ({ source: "posting", where: "본문", text, value, conversion: "" });
+
+  it("'비정규직'만 적힌 문장을 정규직이라고 하면 버린다", () => {
+    const { marks, dropped } = verifyEmployment([candidate("비정규직 직원 모집", "정규직")], texts, "2026-11-21");
+
+    expect(marks).toEqual([]);
+    expect(dropped).toEqual([{ text: "비정규직 직원 모집", reason: "value-not-in-text", field: "value" }]);
+  });
+
+  it("'무기계약직'만 적힌 문장을 계약직이라고 하면 버린다", () => {
+    const { marks, dropped } = verifyEmployment([candidate("고용형태: 무기계약직", "계약직")], texts, "2026-11-21");
+
+    expect(marks).toEqual([]);
+    expect(dropped).toEqual([{ text: "고용형태: 무기계약직", reason: "value-not-in-text", field: "value" }]);
+  });
+
+  it("'무기계약직'을 기타라고 하면 받는다", () => {
+    const { marks } = verifyEmployment([candidate("고용형태: 무기계약직", "기타")], texts, "2026-11-21");
+
+    expect(marks.map((mark) => mark.value)).toEqual(["기타"]);
+  });
+
+  it("'비정규직' 말고 정규직이 따로 적혀 있으면 정규직으로 받는다", () => {
+    const { marks } = verifyEmployment([candidate("비정규직에서 정규직으로 뽑습니다", "정규직")], texts, "2026-11-21");
+
+    expect(marks.map((mark) => mark.value)).toEqual(["정규직"]);
+  });
+});
