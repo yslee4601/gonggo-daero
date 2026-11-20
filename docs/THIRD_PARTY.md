@@ -37,7 +37,7 @@
 
 ### 하위 의존성 원문 확인 대기
 
-[0c62470의 Linux CI 보고서](https://github.com/yslee4601/gonggo-daero/actions/runs/44686509018)의
+[0fa1e60의 Linux CI 보고서](https://github.com/yslee4601/gonggo-daero/actions/runs/44699715547)의
 패키지 378개 중 다음 7개는 기본 허가 조건 목록 밖이라 사람 확인 대상으로 표시됐다.
 아래는 보고서의 선언 정보이며, 원문·배포 조건 검토나 사용 승인을 마쳤다는 뜻은 아니다.
 새 실행에서는 해당 실행의 첨부 파일을 다시 확인한다. 운영체제별 선택 패키지 수는 다를 수 있다.
