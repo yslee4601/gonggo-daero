@@ -653,3 +653,88 @@ describe("공고 판정 — 한 문장에 근무지를 여러 곳 적은 경우 
     expect(verdict.code).toBe("CONFLICT");
   });
 });
+
+describe("공고 판정 — 고용형태·전환", () => {
+  // 지어낸 공고 글
+  const JOB = [
+    "회계 담당자 채용",
+    "고용형태: 계약직(정규직 전환 가능)",
+    "복리후생: 4대 보험",
+  ].join("\n");
+  const candidate = (where: string, text: string, value: string, conversion = "") => ({
+    source: "posting",
+    where,
+    text,
+    value,
+    conversion,
+  });
+
+  it("AI가 지어낸 문장을 섞어도 근거에는 원문 문장만 남는다", async () => {
+    const ask = fakeAsk([
+      candidate("고용형태", "고용형태: 계약직(정규직 전환 가능)", "계약직", "기준없음"),
+      // 지어낸 문장: 원문에 없다
+      candidate("제목", "회계 담당자 정규직 채용", "정규직"),
+    ]);
+
+    const result = await judgePosting({ posting: JOB, condition: "employment", asOf: AS_OF }, { ask });
+
+    expect(result.verdict.evidence.map((item) => item.text)).toEqual(["고용형태: 계약직(정규직 전환 가능)"]);
+    expect(result.dropped).toEqual([{ text: "회계 담당자 정규직 채용", reason: "not-in-posting" }]);
+    expect(sentRequest(ask).user).toContain("위 글에서 고용형태와 정규직 전환 문장을 찾아 주세요.");
+  });
+
+  it("'계약직(정규직 전환 가능)'이면 형태는 ① 확인이고 전환 기준을 묻는다", async () => {
+    const ask = fakeAsk([candidate("고용형태", "고용형태: 계약직(정규직 전환 가능)", "계약직", "기준없음")]);
+
+    const { verdict } = await judgePosting({ posting: JOB, condition: "employment", asOf: AS_OF }, { ask });
+
+    expect(verdict.condition).toBe("employment");
+    expect(verdict.code).toBe("CONFIRMED");
+    expect(verdict.reason).toContain("전환 기준은 공고에 적혀 있지 않습니다(근거 부족)");
+    expect(verdict.questions).toEqual([
+      "정규직 전환은 어떤 기준으로 정해지나요?",
+      "전환 여부는 언제, 어떤 절차로 정해지나요?",
+    ]);
+  });
+
+  it("AI가 '정규직 전환 가능'만 있는 문장을 정규직이라고 답하면 그 답을 쓰지 않는다", async () => {
+    const ask = fakeAsk([candidate("고용형태", "고용형태: 계약직(정규직 전환 가능)", "정규직", "기준없음")]);
+
+    const result = await judgePosting({ posting: JOB, condition: "employment", asOf: AS_OF }, { ask });
+
+    expect(result.verdict.code).toBe("NO_EVIDENCE");
+    expect(result.verdict.evidence).toEqual([]);
+    expect(result.dropped).toEqual([
+      { text: "고용형태: 계약직(정규직 전환 가능)", reason: "value-not-in-text", field: "value" },
+    ]);
+  });
+
+  it("한 문장의 '정규직, 계약직'을 AI가 두 후보로 나눠 답하면 ② 불일치가 아니라 ④ 근거 부족이다", async () => {
+    const posting = "사무 보조 채용\n고용형태: 정규직, 계약직";
+    const ask = fakeAsk([
+      candidate("고용형태", "고용형태: 정규직, 계약직", "정규직"),
+      candidate("고용형태", "고용형태: 정규직, 계약직", "계약직"),
+    ]);
+
+    const { verdict } = await judgePosting({ posting, condition: "employment", asOf: AS_OF }, { ask });
+
+    expect(verdict.code).toBe("NO_EVIDENCE");
+    expect(verdict.questions).toEqual([
+      "고용형태가 정규직, 계약직으로 적혀 있는데, 제가 지원하는 자리는 어느 쪽인가요?",
+    ]);
+    // 같은 문장은 근거에 한 번만 나온다.
+    expect(verdict.evidence.map((item) => item.text)).toEqual(["고용형태: 정규직, 계약직"]);
+  });
+
+  it("AI가 실패하면 ④ 근거 부족이고 고용형태를 묻는다", async () => {
+    const ask = vi.fn<AskModel>(async () => {
+      throw new Error("AI API 오류: 500");
+    });
+
+    const result = await judgePosting({ posting: JOB, condition: "employment", asOf: AS_OF }, { ask });
+
+    expect(result.aiFailed).toBe(true);
+    expect(result.verdict.condition).toBe("employment");
+    expect(result.verdict.questions).toEqual(["고용형태는 정규직인가요, 계약직이나 인턴인가요?"]);
+  });
+});

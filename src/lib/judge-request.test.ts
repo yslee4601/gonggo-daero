@@ -21,6 +21,13 @@ describe("판정 요청 읽기 — 받는 것", () => {
     });
   });
 
+  it("고용형태·전환 조건도 받는다", () => {
+    expect(parseJudgeRequest({ posting: POSTING, condition: "employment" })).toEqual({
+      ok: true,
+      value: { posting: POSTING, condition: "employment" },
+    });
+  });
+
   it("두 번째 게시본이 공백뿐이면 없는 것으로 본다", () => {
     const result = parseJudgeRequest({ posting: POSTING, comparison: "  \n ", condition: "entry" });
 
@@ -124,14 +131,14 @@ describe("판정 요청 읽기 — 거절하는 것", () => {
     expect(parseJudgeRequest({ posting: POSTING, condition })).toMatchObject({ ok: false, status: 400 });
   });
 
-  it.each(["employment", "pay"])("조건 %s은 아직 준비 중이라 422이고 볼 수 있는 조건을 알려 준다", (condition) => {
-    expect(parseJudgeRequest({ posting: POSTING, condition })).toEqual({
+  it("보수 조건은 아직 준비 중이라 422이고 볼 수 있는 조건을 알려 준다", () => {
+    expect(parseJudgeRequest({ posting: POSTING, condition: "pay" })).toEqual({
       ok: false,
       status: 422,
       message: NOT_READY_MESSAGE,
     });
     expect(NOT_READY_MESSAGE).toBe(
-      "이 조건은 아직 준비 중입니다. 지금은 '신입 지원 가능'과 '실제 근무지'를 볼 수 있습니다.",
+      "이 조건은 아직 준비 중입니다. 지금은 '신입 지원 가능', '실제 근무지', '고용형태·전환'을 볼 수 있습니다.",
     );
   });
 

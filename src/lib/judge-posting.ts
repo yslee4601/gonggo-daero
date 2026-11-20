@@ -6,6 +6,7 @@
  * 서버에서만 부른다 (deps.ask가 실제 AI 호출이면 키가 필요하다).
  */
 import type { CompanyFact, Evidence, Verdict } from "@/types";
+import { judgeEmployment } from "@/engine/employment";
 import { judgeEntry } from "@/engine/entry";
 import { withDirection } from "@/engine/korean";
 import { judgeLocation } from "@/engine/location";
@@ -15,13 +16,13 @@ import { canReadRegion, compareRegions, describeRegion, regionOf, type Region } 
 import type { AskModel } from "./ai/client";
 import { extractCandidates } from "./ai/extract";
 import { maskContacts, type MaskCounts } from "./ai/mask";
-import { verifyEntry, verifyLocation, type Dropped, type SourceTexts } from "./ai/verify";
+import { verifyEmployment, verifyEntry, verifyLocation, type Dropped, type SourceTexts } from "./ai/verify";
 
 export interface JudgePostingInput {
   posting: string;
   /** 같은 공고의 두 번째 게시본 (있으면) */
   comparison?: string;
-  condition: "entry" | "location";
+  condition: "entry" | "location" | "employment";
   /** 회사 사실 (근무지 판정에 쓴다) */
   facts?: CompanyFact[];
   /** 기준일 (YYYY-MM-DD). 공고를 받은 날 */
@@ -67,6 +68,7 @@ const UNKNOWN_ERROR = "알 수 없는 오류";
 const FALLBACK_QUESTIONS: Record<JudgePostingInput["condition"], string> = {
   entry: "신입도 지원할 수 있나요?",
   location: "실제로 일하는 곳은 어디인가요?",
+  employment: "고용형태는 정규직인가요, 계약직이나 인턴인가요?",
 };
 
 function judge(
@@ -77,6 +79,10 @@ function judge(
   if (input.condition === "entry") {
     const { marks, dropped } = verifyEntry(candidates, texts, input.asOf);
     return { verdict: judgeEntry(marks), dropped };
+  }
+  if (input.condition === "employment") {
+    const { marks, dropped } = verifyEmployment(candidates, texts, input.asOf);
+    return { verdict: judgeEmployment(marks), dropped };
   }
   const { marks, dropped } = verifyLocation(candidates, texts, input.asOf);
   // 한 문장에 지역을 여러 곳 적었으면 엔진에 넘기지 않는다. 엔진의 불일치 규칙은 문장마다 한 곳을
