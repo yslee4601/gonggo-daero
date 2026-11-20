@@ -2,7 +2,6 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { isAbsolute, relative, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import parseSpdx from 'spdx-expression-parse';
 
 const permissive = new Set([
   'MIT', 'Apache-2.0', 'ISC', 'BSD-2-Clause', 'BSD-3-Clause', '0BSD',
@@ -12,15 +11,6 @@ const permissive = new Set([
 function cell(value) {
   return String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;')
     .replaceAll('>', '&gt;').replaceAll('|', '\\|').replace(/[\r\n]+/g, ' ');
-}
-
-function isSpdx(declaration) {
-  try {
-    parseSpdx(declaration);
-    return true;
-  } catch {
-    return false;
-  }
 }
 
 // npm's CycloneDX conversion can drop standalone SPDX WITH exceptions.
@@ -65,12 +55,14 @@ export function withDeclaredLicenses(sbom, root = process.cwd()) {
       const alternatives = choices.map(declaration => /\b(?:AND|OR)\b/.test(declaration)
         ? `(${declaration})` : declaration).join(' OR ');
       const declaration = `(${alternatives})`;
-      const license = choices.every(isSpdx) ? { expression: declaration } : { license: { name: declaration } };
+      // Only known SPDX identifiers are composed into a machine-readable expression.
+      // Other declarations retain their full text and OR relationship as named information.
+      const license = choices.every(choice => permissive.has(choice))
+        ? { expression: declaration } : { license: { name: declaration } };
       return { ...component, licenses: [license] };
     }
     return { ...component, licenses: choices.map(declaration => {
-      if (/\b(?:AND|OR|WITH)\b/.test(declaration) && isSpdx(declaration)) return { expression: declaration };
-      const knownId = isSpdx(declaration) && component.licenses?.some(item => item.license?.id === declaration);
+      const knownId = permissive.has(declaration) && component.licenses?.some(item => item.license?.id === declaration);
       return { license: knownId ? { id: declaration } : { name: declaration } };
     }) };
   }) };

@@ -46,8 +46,22 @@ gitleaks git --no-banner --redact --log-opts="--all --diff-merges=first-parent" 
 목록은 설치된 패키지의 `package.json` 선언을 기준으로 하며, `WITH`·`AND`·`OR` 조건을 보존합니다.
 `UNKNOWN`은 검사를 실패시키고, 복합 조건과 기본 목록 밖의 허가 조건은 `사람 확인 필요`로 표시합니다.
 목록 생성은 사용 승인이 아니며 원문·배포 조건은 사람이 확인합니다.
+기계가 읽는 SPDX 표현식을 새로 구성하는 범위는 기본 목록의 확인된 식별자 대안으로 제한합니다.
+그 밖의 표현식·예외·사용자 정의 허가 조건은 원문과 선택 관계를 `license.name`에 보존하고 사람이 확인합니다.
 운영체제별 선택 의존성 때문에 로컬과 Linux CI의 패키지 수는 다를 수 있습니다.
 생성된 `artifacts/` 파일은 커밋하지 않습니다.
+
+비밀값이 탐지되면 먼저 해당 키를 폐기·교체합니다. 파일에서 지워도 과거 커밋 검사는 계속 실패하므로,
+커밋 기록을 지우거나 force push로 이력을 다시 쓰지 않습니다.
+사람이 폐기를 확인한 뒤에만 해당 탐지의 정확한 fingerprint를 `.gitleaksignore`에 한 줄씩 적고,
+그 예외의 이유와 폐기 확인 사실을 PR에 기록합니다. 키 값이나 넓은 제외 패턴은 적지 않습니다.
+fingerprint는 아래처럼 값을 가린 보고서에서 확인할 수 있습니다. 보고서도 커밋하지 않습니다.
+
+```bash
+mkdir -p artifacts
+gitleaks git --no-banner --redact --log-opts="--all --diff-merges=first-parent" \
+  --report-format=json --report-path=artifacts/gitleaks.json .
+```
 
 ## Credits / Licenses
 

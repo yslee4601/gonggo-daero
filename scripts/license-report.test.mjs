@@ -69,7 +69,7 @@ describe('라이브러리 허가 조건 목록', () => {
     } });
     const truncated = bom([{ ...mit, licenses: [{ license: { id: 'Apache-2.0' } }] }]);
     const corrected = withDeclaredLicenses(truncated, root);
-    expect(corrected.components[0].licenses).toEqual([{ expression: 'Apache-2.0 WITH LLVM-exception' }]);
+    expect(corrected.components[0].licenses).toEqual([{ license: { name: 'Apache-2.0 WITH LLVM-exception' } }]);
     expect(renderLicenseReport(corrected).markdown).toContain('Apache-2.0 WITH LLVM-exception');
     expect(renderLicenseReport(corrected).needsReview).toBe(1);
   });
