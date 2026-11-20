@@ -27,6 +27,13 @@ export function DemoPicker({ selected, onChange }: {
 export function DemoResults({ verdict, subtitle }: { verdict: Verdict; subtitle?: string }) {
   const [copyStatus, setCopyStatus] = useState("");
   const conditionTitle = conditions.find((condition) => condition.id === verdict.condition)?.title;
+  // 공고 문장끼리만 비교한 ①과, 공식 자료나 계산까지 대조한 ①을 나눠 적는다.
+  const comparedWithSources = verdict.evidence.some((item) => item.kind !== "posting");
+  const noQuestions = verdict.code !== "CONFIRMED"
+    ? "제공된 질문이 없어요"
+    : comparedWithSources
+      ? "이 조건은 공고와 근거 자료에서 확인했어요"
+      : "이 조건은 공고에 적힌 표기로 확인했어요. 공식 자료와 대조한 것은 아니에요";
 
   async function copyQuestions() {
     try {
@@ -72,7 +79,7 @@ export function DemoResults({ verdict, subtitle }: { verdict: Verdict; subtitle?
             <button type="button" className="secondary-button" onClick={() => void copyQuestions()}>질문 복사</button>
             <p className="copy-status" role="status">{copyStatus}</p>
           </>
-        ) : <p>{verdict.code === "CONFIRMED" ? "이 조건은 공고와 근거 자료에서 확인했어요" : "제공된 질문이 없어요"}</p>}
+        ) : <p>{noQuestions}</p>}
       </aside>
     </div>
   );

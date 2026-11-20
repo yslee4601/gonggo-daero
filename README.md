@@ -30,6 +30,15 @@ npm run build      # 배포용 빌드
 
 키 같은 비밀값은 코드에 적지 않습니다. 내 컴퓨터에서는 `.env.local`에, 배포할 때는 Vercel 환경변수에 넣습니다. `.env`로 시작하는 파일은 저장소에 올라가지 않습니다.
 
+쓰는 환경변수는 두 개입니다.
+
+| 이름 | 무엇 | 없으면 |
+|---|---|---|
+| `ANTHROPIC_API_KEY` | Claude API 키. 서버에서만 읽습니다. 콘솔에서 워크스페이스 하나를 골라 만든 키여야 합니다(고르지 않은 키는 요청이 거절됩니다) | 화면은 뜨지만, 판정을 요청하면 "AI가 공고를 읽지 못했습니다"와 함께 ④ 근거 부족이 나옵니다 |
+| `AI_MODEL` | 문장을 뽑을 모델 이름 | `claude-haiku-5-5`를 씁니다 |
+
+판정은 `POST /api/judge`가 합니다. 공고 글(`posting`), 두 번째 게시본(`comparison`, 선택), 조건(`condition`)을 JSON으로 보내면 판정(`verdict`)을 돌려줍니다. 화면의 '판정 보기' 단추가 이 주소를 부릅니다.
+
 ## PR 자동 검사 (P5)
 
 PR의 Checks에서 `Tests`, `Secret scan`, `License inventory`를 확인합니다.
