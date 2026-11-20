@@ -20,6 +20,35 @@
 | eslint-config-next | 16.4.6 | MIT | https://github.com/vercel/next.js/tree/canary/packages/eslint-config-next | 개발 도구 (코드 검사 규칙) | 2026-11-20 |
 | 타입 정의 (`@types/node`, `@types/react`, `@types/react-dom`) | 24.19.2 / 19.3.0 / 19.3.0 | MIT | https://github.com/DefinitelyTyped/DefinitelyTyped | 개발 도구 (타입 정의) | 2026-11-20 |
 
+## CI에서 쓰는 도구
+
+| 이름 | 고정 버전 | 허가 조건 | 링크 | 쓰는 곳 | 확인한 날 |
+|---|---|---|---|---|---|
+| actions/checkout | v5, `fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09` | MIT | https://github.com/actions/checkout | Codex 리뷰용 소스 읽기 | 2026-11-20 |
+| actions/github-script | v7, `f28e40c7f34bde8b3046d885e986cb6290c5673b` | MIT | https://github.com/actions/github-script | 요청 권한 확인, 리뷰 게시 | 2026-11-20 |
+| Codex CLI (`codex.exe`) | 0.169.1 (설치된 CLI에서 확인) | Apache-2.0 (CLI 소스) | https://github.com/openai/codex/tree/rust-v0.169.1 | ChatGPT 구독 인증으로 GPT-6.2 Astra 리뷰 실행 | 2026-11-20 |
+
+Codex CLI는 설치된 데스크톱 앱 26.1111.9664에 동봉된 실행 파일의 `codex --version`으로
+0.169.1을 확인했다. 동봉 폴더에는 CLI 전용 LICENSE 파일이 없어, 같은 버전의
+[공식 패키지 메타데이터](https://www.npmjs.com/package/@openai/codex/v/0.169.1)와
+[소스 LICENSE](https://github.com/openai/codex/blob/rust-v0.169.1/LICENSE)를 대조해
+Apache-2.0을 확인했다. 이 기록은 CLI 소스의 허가 조건이며 데스크톱 앱 전체의 배포 조건을 뜻하지 않는다.
+
+## 자동 검사 도구 (P5)
+
+| 이름 | 버전·고정 커밋 | 허가 조건 | 출처 | 쓰는 곳 |
+|---|---|---|---|---|
+| Gitleaks | 8.30.1 | MIT | https://github.com/gitleaks/gitleaks/tree/v8.30.1 | 전체 커밋 이력의 비밀값 검사. 공식 배포 파일의 SHA-256을 검증 |
+| actions/checkout | v5, `fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09` | MIT | https://github.com/actions/checkout | 코드·커밋 이력 읽기 |
+| actions/setup-node | v7.1.0, `949feb2413d6458794dcd2491c4babbbce0c15c1` | MIT | https://github.com/actions/setup-node | `.nvmrc`의 Node와 npm 캐시 준비 |
+| actions/upload-artifact | v7.0.2, `cf430e030ddbb5b0abf93d22962f4752f3646cd9` | MIT | https://github.com/actions/upload-artifact | 허가 조건 목록과 SBOM 보관 |
+
+위 허가 조건은 공식 저장소의 LICENSE로 2026-11-20 확인했다.
+직접·하위 의존성의 자동 허가 조건 목록은 PR의 `License inventory` 작업 요약과
+`p5-license-inventory` 첨부 파일에서 확인한다. 생성에는
+[npm 내장 SBOM 명령](https://docs.npmjs.com/cli/v11/commands/npm-sbom/)을 사용한다.
+자료 범위와 사람이 확인할 항목은 [PR #7의 실행·보고서 안내](https://github.com/yslee4601/gonggo-daero/pull/7)에 적었다.
+
 ## 외부 데이터·API
 
 | 이름 | 제공 기관 | 허가 조건 | 기준일 | 쓰는 곳 |
