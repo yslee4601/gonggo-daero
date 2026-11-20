@@ -1,0 +1,205 @@
+/**
+ * 원문 일치 검사와 허용 값 검사 (기준 문서 5장 3·4단계).
+ * AI가 뽑았다는 문장을 가린 원문에서 글자 그대로 찾고, 없으면 버린다.
+ * 값은 정해진 목록 안의 것만 받는다. 판정은 하지 않는다 (src/engine이 한다).
+ */
+import type { EntryMark, EntryValue } from "@/engine/entry";
+import type { LocationMark } from "@/engine/location";
+
+export type CandidateSource = "posting" | "comparison";
+
+/** AI가 돌려준 신입 지원 가능 후보 하나 (검사 전) */
+export interface EntryCandidate {
+  source: CandidateSource;
+  where: "제목" | "지원자격" | "본문";
+  text: string;
+  value: EntryValue;
+}
+
+/** AI가 돌려준 근무지 후보 하나 (검사 전) */
+export interface LocationCandidate {
+  source: CandidateSource;
+  where: "제목" | "근무지" | "본문";
+  text: string;
+  sido?: string;
+  sigungu?: string;
+  vague?: "본사" | "협의";
+}
+
+export type DropReason =
+  /** 틀(객체, 글자 text)에 맞지 않는다 */
+  | "bad-shape"
+  /** 출처·위치·값이 허용 목록 밖이다 */
+  | "bad-value"
+  /** 공백을 빼고 두 글자가 안 된다 */
+  | "too-short"
+  /** 그 출처의 원문에 글자 그대로 없다 */
+  | "not-in-posting"
+  /** 문장은 남기고, 문장에 없는 값 하나만 지웠다 */
+  | "value-not-in-text";
+
+export interface Dropped {
+  text: string;
+  reason: DropReason;
+  /** value-not-in-text일 때 지운 값 이름 */
+  field?: "sido" | "sigungu" | "vague";
+}
+
+export interface SourceTexts {
+  /** 연락처를 가린 공고 본문 */
+  posting: string;
+  /** 연락처를 가린 두 번째 게시본 */
+  comparison?: string;
+}
+
+export interface Verified<M> {
+  marks: M[];
+  dropped: Dropped[];
+}
+
+export const SOURCE_NAMES: Record<CandidateSource, string> = {
+  posting: "공고 본문(붙여넣은 글)",
+  comparison: "두 번째 게시본(붙여넣은 글)",
+};
+
+const SOURCES: readonly string[] = ["posting", "comparison"];
+const ENTRY_WHERE: readonly string[] = ["제목", "지원자격", "본문"];
+const ENTRY_VALUES: readonly string[] = ["신입가능", "경력만", "무관", "표기없음"];
+const LOCATION_WHERE: readonly string[] = ["제목", "근무지", "본문"];
+const VAGUE: readonly string[] = ["본사", "협의"];
+
+/** 연속된 공백(띄어쓰기·탭·줄바꿈)을 하나로 줄이고 앞뒤를 자른다. 그 밖에는 바꾸지 않는다. */
+export function collapseSpace(text: string): string {
+  return text.replace(/\s+/g, " ").trim();
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** 선택 값: 없거나 빈 글자면 undefined, 글자면 그대로, 그 밖이면 null(틀림) */
+function optionalString(value: unknown): string | undefined | null {
+  if (value === undefined || value === null) return undefined;
+  if (typeof value !== "string") return null;
+  return value.trim() === "" ? undefined : value.trim();
+}
+
+interface Checked {
+  item: Record<string, unknown>;
+  source: CandidateSource;
+  where: string;
+  text: string;
+}
+
+/** 모든 조건에 같은 검사: 틀, 출처·위치 허용 목록, 길이, 원문 일치 */
+function checkCommon(
+  raw: unknown,
+  allowedWhere: readonly string[],
+  texts: SourceTexts,
+  dropped: Dropped[],
+): Checked | null {
+  if (!isRecord(raw) || typeof raw.text !== "string") {
+    dropped.push({ text: typeof raw === "string" ? raw : "", reason: "bad-shape" });
+    return null;
+  }
+  const text = collapseSpace(raw.text);
+  if (
+    typeof raw.source !== "string" ||
+    !SOURCES.includes(raw.source) ||
+    typeof raw.where !== "string" ||
+    !allowedWhere.includes(raw.where)
+  ) {
+    dropped.push({ text, reason: "bad-value" });
+    return null;
+  }
+  if (text.replace(/\s/g, "").length < 2) {
+    dropped.push({ text, reason: "too-short" });
+    return null;
+  }
+  const source = raw.source as CandidateSource;
+  const haystack = collapseSpace(texts[source] ?? "");
+  if (!haystack.includes(text)) {
+    dropped.push({ text, reason: "not-in-posting" });
+    return null;
+  }
+  return { item: raw, source, where: raw.where, text };
+}
+
+function markBase(checked: Checked, asOf: string) {
+  return {
+    where: checked.source === "comparison" ? `두 번째 게시본 ${checked.where}` : checked.where,
+    text: checked.text,
+    sourceName: SOURCE_NAMES[checked.source],
+    asOf,
+  };
+}
+
+/** 신입 지원 가능 후보를 검사해 판정 재료로 바꾼다. */
+export function verifyEntry(
+  candidates: readonly unknown[],
+  texts: SourceTexts,
+  asOf: string,
+): Verified<EntryMark> {
+  const marks: EntryMark[] = [];
+  const dropped: Dropped[] = [];
+  for (const raw of candidates) {
+    const checked = checkCommon(raw, ENTRY_WHERE, texts, dropped);
+    if (!checked) continue;
+    const value = checked.item.value;
+    if (typeof value !== "string" || !ENTRY_VALUES.includes(value)) {
+      dropped.push({ text: checked.text, reason: "bad-value" });
+      continue;
+    }
+    marks.push({ ...markBase(checked, asOf), value: value as EntryValue });
+  }
+  return { marks, dropped };
+}
+
+/**
+ * 근무지 후보를 검사해 판정 재료로 바꾼다.
+ * 시·도, 시·군·구, 막연한 표기는 그 문장에 적혀 있어야 한다. 없으면 그 값만 지우고 문장은 남겨,
+ * 엔진이 '지어낸 지역'이 아니라 '읽지 못한 근무지 문장'으로 다루게 한다.
+ */
+export function verifyLocation(
+  candidates: readonly unknown[],
+  texts: SourceTexts,
+  asOf: string,
+): Verified<LocationMark> {
+  const marks: LocationMark[] = [];
+  const dropped: Dropped[] = [];
+  for (const raw of candidates) {
+    const checked = checkCommon(raw, LOCATION_WHERE, texts, dropped);
+    if (!checked) continue;
+    const sido = optionalString(checked.item.sido);
+    const sigungu = optionalString(checked.item.sigungu);
+    const vague = optionalString(checked.item.vague);
+    if (sido === null || sigungu === null || vague === null) {
+      dropped.push({ text: checked.text, reason: "bad-value" });
+      continue;
+    }
+    if (vague !== undefined && !VAGUE.includes(vague)) {
+      dropped.push({ text: checked.text, reason: "bad-value" });
+      continue;
+    }
+
+    const mark: LocationMark = markBase(checked, asOf);
+    const removed = (field: "sido" | "sigungu" | "vague") =>
+      dropped.push({ text: checked.text, reason: "value-not-in-text", field });
+
+    if (sido !== undefined) {
+      if (checked.text.includes(sido)) mark.sido = sido;
+      else removed("sido");
+    }
+    if (sigungu !== undefined) {
+      const tokens = sigungu.split(/\s+/);
+      if (tokens.every((token) => checked.text.includes(token))) mark.sigungu = collapseSpace(sigungu);
+      else removed("sigungu");
+    }
+    if (vague !== undefined) {
+      if (checked.text.includes(vague)) mark.vague = vague as "본사" | "협의";
+      else removed("vague");
+    }
+    marks.push(mark);
+  }
+  return { marks, dropped };
+}

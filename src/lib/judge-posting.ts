@@ -1,0 +1,102 @@
+/**
+ * 공고 한 건 판정 (기준 문서 5장 1~5단계를 잇는다).
+ *
+ * 1. 연락처 가리기 → 2. AI로 문장 뽑기 → 3. 원문 일치·허용 값 검사 → 5. 엔진 판정.
+ * AI가 실패하거나 틀린 답을 내면 ④ 근거 부족으로 두고 그 사실을 알린다. 추측으로 채우지 않는다.
+ * 서버에서만 부른다 (deps.ask가 실제 AI 호출이면 키가 필요하다).
+ */
+import type { CompanyFact, Verdict } from "@/types";
+import { judgeEntry } from "@/engine/entry";
+import { judgeLocation } from "@/engine/location";
+import type { AskModel } from "./ai/client";
+import { extractCandidates } from "./ai/extract";
+import { maskContacts, type MaskCounts } from "./ai/mask";
+import { verifyEntry, verifyLocation, type Dropped, type SourceTexts } from "./ai/verify";
+
+export interface JudgePostingInput {
+  posting: string;
+  /** 같은 공고의 두 번째 게시본 (있으면) */
+  comparison?: string;
+  condition: "entry" | "location";
+  /** 회사 사실 (근무지 판정에 쓴다) */
+  facts?: CompanyFact[];
+  /** 기준일 (YYYY-MM-DD). 공고를 받은 날 */
+  asOf: string;
+}
+
+export interface JudgePostingDeps {
+  ask: AskModel;
+}
+
+export interface JudgePostingResult {
+  verdict: Verdict;
+  /** 가린 연락처 개수 (공고 본문 + 두 번째 게시본) */
+  masked: MaskCounts;
+  /** 검사에서 버리거나 지운 것 */
+  dropped: Dropped[];
+  /** AI 호출이 실패했거나 정해진 틀로 답하지 않았다 */
+  aiFailed: boolean;
+}
+
+const AI_FAILED_REASON =
+  "AI가 공고를 읽지 못했습니다. 잠시 뒤 다시 시도해 주세요. 공고 문장 없이는 판정할 수 없어 근거 부족으로 두었습니다.";
+
+const FALLBACK_QUESTIONS: Record<JudgePostingInput["condition"], string> = {
+  entry: "신입도 지원할 수 있나요?",
+  location: "실제로 일하는 곳은 어디인가요?",
+};
+
+function judge(
+  input: JudgePostingInput,
+  candidates: readonly unknown[],
+  texts: SourceTexts,
+): { verdict: Verdict; dropped: Dropped[] } {
+  if (input.condition === "entry") {
+    const { marks, dropped } = verifyEntry(candidates, texts, input.asOf);
+    return { verdict: judgeEntry(marks), dropped };
+  }
+  const { marks, dropped } = verifyLocation(candidates, texts, input.asOf);
+  return { verdict: judgeLocation(marks, input.facts ?? []), dropped };
+}
+
+export async function judgePosting(
+  input: JudgePostingInput,
+  deps: JudgePostingDeps,
+): Promise<JudgePostingResult> {
+  const posting = maskContacts(input.posting);
+  const comparison = input.comparison !== undefined ? maskContacts(input.comparison) : undefined;
+  const masked: MaskCounts = {
+    phone: posting.counts.phone + (comparison?.counts.phone ?? 0),
+    email: posting.counts.email + (comparison?.counts.email ?? 0),
+    name: posting.counts.name + (comparison?.counts.name ?? 0),
+  };
+  const texts: SourceTexts = { posting: posting.text };
+  if (comparison !== undefined && comparison.text.trim() !== "") texts.comparison = comparison.text;
+
+  // 빈 공고는 AI에 묻지 않는다. 엔진이 '문장을 찾지 못했다'고 판정한다.
+  if (posting.text.trim() === "") {
+    return { ...judge(input, [], texts), masked, aiFailed: false };
+  }
+
+  let candidates: unknown[];
+  try {
+    candidates = await extractCandidates(deps.ask, input.condition, texts);
+  } catch {
+    // 오류 내용에는 공고 글이 없지만, 화면에는 쉬운 말만 낸다.
+    return {
+      verdict: {
+        condition: input.condition,
+        code: "NO_EVIDENCE",
+        reason: AI_FAILED_REASON,
+        evidence: [],
+        questions: [FALLBACK_QUESTIONS[input.condition]],
+        aiWritten: [],
+      },
+      masked,
+      dropped: [],
+      aiFailed: true,
+    };
+  }
+
+  return { ...judge(input, candidates, texts), masked, aiFailed: false };
+}

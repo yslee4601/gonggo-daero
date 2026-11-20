@@ -1,0 +1,109 @@
+/**
+ * 연락처 가리기 (기준 문서 5장 1단계, 9장 2항).
+ * 공고 글을 AI에 보내기 전에 전화번호·이메일·담당자 이름을 가린다.
+ *
+ * 판정 규칙은 날짜·금액·경력 연수·주소 번지를 읽으므로, 그런 숫자는 건드리지 않게
+ * 일부러 좁게 잡았다. 놓치는 형식이 있으면 넓히기보다 테스트를 먼저 더한다.
+ */
+
+export interface MaskCounts {
+  phone: number;
+  email: number;
+  name: number;
+}
+
+export interface MaskResult {
+  text: string;
+  counts: MaskCounts;
+}
+
+const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/g;
+
+/** 숫자나 '숫자+구분자' 바로 뒤에서는 시작하지 않는다 (날짜·번호 중간을 자르지 않게). */
+const NOT_AFTER_NUMBER = String.raw`(?<!\d[.\-\s]?)`;
+const SEP = String.raw`[\s.\-]?`;
+
+const PHONE_PATTERNS: RegExp[] = [
+  // +82 국가번호: +82-10-0000-0000, +82 2 000 0000, +82-(0)10-...
+  new RegExp(
+    String.raw`\+82${SEP}(?:\(0\)\s?)?(?:1[016789]|2|[3-6][1-5]|70)${SEP}\d{3,4}${SEP}\d{4}(?!\d)`,
+    "g",
+  ),
+  // 휴대전화·지역번호·070. 지역번호는 괄호로 감쌀 수 있다: (02) 000-0000
+  new RegExp(
+    String.raw`${NOT_AFTER_NUMBER}(?:\(0(?:1[016789]|2|[3-6][1-5]|70)\)|0(?:1[016789]|2|[3-6][1-5]|70))${SEP}\d{3,4}${SEP}\d{4}(?!\d)`,
+    "g",
+  ),
+  // 15xx·16xx 대표번호. 붙여 쓴 8자리(15000000)는 금액일 수 있어 구분자가 있을 때만,
+  // '1600-2000만원' 같은 금액 범위는 뒤에 단위가 오므로 뺀다.
+  new RegExp(
+    String.raw`${NOT_AFTER_NUMBER}1[56]\d{2}[\s.\-]\d{4}(?![\d,]|\s*[만천억원])`,
+    "g",
+  ),
+];
+
+/** 담당자 이름 앞에 오는 말. 긴 것부터 적는다. */
+const LABEL = String.raw`(?:채용\s?담당자|인사\s?담당자|담당자|문의처|문의)`;
+/** 이름 뒤에 붙는 직함 */
+const TITLE = "(?:대리|과장|차장|부장|팀장|실장|매니저|주임|사원|선임|책임|수석|프로|님)";
+/** 라벨 뒤 부서 이름. 예: "인사팀 " */
+const DEPT = String.raw`(?:[가-힣]{1,10}(?:팀|본부|센터|부서)\s+)?`;
+/**
+ * 라벨 + (콜론 또는 띄어쓰기) + 부서? + 이름(2~4글자).
+ * 이름 뒤에는 직함, 줄 끝, 문장부호, 괄호·[가린 값]만 올 수 있다.
+ * 그래서 '문의 사항은 메일로'의 '사항은'은 이름으로 보지 않는다.
+ */
+const NAME = new RegExp(
+  String.raw`(${LABEL}(?:[ \t]*[:：][ \t]*|[ \t]+)${DEPT})([가-힣]{2,4}?)(?=[ \t]*${TITLE}|[ \t]*(?:[,，/()·|;]|$)|[ \t]+[\[(])`,
+  "gm",
+);
+
+/** 라벨 뒤에 와도 이름이 아닌 낱말 */
+const NOT_NAMES = new Set([
+  "우대",
+  "채용",
+  "모집",
+  "경력",
+  "신입",
+  "사항",
+  "업무",
+  "없음",
+  "미정",
+  "별도",
+  "참고",
+  "확인",
+  "메일",
+  "전화",
+  "이메일",
+  "아래",
+  "하단",
+  "공고",
+]);
+
+function isNotName(word: string): boolean {
+  return NOT_NAMES.has(word) || /(?:팀|본부|센터|부서)$/.test(word);
+}
+
+export function maskContacts(text: string): MaskResult {
+  const counts: MaskCounts = { phone: 0, email: 0, name: 0 };
+
+  let out = text.replace(EMAIL, () => {
+    counts.email += 1;
+    return "[이메일]";
+  });
+
+  for (const pattern of PHONE_PATTERNS) {
+    out = out.replace(pattern, () => {
+      counts.phone += 1;
+      return "[전화번호]";
+    });
+  }
+
+  out = out.replace(NAME, (whole: string, label: string, name: string) => {
+    if (isNotName(name)) return whole;
+    counts.name += 1;
+    return `${label}[이름]`;
+  });
+
+  return { text: out, counts };
+}
