@@ -1,0 +1,114 @@
+name: Claude review
+
+# PR마다 Claude Code(Opus 5.5, effort high)가 읽기 전용으로 검토하고 한국어 의견을 단다.
+# 쓰는 법·끄는 법·토큰 교체는 docs/CLAUDE_REVIEW.md 에 있다.
+
+on:
+  pull_request:
+    types: [opened, synchronize, ready_for_review, reopened]
+
+# 기본 권한은 없음. 필요한 권한은 작업에서만 준다.
+permissions: {}
+
+concurrency:
+  group: claude-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    name: Claude review
+    # 초안, 포크(저장소 공개 뒤 대비), 봇이 연 PR은 검토하지 않는다.
+    if: >-
+      github.event.pull_request.draft == false &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.user.type != 'Bot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - name: Check that the subscription token is set
+        id: token
+        env:
+          HAS_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN != '' }}
+        run: |
+          if [ "$HAS_TOKEN" = "true" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=Claude review 건너뜀::CLAUDE_CODE_OAUTH_TOKEN 시크릿이 없습니다. docs/CLAUDE_REVIEW.md 를 보세요."
+          fi
+
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        if: steps.token.outputs.ready == 'true'
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      # 검토 지시문은 PR이 아니라 대상 가지(main)의 것을 쓴다.
+      # PR 안에서 지시문을 고쳐 검토를 느슨하게 만들 수 없게 하려는 것이다.
+      # 대상 가지에 아직 없을 때(이 설정을 처음 넣는 PR)만 PR의 것을 쓴다.
+      - name: Load review instructions from the base branch
+        id: instructions
+        if: steps.token.outputs.ready == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          file=.github/claude/review-prompt.md
+          out="$RUNNER_TEMP/review-prompt.md"
+          if gh api "repos/$GITHUB_REPOSITORY/contents/$file?ref=$BASE_SHA" \
+               -H "Accept: application/vnd.github.raw" > "$out" 2>/dev/null; then
+            echo "검토 지시문: 대상 가지($BASE_SHA)"
+          else
+            cp "$file" "$out"
+            echo "검토 지시문: 대상 가지에 없어 PR의 파일을 씀"
+          fi
+          delimiter="EOF_$(openssl rand -hex 16)"
+          {
+            echo "text<<$delimiter"
+            cat "$out"
+            echo
+            echo "$delimiter"
+          } >> "$GITHUB_OUTPUT"
+
+      # 이미 달린 의견을 파일로 넘겨, 새 커밋이 올라와도 같은 말을 되풀이하지 않게 한다.
+      - name: Collect earlier review comments
+        if: steps.token.outputs.ready == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          mkdir -p .claude-review
+          gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/comments" --paginate \
+            --jq '.[] | {author: .user.login, path, line, body, created_at}' \
+            > .claude-review/inline-comments.jsonl
+          gh api "repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/comments" --paginate \
+            --jq '.[] | {author: .user.login, body, created_at}' \
+            > .claude-review/summary-comments.jsonl
+          wc -l .claude-review/*.jsonl
+
+      - name: Review with Claude Code
+        if: steps.token.outputs.ready == 'true'
+        uses: anthropics/claude-code-action@c84e279f859e2591391e95bd309286eb111c345f # v1.0.284
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          # Claude GitHub 앱을 설치하지 않고, 이 작업에 준 권한(읽기 + PR 의견 쓰기)만 쓴다.
+          github_token: ${{ github.token }}
+          allow_fork_prs: "false"
+          # 의견 분류 단계는 API 키가 있어야 해서 끈다. 구독 토큰만 쓴다.
+          classify_inline_comments: "false"
+          prompt: |
+            REPO: ${{ github.repository }}
+            PR NUMBER: ${{ github.event.pull_request.number }}
+            HEAD SHA: ${{ github.event.pull_request.head.sha }}
+            EVENT: ${{ github.event.action }}
+
+            ${{ steps.instructions.outputs.text }}
+          # --permission-mode default: 아래 허용 목록에 없는 도구 호출은 거절한다(읽기 전용 검토).
+          claude_args: |
+            --model claude-opus-5-5
+            --effort high
+            --permission-mode default
+            --allowedTools "mcp__github_inline_comment__create_inline_comment,Bash(gh pr comment:*),Bash(gh pr diff:*),Bash(gh pr view:*)"
