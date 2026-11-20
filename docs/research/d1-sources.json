@@ -37,7 +37,7 @@
       "reviewStatus": "AI가 원문 대조함 · 사람 확인 대기",
       "sha256": "d4c5961e3fc5f811693fc70ffa78aa703f352504cf4411d22efb5f852d6e930b",
       "notes": [
-        "실제 읽은 주소는 https://careers.fadu.io/ 이며 canonical은 /ko/intro. 주소 기준일은 페이지 관찰일. 2025년 사업보고서는 16·17층, 현 페이지는 16~18층으로 시점이 다름."
+        "2026-11-20 채용 사이트에는 서울 오피스가 16~18층으로 표시됐다. 본사 주소 후보에는 2025년 사업보고서 표지의 본점 소재지를 사용했다."
       ]
     },
     "finemtec-annual": {
@@ -269,7 +269,7 @@
         {
           "index": 0,
           "key": "hq_address",
-          "sourceId": "fadu-office"
+          "sourceId": "fadu-annual"
         },
         {
           "index": 1,

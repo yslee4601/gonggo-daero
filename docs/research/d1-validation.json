@@ -1,5 +1,5 @@
 {
-  "verifiedOn": "2026-11-20",
+  "verifiedOn": "2026-11-21",
   "node": "v26.13.1",
   "branch": "d1-company-evidence",
   "scope": "회사 수집안·출처 연결·원문 부분 발췌·현재 신입/근무지 규칙",
@@ -13,7 +13,7 @@
   "originalQuotesMatched": true,
   "contactFreeExcerpts": true,
   "existingTests": {
-    "passed": 435
+    "passed": 618
   },
   "probes": [
     {
