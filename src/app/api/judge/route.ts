@@ -3,8 +3,8 @@ import { askClaude } from "@/lib/ai/client";
 import { createJudgeLimiter, handleJudge, todayInSeoul } from "@/lib/judge-handler";
 
 // 요청 횟수는 서버 인스턴스가 살아 있는 동안 기억한다.
-const allow = createJudgeLimiter();
+const limit = createJudgeLimiter();
 
 export async function POST(request: Request) {
-  return handleJudge(request, { ask: askClaude, today: todayInSeoul, log: console.error, allow });
+  return handleJudge(request, { ask: askClaude, today: todayInSeoul, log: console.error, limit });
 }
