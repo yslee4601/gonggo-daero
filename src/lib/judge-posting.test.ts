@@ -1,0 +1,520 @@
+import { describe, expect, it, vi } from "vitest";
+import type { CompanyFact } from "@/types";
+import type { AskModel, AskRequest } from "./ai/client";
+import { judgePosting } from "./judge-posting";
+
+// 공고·연락처·주소는 모두 지어낸 것이다.
+const POSTING = [
+  "[판교] 회계 담당자(신입)",
+  "지원자격: 경력 3년 이상",
+  "근무지: 경기 성남시 분당구",
+  "연봉 협의",
+  "채용담당자 홍길동 대리 (010-0000-0000, hong@example.com)",
+  "문의: 인사팀 김철수 매니저 02-000-0000",
+].join("\n");
+
+const AS_OF = "2026-11-20";
+
+const HQ: CompanyFact = {
+  key: "hq_address",
+  value: "경기도 성남시 분당구 ○○로 1",
+  level: "official",
+  sourceName: "사업보고서",
+  sourceUrl: "https://example.com/report",
+  asOf: "2026-09-30",
+  checkedBy: "예소",
+  checkedOn: "2026-11-20",
+};
+
+/** 정해진 후보를 돌려주는 가짜 AI. 받은 요청을 기록한다. */
+function fakeAsk(candidates: unknown[]) {
+  return vi.fn<AskModel>(async () => ({ candidates }));
+}
+
+function sentRequest(ask: ReturnType<typeof fakeAsk>): AskRequest {
+  return ask.mock.calls[0][0];
+}
+
+describe("공고 판정 — 연락처 가리기", () => {
+  it("AI에 보내는 글에는 전화번호·이메일·담당자 이름이 없다", async () => {
+    const ask = fakeAsk([]);
+
+    const result = await judgePosting(
+      { posting: POSTING, comparison: "담당자: 박영희 / 010-0000-0000", condition: "entry", asOf: AS_OF },
+      { ask },
+    );
+
+    const { user, system } = sentRequest(ask);
+    for (const secret of ["010-0000-0000", "02-000-0000", "hong@example.com", "홍길동", "김철수", "박영희"]) {
+      expect(user).not.toContain(secret);
+      expect(system).not.toContain(secret);
+    }
+    expect(user).toContain("[전화번호]");
+    expect(user).toContain("[이메일]");
+    expect(user).toContain("[이름]");
+    expect(result.masked).toEqual({ phone: 3, email: 1, name: 3 });
+  });
+});
+
+describe("공고 판정 — 지어낸 문장 거르기", () => {
+  it("AI가 지어낸 문장을 섞어도 근거에는 원문 문장만 남고, 지어낸 문장은 버린 목록에 있다", async () => {
+    const ask = fakeAsk([
+      { source: "posting", where: "제목", text: "[판교] 회계 담당자(신입)", value: "신입가능" },
+      // 지어낸 문장: 원문에 없다
+      { source: "posting", where: "지원자격", text: "신입 지원 가능", value: "신입가능" },
+      // 한 글자 바꾼 문장
+      { source: "posting", where: "지원자격", text: "지원자격: 경력 1년 이상", value: "경력만" },
+      { source: "posting", where: "지원자격", text: "지원자격: 경력 3년 이상", value: "경력만" },
+    ]);
+
+    const result = await judgePosting({ posting: POSTING, condition: "entry", asOf: AS_OF }, { ask });
+
+    expect(result.verdict.evidence.map((item) => item.text)).toEqual([
+      "[판교] 회계 담당자(신입)",
+      "지원자격: 경력 3년 이상",
+    ]);
+    expect(result.dropped).toEqual([
+      { text: "신입 지원 가능", reason: "not-in-posting" },
+      { text: "지원자격: 경력 1년 이상", reason: "not-in-posting" },
+    ]);
+    expect(result.aiFailed).toBe(false);
+  });
+
+  it("지어낸 문장만 있으면 ④ 근거 부족이다", async () => {
+    const ask = fakeAsk([{ source: "posting", where: "지원자격", text: "신입 환영", value: "신입가능" }]);
+
+    const result = await judgePosting({ posting: POSTING, condition: "entry", asOf: AS_OF }, { ask });
+
+    expect(result.verdict.code).toBe("NO_EVIDENCE");
+    expect(result.verdict.evidence).toEqual([]);
+    expect(result.dropped).toHaveLength(1);
+  });
+
+  it("원문에 없는 근무지 값은 지역으로 쓰지 않는다", async () => {
+    const ask = fakeAsk([
+      // 문장은 원문에 있지만 '수정구'는 문장에 없다
+      {
+        source: "posting",
+        where: "근무지",
+        text: "근무지: 경기 성남시 분당구",
+        sido: "경기",
+        sigungu: "성남시 수정구",
+      },
+    ]);
+
+    const result = await judgePosting(
+      { posting: POSTING, condition: "location", facts: [HQ], asOf: AS_OF },
+      { ask },
+    );
+
+    expect(result.verdict.code).not.toBe("CONFIRMED");
+    expect(result.verdict.evidence.map((item) => item.text)).toContain("근무지: 경기 성남시 분당구");
+    expect(result.dropped).toEqual([
+      { text: "근무지: 경기 성남시 분당구", reason: "value-not-in-text", field: "sigungu" },
+    ]);
+  });
+});
+
+describe("공고 판정 — 엔진에 넘기기", () => {
+  it("제목은 신입, 지원자격은 경력이면 ② 불일치이고 엔진의 질문이 나온다", async () => {
+    const ask = fakeAsk([
+      { source: "posting", where: "제목", text: "[판교] 회계 담당자(신입)", value: "신입가능" },
+      { source: "posting", where: "지원자격", text: "지원자격: 경력 3년 이상", value: "경력만" },
+    ]);
+
+    const result = await judgePosting({ posting: POSTING, condition: "entry", asOf: AS_OF }, { ask });
+
+    expect(result.verdict.code).toBe("CONFLICT");
+    expect(result.verdict.questions).toEqual([
+      "제목은 신입, 지원자격은 경력으로 되어 있는데, 신입도 지원할 수 있나요?",
+    ]);
+    expect(result.verdict.evidence[0]).toEqual({
+      kind: "posting",
+      text: "[판교] 회계 담당자(신입)",
+      sourceName: "공고 본문(붙여넣은 글)",
+      asOf: AS_OF,
+    });
+  });
+
+  it("두 번째 게시본의 표기는 '두 번째 게시본'이라고 붙여 엔진에 넘긴다", async () => {
+    const ask = fakeAsk([
+      { source: "posting", where: "지원자격", text: "지원자격: 경력 3년 이상", value: "경력만" },
+      { source: "comparison", where: "지원자격", text: "신입 및 경력", value: "신입가능" },
+    ]);
+
+    const result = await judgePosting(
+      { posting: POSTING, comparison: "지원자격: 신입 및 경력", condition: "entry", asOf: AS_OF },
+      { ask },
+    );
+
+    expect(result.verdict.code).toBe("CONFLICT");
+    expect(result.verdict.questions[0]).toContain("두 번째 게시본 지원자격은 신입");
+    expect(result.verdict.evidence[1].sourceName).toBe("두 번째 게시본(붙여넣은 글)");
+  });
+
+  it("근무지가 공식 본사 주소와 같은 시·군·구면 ① 확인이다", async () => {
+    const ask = fakeAsk([
+      {
+        source: "posting",
+        where: "근무지",
+        text: "근무지: 경기 성남시 분당구",
+        sido: "경기",
+        sigungu: "성남시 분당구",
+      },
+    ]);
+
+    const result = await judgePosting(
+      { posting: POSTING, condition: "location", facts: [HQ], asOf: AS_OF },
+      { ask },
+    );
+
+    expect(result.verdict.code).toBe("CONFIRMED");
+  });
+
+  it("회사 사실을 주지 않으면 빈 목록으로 엔진을 부른다", async () => {
+    const ask = fakeAsk([
+      { source: "posting", where: "근무지", text: "근무지: 경기 성남시 분당구", sido: "경기", sigungu: "성남시" },
+    ]);
+
+    const result = await judgePosting({ posting: POSTING, condition: "location", asOf: AS_OF }, { ask });
+
+    expect(result.verdict.code).toBe("NO_EVIDENCE");
+    expect(result.aiFailed).toBe(false);
+  });
+});
+
+describe("공고 판정 — AI가 실패할 때", () => {
+  it.each(["entry", "location"] as const)("AI 호출이 실패하면 %s도 ④ 근거 부족이고 AI 실패를 알린다", async (condition) => {
+    const ask = vi.fn<AskModel>(async () => {
+      throw new Error("AI API 오류: 529 overloaded_error");
+    });
+
+    const result = await judgePosting({ posting: POSTING, condition, asOf: AS_OF }, { ask });
+
+    expect(result.aiFailed).toBe(true);
+    expect(result.verdict.condition).toBe(condition);
+    expect(result.verdict.code).toBe("NO_EVIDENCE");
+    expect(result.verdict.reason).toContain("AI가 공고를 읽지 못했습니다");
+    expect(result.verdict.reason).toContain("잠시 뒤 다시");
+    expect(result.verdict.evidence).toEqual([]);
+    expect(result.verdict.questions.length).toBeGreaterThan(0);
+    expect(result.dropped).toEqual([]);
+  });
+
+  it("AI 실패 까닭을 서버 기록용 aiError에 남기고, 화면 이유는 쉬운 말 그대로다", async () => {
+    const ask = vi.fn<AskModel>(async () => {
+      throw new Error("AI API 오류: 401 authentication_error");
+    });
+
+    const result = await judgePosting({ posting: POSTING, condition: "entry", asOf: AS_OF }, { ask });
+
+    expect(result.aiError).toBe("AI API 오류: 401 authentication_error");
+    expect(result.verdict.reason).not.toContain("401");
+    expect(result.verdict.reason).toContain("AI가 공고를 읽지 못했습니다");
+  });
+
+  it("오류가 아닌 값이 던져지면 정해진 글을 aiError에 남긴다", async () => {
+    const ask = vi.fn<AskModel>(async () => {
+      throw "문자열을 던짐";
+    });
+
+    const result = await judgePosting({ posting: POSTING, condition: "entry", asOf: AS_OF }, { ask });
+
+    expect(result.aiFailed).toBe(true);
+    expect(result.aiError).toBe("알 수 없는 오류");
+  });
+
+  it("AI가 성공하면 aiError가 없다", async () => {
+    const result = await judgePosting(
+      { posting: POSTING, condition: "entry", asOf: AS_OF },
+      { ask: fakeAsk([]) },
+    );
+
+    expect(result).not.toHaveProperty("aiError");
+  });
+
+  it("AI 답이 정해진 틀이 아니면 AI 실패로 본다", async () => {
+    const ask = vi.fn<AskModel>(async () => ({ sentences: ["신입 가능"] }));
+
+    const result = await judgePosting({ posting: POSTING, condition: "entry", asOf: AS_OF }, { ask });
+
+    expect(result.aiFailed).toBe(true);
+    expect(result.verdict.code).toBe("NO_EVIDENCE");
+  });
+
+  it("가린 공고와 두 번째 게시본을 합쳐 12,000자를 넘으면 AI를 부르지 않고 너무 길다고 알린다", async () => {
+    const ask = fakeAsk([]);
+
+    const result = await judgePosting(
+      { posting: "가".repeat(8_000), comparison: "나".repeat(4_001), condition: "entry", asOf: AS_OF },
+      { ask },
+    );
+
+    expect(ask).not.toHaveBeenCalled();
+    expect(result.verdict.code).toBe("NO_EVIDENCE");
+    expect(result.verdict.reason).toContain("너무 깁니다");
+    expect(result.verdict.reason).toContain("공고 본문만");
+    expect(result.verdict.evidence).toEqual([]);
+    expect(result.tooLong).toBe(true);
+    expect(result.aiFailed).toBe(false);
+  });
+
+  it("합쳐서 딱 12,000자면 AI를 부른다", async () => {
+    const ask = fakeAsk([]);
+
+    const result = await judgePosting(
+      { posting: "가".repeat(8_000), comparison: "나".repeat(4_000), condition: "entry", asOf: AS_OF },
+      { ask },
+    );
+
+    expect(ask).toHaveBeenCalledTimes(1);
+    expect(result.tooLong).toBe(false);
+  });
+
+  it("길이는 연락처를 가린 뒤의 글로 잰다", async () => {
+    const ask = fakeAsk([]);
+    // 가리기 전 11,990 + 1 + 13 = 12,004자, 가린 뒤 11,990 + 1 + 6('[전화번호]') = 11,997자
+    const posting = `${"가".repeat(11_990)} 010-0000-0000`;
+
+    const result = await judgePosting({ posting, condition: "entry", asOf: AS_OF }, { ask });
+
+    expect(posting.length).toBeGreaterThan(12_000);
+    expect(ask).toHaveBeenCalledTimes(1);
+    expect(result.tooLong).toBe(false);
+  });
+
+  it("공고 글이 비어 있으면 AI를 부르지 않고 ④ 근거 부족이다", async () => {
+    const ask = fakeAsk([]);
+
+    const result = await judgePosting({ posting: "  \n ", condition: "entry", asOf: AS_OF }, { ask });
+
+    expect(ask).not.toHaveBeenCalled();
+    expect(result.verdict.code).toBe("NO_EVIDENCE");
+    expect(result.aiFailed).toBe(false);
+  });
+});
+
+describe("공고 판정 — 검토에서 찾은 잘못된 ①", () => {
+  const TWO_PLACES = "[화성] 생산관리 신입\n근무지: 경기 성남시 분당구";
+
+  it("AI가 제목의 지역을 지어내 값이 지워지면 다른 문장으로 ①을 내지 않고 ④로 둔다", async () => {
+    const ask = fakeAsk([
+      // 제목 문장은 원문에 있지만 '경기'·'화성시'는 이 문장에 적혀 있지 않다
+      { source: "posting", where: "제목", text: "[화성] 생산관리 신입", sido: "경기", sigungu: "화성시", vague: "" },
+      { source: "posting", where: "근무지", text: "근무지: 경기 성남시 분당구", sido: "경기", sigungu: "성남시 분당구", vague: "" },
+    ]);
+
+    const result = await judgePosting(
+      { posting: TWO_PLACES, condition: "location", facts: [HQ], asOf: AS_OF },
+      { ask },
+    );
+
+    expect(result.verdict.code).toBe("NO_EVIDENCE");
+    expect(result.verdict.reason).toContain("근무지 문장 가운데 AI가 지역을 읽어 내지 못한 것이 있어");
+    expect(result.verdict.questions).toEqual(["실제로 일하는 곳은 어디인가요?"]);
+    expect(result.verdict.evidence.map((item) => item.text)).toEqual([
+      "[화성] 생산관리 신입",
+      "근무지: 경기 성남시 분당구",
+    ]);
+    expect(result.verdict.evidence.every((item) => item.kind === "posting")).toBe(true);
+    expect(result.aiFailed).toBe(false);
+    expect(result.dropped.map((item) => item.field)).toEqual(["sido", "sigungu"]);
+  });
+
+  it("값이 모두 문장에 있으면 그대로 엔진이 판정한다", async () => {
+    const ask = fakeAsk([
+      { source: "posting", where: "근무지", text: "근무지: 경기 성남시 분당구", sido: "경기", sigungu: "성남시 분당구", vague: "" },
+    ]);
+
+    const result = await judgePosting(
+      { posting: TWO_PLACES, condition: "location", facts: [HQ], asOf: AS_OF },
+      { ask },
+    );
+
+    expect(result.verdict.code).toBe("CONFIRMED");
+  });
+});
+
+describe("공고 판정 — 신입 지원 가능은 제목과 지원자격만 본다", () => {
+  it("본문의 '팀장급 경력' 문장을 AI가 뽑아도 쓰지 않아 ① 확인이다", async () => {
+    const posting = "회계 신입 채용\n지원자격: 신입 가능\n※ 팀장급(경력 10년 이상) 1명 함께 채용";
+    const ask = fakeAsk([
+      { source: "posting", where: "제목", text: "회계 신입 채용", value: "신입가능" },
+      { source: "posting", where: "지원자격", text: "지원자격: 신입 가능", value: "신입가능" },
+      { source: "posting", where: "본문", text: "※ 팀장급(경력 10년 이상) 1명 함께 채용", value: "경력만" },
+    ]);
+
+    const result = await judgePosting({ posting, condition: "entry", asOf: AS_OF }, { ask });
+
+    expect(result.verdict.code).toBe("CONFIRMED");
+    expect(result.verdict.evidence.map((item) => item.text)).not.toContain(
+      "※ 팀장급(경력 10년 이상) 1명 함께 채용",
+    );
+    expect(result.dropped).toEqual([
+      { text: "※ 팀장급(경력 10년 이상) 1명 함께 채용", reason: "bad-value" },
+    ]);
+  });
+});
+
+describe("공고 판정 — 지역을 비워 둔 근무지 문장", () => {
+  const TWO_PLACES = "[화성] 생산관리 신입\n근무지: 경기 성남시 분당구";
+  const EMPTY = { sido: "", sigungu: "", vague: "" };
+
+  it("제목의 지역을 AI가 비워 두면 다른 문장으로 ①을 내지 않고 ④로 둔다", async () => {
+    const ask = fakeAsk([
+      { source: "posting", where: "제목", text: "[화성] 생산관리 신입", ...EMPTY },
+      { source: "posting", where: "근무지", text: "근무지: 경기 성남시 분당구", sido: "경기", sigungu: "성남시 분당구", vague: "" },
+    ]);
+
+    const result = await judgePosting(
+      { posting: TWO_PLACES, condition: "location", facts: [HQ], asOf: AS_OF },
+      { ask },
+    );
+
+    expect(result.verdict.code).toBe("NO_EVIDENCE");
+    expect(result.verdict.reason).toBe(
+      "근무지 문장 가운데 AI가 지역을 읽어 내지 못한 것이 있어 판정하지 않았습니다. 아래 문장을 직접 확인해 주세요.",
+    );
+    expect(result.verdict.evidence.map((item) => item.text)).toEqual([
+      "[화성] 생산관리 신입",
+      "근무지: 경기 성남시 분당구",
+    ]);
+    expect(result.dropped).toEqual([]);
+    expect(result.aiFailed).toBe(false);
+  });
+
+  it("성남 문장은 바르게 읽고 부산 문장은 비워 두면 ④로 둔다", async () => {
+    const posting = "근무지: 경기 성남시 분당구\n2공장: 부산 강서구";
+    const ask = fakeAsk([
+      { source: "posting", where: "근무지", text: "근무지: 경기 성남시 분당구", sido: "경기", sigungu: "성남시 분당구", vague: "" },
+      { source: "posting", where: "본문", text: "2공장: 부산 강서구", ...EMPTY },
+    ]);
+
+    const result = await judgePosting(
+      { posting, condition: "location", facts: [HQ], asOf: AS_OF },
+      { ask },
+    );
+
+    expect(result.verdict.code).toBe("NO_EVIDENCE");
+    expect(result.verdict.evidence).toHaveLength(2);
+  });
+
+  it("모든 근무지 문장에 읽은 값이 있으면 엔진이 판정한다", async () => {
+    const ask = fakeAsk([
+      { source: "posting", where: "제목", text: "[화성] 생산관리 신입", sido: "", sigungu: "화성", vague: "" },
+      { source: "posting", where: "근무지", text: "근무지: 경기 성남시 분당구", sido: "경기", sigungu: "성남시 분당구", vague: "" },
+    ]);
+
+    const result = await judgePosting(
+      { posting: TWO_PLACES, condition: "location", facts: [HQ], asOf: AS_OF },
+      { ask },
+    );
+
+    // 엔진이 받았다는 뜻: 이 함수가 만든 ④ 이유가 아니다
+    expect(result.verdict.reason).not.toContain("판정하지 않았습니다");
+  });
+});
+
+describe("공고 판정 — 지역과 본사·협의를 한 문장에 적은 경우", () => {
+  const SITE_HAEUNDAE: CompanyFact = { ...HQ, key: "site_address", value: "부산광역시 해운대구 ○○로 2" };
+  const SITE_BUNDANG: CompanyFact = { ...HQ, key: "site_address", value: "경기도 성남시 분당구 ○○로 3" };
+  const HQ_SENTENCE = "근무지: 부산 해운대구 본사";
+
+  function hqAsk() {
+    return fakeAsk([
+      { source: "posting", where: "근무지", text: HQ_SENTENCE, sido: "부산", sigungu: "해운대구", vague: "본사" },
+    ]);
+  }
+
+  it("'부산 해운대구 본사'인데 공식 본사가 성남 분당이면 ② 불일치다", async () => {
+    const result = await judgePosting(
+      { posting: HQ_SENTENCE, condition: "location", facts: [HQ, SITE_HAEUNDAE], asOf: AS_OF },
+      { ask: hqAsk() },
+    );
+
+    expect(result.verdict.code).toBe("CONFLICT");
+  });
+
+  it("같은 문장인데 공식 본사 주소가 없으면 ④ 근거 부족이다", async () => {
+    const result = await judgePosting(
+      { posting: HQ_SENTENCE, condition: "location", facts: [SITE_HAEUNDAE], asOf: AS_OF },
+      { ask: hqAsk() },
+    );
+
+    expect(result.verdict.code).toBe("NO_EVIDENCE");
+  });
+
+  it("'성남시 분당구, 실제 근무 지역은 협의'면 ④ 근거 부족이다", async () => {
+    const text = "근무지: 경기 성남시 분당구, 실제 근무 지역은 협의";
+    const ask = fakeAsk([
+      { source: "posting", where: "근무지", text, sido: "경기", sigungu: "성남시 분당구", vague: "협의" },
+    ]);
+
+    const result = await judgePosting(
+      { posting: text, condition: "location", facts: [SITE_BUNDANG], asOf: AS_OF },
+      { ask },
+    );
+
+    expect(result.verdict.code).toBe("NO_EVIDENCE");
+  });
+
+  it("한 문장을 둘로 나눠도 근거에는 그 문장이 한 번만 나온다", async () => {
+    const result = await judgePosting(
+      { posting: HQ_SENTENCE, condition: "location", facts: [HQ, SITE_HAEUNDAE], asOf: AS_OF },
+      { ask: hqAsk() },
+    );
+
+    const postingTexts = result.verdict.evidence.filter((item) => item.text === HQ_SENTENCE);
+    expect(postingTexts).toHaveLength(1);
+  });
+});
+
+describe("공고 판정 — 이름 칸 라벨", () => {
+  it.each(["담당자명: 홍길동", "담당자 성명: 홍길동"])("'%s'의 이름은 AI에 가지 않는다", async (line) => {
+    const ask = fakeAsk([]);
+
+    const result = await judgePosting(
+      { posting: `회계 신입 채용\n${line}`, condition: "entry", asOf: AS_OF },
+      { ask },
+    );
+
+    expect(sentRequest(ask).user).not.toContain("홍길동");
+    expect(result.masked.name).toBe(1);
+  });
+});
+
+describe("공고 판정 — 불일치가 '지역을 못 읽음'보다 먼저다", () => {
+  const EMPTY = { sido: "", sigungu: "", vague: "" };
+
+  it("읽은 두 지역이 서로 다르면 지역을 못 읽은 제목이 있어도 ② 불일치다", async () => {
+    const posting = "[채용] 영업관리\n근무지: 서울 강남구\n2근무지: 부산 해운대구";
+    const ask = fakeAsk([
+      { source: "posting", where: "제목", text: "[채용] 영업관리", ...EMPTY },
+      { source: "posting", where: "근무지", text: "근무지: 서울 강남구", sido: "서울", sigungu: "강남구", vague: "" },
+      { source: "posting", where: "본문", text: "2근무지: 부산 해운대구", sido: "부산", sigungu: "해운대구", vague: "" },
+    ]);
+
+    const result = await judgePosting(
+      { posting, condition: "location", facts: [HQ], asOf: AS_OF },
+      { ask },
+    );
+
+    expect(result.verdict.code).toBe("CONFLICT");
+  });
+
+  it("읽은 문장 하나와 지역을 못 읽은 문장 하나면 여전히 ④다", async () => {
+    const posting = "근무지: 경기 성남시 분당구\n[채용] 영업관리";
+    const ask = fakeAsk([
+      { source: "posting", where: "근무지", text: "근무지: 경기 성남시 분당구", sido: "경기", sigungu: "성남시 분당구", vague: "" },
+      { source: "posting", where: "제목", text: "[채용] 영업관리", ...EMPTY },
+    ]);
+
+    const result = await judgePosting(
+      { posting, condition: "location", facts: [HQ], asOf: AS_OF },
+      { ask },
+    );
+
+    expect(result.verdict.code).toBe("NO_EVIDENCE");
+    expect(result.verdict.reason).toContain("근무지 문장 가운데 AI가 지역을 읽어 내지 못한 것이 있어");
+  });
+});
