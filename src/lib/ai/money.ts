@@ -125,6 +125,43 @@ export function amountSpansIn(text: string): AmountSpan[] {
   return spans;
 }
 
+/**
+ * 수습이 끝난 뒤를 말하는 말. '수습' 뒤에 오면 그 금액은 수습 기간의 금액이 아니다.
+ * '후'는 '후생', '후원', '후보'의 후가 아닐 때만 본다.
+ */
+const AFTER_PROBATION = /종료|만료|완료|끝나|끝난|마치|마친|지나|지난|이후|뒤|후(?![생원보배])/;
+
+/**
+ * 금액 조각이 수습 기간의 금액인지. 조각 바로 앞 토막(앞 조각의 끝, 없으면 문장 처음부터 이 조각의 시작까지)에
+ * '수습'이 있고, 그 '수습' 뒤에 수습이 끝난 뒤를 말하는 말('종료 후', '3개월 후', '이후', '끝나면')이 없을 때다.
+ * 예: '수습 3개월간 월 220만원' → 수습 금액. '수습 종료 후 월 250만 원', '이후 월 250만원' → 아님.
+ */
+export function isProbationSpan(text: string, spans: readonly AmountSpan[], index: number): boolean {
+  const from = index === 0 ? 0 : spans[index - 1].end;
+  const before = text.slice(from, spans[index].start);
+  const at = before.lastIndexOf("수습");
+  if (at === -1) return false;
+  return !AFTER_PROBATION.test(before.slice(at + "수습".length));
+}
+
+/** 시간 외 일에 주는 수당 이름 */
+const EXTRA_WORK = String.raw`(?:연장|시간외|야간|휴일|초과\s*근무|초과\s*근로)(?:\s*근로|\s*근무)?`;
+/**
+ * 금액에 고정 연장수당 같은 수당이 들어 있다고 적은 말.
+ * '포괄임금', '고정 연장수당 포함', '고정OT 포함', '고정 초과근무수당 포함', '연장·야간수당 포함',
+ * '시간외수당 포함', '제수당 포함', '각종 수당 포함'. '포함' 앞에 괄호 설명이 붙어도 된다 ('연장수당(월 20시간) 포함').
+ * '식대 별도', '상여금 별도', '연장수당 미포함'은 아니다.
+ */
+const FIXED_PAY = new RegExp(
+  String.raw`포괄\s*임금|(?:(?:고정\s*)?(?:${EXTRA_WORK}(?:\s*[·ㆍ,/및]\s*${EXTRA_WORK})*\s*수당|OT|오티)|(?<![가-힣])제\s*수당|각종\s*수당)\s*(?:\([^)]*\)\s*)?포함`,
+  "i",
+);
+
+/** 문장이 급여에 고정 연장수당 같은 수당이 들어 있다고 적었는지 */
+export function statesFixedPay(text: string): boolean {
+  return FIXED_PAY.test(text);
+}
+
 const HOURS = String.raw`(\d+(?:\.\d+)?)\s*시간`;
 /** 주 40시간, 주40시간, 주당 40시간 */
 const WEEKLY = new RegExp(String.raw`주\s*당?\s*${HOURS}`, "g");

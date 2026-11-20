@@ -14,6 +14,12 @@ export interface PayMark extends PostingMark {
   unit?: PayUnit;
   /** 이 문장에서 코드가 읽은 주 근무시간 */
   weeklyHours?: number;
+  /** 범위('월 250~300만원')의 높은 금액. 이때 amount는 낮은 금액이다 */
+  amountMax?: number;
+  /** 코드가 문장에서 읽은 결과, 이 금액이 수습 기간의 금액이면 true */
+  probation?: boolean;
+  /** 문장이 이 금액에 고정 연장수당 같은 수당이 들어 있다고 적었으면 true ('포괄임금', '고정OT 포함') */
+  includesFixedPay?: boolean;
 }
 
 /** 월급·연봉을 월 환산액과 견줄 수 있는 주 근무시간. 월 209시간은 주 40시간 + 주휴 8시간 기준이다. */

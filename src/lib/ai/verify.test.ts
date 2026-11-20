@@ -858,3 +858,122 @@ describe("원문 일치 검사 — 보수", () => {
     expect(marks[0]).toMatchObject({ where: "두 번째 게시본 급여", sourceName: "두 번째 게시본(붙여넣은 글)", amount: 2_300_000 });
   });
 });
+
+describe("원문 일치 검사 — 보수의 범위·수습·고정 수당", () => {
+  // 지어낸 공고 문장
+  const pay = (text: string, unit: string, amount: number) => ({
+    source: "posting",
+    where: "급여",
+    text,
+    unit,
+    amount,
+    weeklyHours: 0,
+  });
+  /** 문장 하나를 공고 글로 삼아 후보들을 검사한다 */
+  const verifyIn = (text: string, ...candidates: ReturnType<typeof pay>[]) =>
+    verifyPay(candidates, { posting: text }, AS_OF);
+
+  it("범위의 낮은 금액을 답하면 낮은 금액과 높은 금액(amountMax)을 함께 받는다", () => {
+    const text = "급여: 월 250~300만원";
+    const { marks, dropped } = verifyIn(text, pay(text, "월급", 2_500_000));
+
+    expect(marks[0]).toMatchObject({ amount: 2_500_000, amountMax: 3_000_000, unit: "월급" });
+    expect(dropped).toEqual([]);
+  });
+
+  it("AI가 범위의 높은 금액을 답해도 판정 재료의 금액은 낮은 금액이다", () => {
+    const text = "급여: 월 250만원~300만원";
+    const { marks, dropped } = verifyIn(text, pay(text, "월급", 3_000_000));
+
+    expect(marks[0]).toMatchObject({ amount: 2_500_000, amountMax: 3_000_000, unit: "월급" });
+    expect(dropped).toEqual([]);
+  });
+
+  it("띄어 적은 범위('월 250만 ~ 300만 원')도 한 조각으로 받는다", () => {
+    const text = "급여: 월 250만 ~ 300만 원";
+    const { marks } = verifyIn(text, pay(text, "월급", 3_000_000));
+
+    expect(marks[0]).toMatchObject({ amount: 2_500_000, amountMax: 3_000_000 });
+  });
+
+  it("범위가 아닌 금액에는 amountMax가 없다", () => {
+    const text = "급여: 월 250만원";
+    const { marks } = verifyIn(text, pay(text, "월급", 2_500_000));
+
+    expect(marks[0].amountMax).toBeUndefined();
+  });
+
+  it("어느 조각에도 없는 금액(범위 사이의 값)은 지금처럼 버린다", () => {
+    const text = "급여: 월 250~300만원";
+    const { marks, dropped } = verifyIn(text, pay(text, "월급", 2_800_000));
+
+    expect(marks[0].amount).toBeUndefined();
+    expect(dropped).toEqual([{ text, reason: "value-not-in-text", field: "amount" }]);
+  });
+
+  it.each([
+    ["급여: 수습 3개월간 월 220만원, 이후 월 250만원", 2_200_000],
+    ["수습기간 월 230만 원", 2_300_000],
+    ["수습 월 230만 원", 2_300_000],
+    ["급여: 월 250만원 (수습 3개월간 월 220만원)", 2_200_000],
+  ])("'%s'의 %d원은 수습 기간의 금액이다", (text, amount) => {
+    const { marks } = verifyIn(text, pay(text, "월급", amount));
+
+    expect(marks[0].probation).toBe(true);
+  });
+
+  it.each([
+    ["급여: 수습 3개월간 월 220만원, 이후 월 250만원"],
+    ["수습 종료 후 월 250만 원"],
+    ["수습 3개월 후 월 250만원"],
+    ["수습 이후 월 250만원"],
+    ["수습이 끝나면 월 250만원"],
+    ["이후 월 250만원"],
+    ["급여: 수습 월 230만 원, 수습 종료 후 월 250만 원"],
+    ["급여: 월 250만원 (수습 3개월간 월 220만원)"],
+  ])("'%s'의 250만원은 수습 기간의 금액이 아니다", (text) => {
+    const { marks } = verifyIn(text, pay(text, "월급", 2_500_000));
+
+    expect(marks[0].amount).toBe(2_500_000);
+    expect(marks[0].probation).toBeUndefined();
+  });
+
+  it("한 문장의 두 금액을 각각 답하면, 수습 금액과 그 뒤 금액을 나눠 표시한다", () => {
+    const text = "급여: 수습 3개월간 월 220만원, 수습 종료 후 월 250만원";
+    const { marks } = verifyIn(text, pay(text, "월급", 2_200_000), pay(text, "월급", 2_500_000));
+
+    expect(marks.map((mark) => [mark.amount, mark.probation])).toEqual([
+      [2_200_000, true],
+      [2_500_000, undefined],
+    ]);
+  });
+
+  it.each([
+    "포괄임금제 월 250만원",
+    "월 250만원 (고정 연장수당 포함)",
+    "월 250만원 (고정OT 포함)",
+    "월 250만원 (고정 초과근무수당 포함)",
+    "월 250만원 연장수당 포함",
+    "월 250만원 (시간외수당 포함)",
+    "월 250만원 (야간수당 포함)",
+    "월 250만원 (휴일수당 포함)",
+    "월 250만원 (제수당 포함)",
+    "월 250만원 (각종 수당 포함)",
+  ])("'%s'는 고정 수당이 들어 있는 금액이다", (text) => {
+    const { marks } = verifyIn(text, pay(text, "월급", 2_500_000));
+
+    expect(marks[0].includesFixedPay).toBe(true);
+  });
+
+  it.each([
+    "월 250만원 (식대 별도)",
+    "월 250만원 (상여금 별도)",
+    "월 250만원 (퇴직금 별도)",
+    "월 250만원 (연장수당 별도 지급)",
+    "월 250만원",
+  ])("'%s'는 고정 수당이 들어 있다고 적은 것이 아니다", (text) => {
+    const { marks } = verifyIn(text, pay(text, "월급", 2_500_000));
+
+    expect(marks[0].includesFixedPay).toBeUndefined();
+  });
+});

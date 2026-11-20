@@ -7,7 +7,7 @@ import type { EmploymentMark, EmploymentValue } from "@/engine/employment";
 import type { EntryMark, EntryValue } from "@/engine/entry";
 import type { LocationMark } from "@/engine/location";
 import type { PayMark, PayUnit } from "@/engine/pay";
-import { amountsIn, unitWritten, weeklyHoursIn } from "./money";
+import { amountSpansIn, isProbationSpan, statesFixedPay, unitWritten, weeklyHoursIn } from "./money";
 
 export type CandidateSource = "posting" | "comparison";
 
@@ -426,7 +426,9 @@ function isCount(value: unknown, integer: boolean): value is number {
 
 /**
  * 보수 후보를 검사해 판정 재료로 바꾼다 (판정 규칙 D).
- * - 금액은 코드가 문장에서 읽은 금액(amountsIn) 가운데 하나여야 한다. 아니면 금액과 단위를 버린다 (field "amount").
+ * - 금액은 코드가 문장에서 읽은 금액 조각(amountSpansIn)의 금액이거나, 범위의 높은 금액이어야 한다.
+ *   아니면 금액과 단위를 버린다 (field "amount"). 범위면 amount는 늘 낮은 금액이고 amountMax에 높은 금액을 넣는다.
+ * - 수습 기간의 금액인지(probation)와 고정 수당이 들어 있다고 적었는지(includesFixedPay)는 코드가 문장에서 읽는다.
  * - 단위는 그 단위를 가리키는 말이 문장에 있어야 한다. 없으면 단위만 버리고 (field "unit"), 문장에서 확인한 금액은 남긴다.
  *   엔진은 단위 없는 금액을 최저임금과 견주지 않고, 어느 단위인지 묻는다 ('급여: 3,000만원').
  * - 주 근무시간은 AI의 답을 쓰지 않고 코드가 문장에서 읽는다(weeklyHoursIn). AI가 시간을 답했는데
@@ -455,11 +457,18 @@ export function verifyPay(candidates: readonly unknown[], texts: SourceTexts, as
       dropped.push({ text: checked.text, reason: "value-not-in-text", field });
 
     if (amount > 0) {
-      if (!amountsIn(checked.text).includes(amount)) removed("amount");
+      const spans = amountSpansIn(checked.text);
+      const index = spans.findIndex((span) => span.amount === amount || span.max === amount);
+      if (index === -1) removed("amount");
       else {
-        mark.amount = amount;
+        // 범위는 낮은 금액으로 견준다. AI가 높은 금액을 답해도 낮은 금액을 쓴다.
+        const span = spans[index];
+        mark.amount = span.amount;
+        if (span.max !== undefined) mark.amountMax = span.max;
         if (unit !== "" && unitWritten(unit as PayUnit, checked.text)) mark.unit = unit as PayUnit;
         else if (unit !== "") removed("unit");
+        if (isProbationSpan(checked.text, spans, index)) mark.probation = true;
+        if (statesFixedPay(checked.text)) mark.includesFixedPay = true;
       }
     }
 
