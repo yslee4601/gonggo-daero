@@ -3,7 +3,7 @@
 import { useState, type FormEvent } from "react";
 import { DemoPicker, DemoResults } from "./demo-results";
 import { JudgeResult } from "./judge-result";
-import { createLatestOnly, requestJudgement, type JudgeOutcome } from "@/lib/judge-api";
+import { createLatestOnly, requestJudgement, type JudgeDraft, type JudgeOutcome } from "@/lib/judge-api";
 import type { Condition, VerdictCode } from "@/types";
 import { conditions, demoScenarios, examples, views, type View } from "./posting-options";
 
@@ -11,7 +11,8 @@ type Draft = { posting: string; comparison: string; condition: Condition | null 
 type TextField = "posting" | "comparison";
 type Issues = { posting?: string; condition?: string; submit?: string };
 type Example = (typeof examples)[number];
-type Judged = Extract<JudgeOutcome, { ok: true }>;
+/** 받은 판정과, 그 판정을 받을 때 보낸 입력(고른 회사 포함). 회사를 고르면 같은 입력으로 다시 요청한다. */
+type Judged = Extract<JudgeOutcome, { ok: true }> & { input: JudgeDraft };
 
 const numberFormat = new Intl.NumberFormat("ko-KR");
 const emptyDraft: Draft = { posting: "", comparison: "", condition: null };
@@ -238,6 +239,8 @@ export function PostingWorkspace() {
   const [step, setStep] = useState<1 | 2>(1);
   const [judging, setJudging] = useState(false);
   const [judged, setJudged] = useState<Judged | null>(null);
+  // 결과 화면에서 회사를 골라 다시 받지 못했을 때의 안내. 결과 화면은 지우지 않고 그 안에 보여 준다.
+  const [resultIssue, setResultIssue] = useState<string>();
   const [scenarioId, setScenarioId] = useState<VerdictCode | null>(null);
   // 판정을 기다리는 동안 입력이나 화면이 바뀌면, 늦게 온 답은 지금 화면의 것이 아니므로 버린다.
   const [pending] = useState(createLatestOnly);
@@ -264,6 +267,7 @@ export function PostingWorkspace() {
     dropPending();
     setView(next);
     setJudged(null);
+    setResultIssue(undefined);
     setScenarioId(null);
     setIssues({});
     if (draft.comparison.trim()) setComparisonOpen(true);
@@ -324,21 +328,32 @@ export function PostingWorkspace() {
     if (draft.condition) void judge({ ...draft, condition: draft.condition });
   }
 
-  /** 서버에 판정을 요청한다. 받은 판정은 결과 화면에, 실패 안내는 단추 위에 보여 준다. */
-  async function judge(input: { posting: string; comparison: string; condition: Condition }) {
+  /**
+   * 서버에 판정을 요청한다. 받은 판정은 결과 화면에 보여 준다.
+   * 실패 안내는 입력 화면에서 불렀으면 단추 위에, 결과 화면에서 불렀으면(회사 고르기) 결과 화면 안에 보여 준다.
+   */
+  async function judge(input: JudgeDraft, from: "form" | "result" = "form") {
     if (judging) return;
     const ticket = pending.start();
     setJudging(true);
+    setResultIssue(undefined);
     const outcome = await requestJudgement(input);
     // 기다리는 동안 입력이나 화면이 바뀌었으면 이 답(판정이든 실패 안내든)을 쓰지 않는다.
     if (!pending.isCurrent(ticket)) return;
     setJudging(false);
     if (!outcome.ok) {
-      setIssues({ submit: outcome.message });
+      if (from === "result") setResultIssue(outcome.message);
+      else setIssues({ submit: outcome.message });
       return;
     }
-    setJudged(outcome);
+    setJudged({ ...outcome, input });
     focusAfterRender("result-title");
+  }
+
+  /** 결과 화면에서 회사를 고르면 같은 입력에 그 회사만 더해 다시 판정한다. undefined면 고른 회사 없이 다시 판정한다. */
+  function chooseCompany(companyId: string | undefined) {
+    if (!judged) return;
+    void judge({ ...judged.input, companyId }, "result");
   }
 
   function openDemo(id: VerdictCode) {
@@ -348,8 +363,11 @@ export function PostingWorkspace() {
   }
 
   function returnToForm() {
+    // 회사를 골라 다시 받던 판정이 늦게 와서 결과 화면을 다시 띄우지 않게 버린다. 고른 회사도 잊는다.
+    dropPending();
     setScenarioId(null);
     setJudged(null);
+    setResultIssue(undefined);
     focusAfterRender(guided && step === 2 ? "condition-title" : "posting");
   }
 
@@ -399,7 +417,13 @@ export function PostingWorkspace() {
                 subtitle={examples.find((example) => example.id === scenario.exampleId)?.title} />
             </section>
           ) : judged ? (
-            <JudgeResult verdict={judged.verdict} notes={judged.notes} />
+            <JudgeResult
+              verdict={judged.verdict}
+              notes={judged.notes}
+              onChooseCompany={chooseCompany}
+              busy={judging}
+              error={resultIssue}
+            />
           ) : (
             <form className="posting-form" method="post" noValidate onSubmit={submit}>
               {(!guided || step === 1) && (
