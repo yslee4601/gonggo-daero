@@ -1,0 +1,436 @@
+"use client";
+
+import { useState, type FormEvent } from "react";
+import { DemoPicker, DemoResults } from "./demo-results";
+import type { Condition, VerdictCode } from "@/types";
+import { conditions, demoScenarios, examples, views, type View } from "./posting-options";
+
+type Draft = { posting: string; comparison: string; condition: Condition | null };
+type TextField = "posting" | "comparison";
+type Issues = { posting?: string; condition?: string };
+type Example = (typeof examples)[number];
+
+const numberFormat = new Intl.NumberFormat("ko-KR");
+const emptyDraft: Draft = { posting: "", comparison: "", condition: null };
+
+function focusAfterRender(id: string) {
+  requestAnimationFrame(() => document.getElementById(id)?.focus());
+}
+
+function ViewPicker({ selected, onChange }: { selected: View; onChange: (view: View) => void }) {
+  return (
+    <fieldset className="view-picker">
+      <legend className="sr-only">화면 시안</legend>
+      <span className="view-caption" aria-hidden="true">화면 시안</span>
+      <div className="view-options">
+        {views.map((view) => (
+          <label key={view.id} className="view-option">
+            <input
+              className="sr-only"
+              type="radio"
+              name="view"
+              value={view.id}
+              checked={selected === view.id}
+              onChange={() => onChange(view.id)}
+            />
+            <span>{view.label}</span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
+function ExamplePicker({ canLoad, onLoad }: { canLoad: boolean; onLoad: (example: Example) => void }) {
+  return (
+    <details className="example-picker">
+      <summary className="secondary-button">예시 공고</summary>
+      <div className="example-menu">
+        <p>연습용 예시</p>
+        {examples.map((example) => (
+          <button
+            type="button"
+            key={example.id}
+            disabled={!canLoad}
+            onClick={(event) => {
+              event.currentTarget.closest("details")?.removeAttribute("open");
+              onLoad(example);
+            }}
+          >
+            {example.title}
+          </button>
+        ))}
+        {!canLoad && <p className="example-note">입력한 공고를 지우면 예시를 불러올 수 있어요</p>}
+      </div>
+    </details>
+  );
+}
+
+function PostingField({
+  name, value, onChange, issue,
+}: {
+  name: TextField;
+  value: string;
+  onChange: (field: TextField, value: string) => void;
+  issue?: string;
+}) {
+  const primary = name === "posting";
+  const id = primary ? "posting" : "comparison-posting";
+  const placeholder = primary
+    ? "공고 제목과 모집요강을 붙여넣어 주세요"
+    : "다른 사이트에 올라온 같은 공고 내용을 붙여넣어 주세요";
+  const description = issue ? "privacy-hint posting-error" : "privacy-hint";
+
+  return (
+    <div className="posting-field">
+      <label htmlFor={id} className="field-label">
+        {primary ? "기준 공고" : "비교 공고"}
+        {!primary && <span>선택</span>}
+      </label>
+      <textarea
+        id={id}
+        name={id}
+        rows={5}
+        value={value}
+        placeholder={placeholder}
+        spellCheck={false}
+        required={primary}
+        aria-describedby={description}
+        aria-invalid={Boolean(issue)}
+        onChange={(event) => onChange(name, event.target.value)}
+      />
+      {issue && <p className="field-error" id="posting-error" role="alert">{issue}</p>}
+    </div>
+  );
+}
+
+function PostingEditor({
+  draft, compare, expanded, canLoadExample, onToggle, onChange, onLoad, issue,
+}: {
+  draft: Draft;
+  compare: boolean;
+  expanded: boolean;
+  canLoadExample: boolean;
+  onToggle: () => void;
+  onChange: (field: TextField, value: string) => void;
+  onLoad: (example: Example) => void;
+  issue?: string;
+}) {
+  return (
+    <section className="posting-editor" aria-labelledby="posting-title">
+      <div className="section-header">
+        <h2 id="posting-title">채용공고 넣기</h2>
+        <ExamplePicker canLoad={canLoadExample} onLoad={onLoad} />
+      </div>
+      <div className="posting-fields">
+        <PostingField name="posting" value={draft.posting} issue={issue} onChange={onChange} />
+        {!compare && (
+          <button
+            type="button"
+            className="comparison-toggle"
+            aria-expanded={expanded}
+            aria-controls="optional-posting"
+            onClick={onToggle}
+          >
+            <span className="disclosure-icon" aria-hidden="true" />
+            {expanded ? "비교 공고 접기" : draft.comparison.trim() ? "비교 공고 입력됨 · 펼치기" : "다른 사이트의 같은 공고 추가"}
+          </button>
+        )}
+        <div className="optional-posting" id="optional-posting" hidden={!compare && !expanded}>
+          <PostingField name="comparison" value={draft.comparison} onChange={onChange} />
+        </div>
+      </div>
+      <p id="privacy-hint" className="privacy-note">
+        <span className="lock-icon" aria-hidden="true" />
+        이름, 전화번호, 이메일 등 개인정보는 빼고 붙여넣어 주세요
+      </p>
+    </section>
+  );
+}
+
+function ConditionPicker({
+  selected, issue, onChange,
+}: {
+  selected: Condition | null;
+  issue?: string;
+  onChange: (condition: Condition) => void;
+}) {
+  return (
+    <fieldset className="condition-picker" role="radiogroup" aria-labelledby="condition-title"
+      aria-invalid={issue ? true : undefined}>
+      <legend id="condition-title" tabIndex={-1}>확인할 조건</legend>
+      <p className="section-hint">한 가지만 선택해 주세요</p>
+      {issue && <p id="condition-error" className="field-error">{issue}</p>}
+      <div className="condition-grid">
+        {conditions.map(({ id, title, description }) => (
+          <label className="condition-option" key={id} htmlFor={`condition-${id}`}>
+            <input
+              id={`condition-${id}`}
+              type="radio"
+              name="condition"
+              required
+              value={id}
+              checked={selected === id}
+              aria-labelledby={`condition-label-${id}`}
+              aria-describedby={`condition-description-${id}${issue ? " condition-error" : ""}`}
+              onChange={() => onChange(id)}
+            />
+            <span className="condition-title" id={`condition-label-${id}`}>{title}</span>
+            <span className="condition-description" id={`condition-description-${id}`}>
+              {description}
+            </span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
+function DraftStatus({ draft, conditionTitle }: { draft: Draft; conditionTitle?: string }) {
+  const mainLength = draft.posting.trim().length;
+  const otherLength = draft.comparison.trim().length;
+  const items = [
+    { label: "기준 공고", detail: mainLength ? `입력 · ${numberFormat.format(mainLength)}자` : "" },
+    { label: "비교 공고", detail: otherLength ? `입력 · ${numberFormat.format(otherLength)}자` : "" },
+    { label: "확인할 조건", detail: conditionTitle },
+  ];
+
+  return (
+    <section className="draft-status" aria-labelledby="draft-title">
+      <h2 id="draft-title">입력 요약</h2>
+      <dl>
+        {items.map(({ label, detail }) => (
+          <div className="status-row" key={label} data-ready={Boolean(detail)}>
+            <dt>{label}</dt>
+            <dd>{detail || (label === "비교 공고" ? "선택 입력" : "미입력")}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  );
+}
+
+function StepList({ current, onChange }: { current: 1 | 2; onChange: (step: 1 | 2) => void }) {
+  return (
+    <nav className="steps" aria-label="입력 단계">
+      <ol>
+        {([1, 2] as const).map((step) => (
+          <li key={step}>
+            <button type="button" aria-current={step === current ? "step" : undefined} onClick={() => onChange(step)}>
+              <span className="step-number" aria-hidden="true">{step}</span>
+              {step === 1 ? "공고 입력" : "조건 선택"}
+            </button>
+          </li>
+        ))}
+      </ol>
+    </nav>
+  );
+}
+
+function InputReview({
+  draft, conditionTitle, onEdit,
+}: {
+  draft: Draft;
+  conditionTitle?: string;
+  onEdit: () => void;
+}) {
+  return (
+    <section className="input-review" aria-labelledby="review-title">
+      <div className="section-header">
+        <h2 id="review-title" tabIndex={-1}>입력 내용 확인</h2>
+        <button type="button" className="secondary-button" onClick={onEdit}>입력 수정</button>
+      </div>
+      <p className="review-condition">확인할 조건 <strong>{conditionTitle}</strong></p>
+      <div className="review-postings">
+        <div>
+          <h3 id="review-main">기준 공고</h3>
+          <pre tabIndex={0} aria-labelledby="review-main">{draft.posting}</pre>
+        </div>
+        {draft.comparison.trim() && (
+          <div>
+            <h3 id="review-other">비교 공고</h3>
+            <pre tabIndex={0} aria-labelledby="review-other">{draft.comparison}</pre>
+          </div>
+        )}
+      </div>
+      <p className="review-note">판정 결과는 판정 기능을 연결한 뒤 표시돼요</p>
+    </section>
+  );
+}
+
+export function PostingWorkspace() {
+  const [view, setView] = useState<View>("quick");
+  const [draft, setDraft] = useState<Draft>(emptyDraft);
+  const [issues, setIssues] = useState<Issues>({});
+  const [comparisonOpen, setComparisonOpen] = useState(false);
+  const [step, setStep] = useState<1 | 2>(1);
+  const [reviewing, setReviewing] = useState(false);
+  const [scenarioId, setScenarioId] = useState<VerdictCode | null>(null);
+
+  const selectedView = views.find((option) => option.id === view) ?? views[0];
+  const conditionTitle = conditions.find((option) => option.id === draft.condition)?.title;
+  const scenario = demoScenarios.find((item) => item.code === scenarioId);
+  const currentExample = examples.find((example) =>
+    example.posting === draft.posting && (example.comparison ?? "") === draft.comparison
+  );
+  const draftScenario = demoScenarios.find((item) =>
+    item.exampleId === currentExample?.id && item.condition === draft.condition
+  );
+  const guided = view === "guided";
+  const firstStep = guided && step === 1;
+
+  function changeView(next: View) {
+    setView(next);
+    setReviewing(false);
+    setScenarioId(null);
+    setIssues({});
+    if (draft.comparison.trim()) setComparisonOpen(true);
+  }
+
+  function updateText(field: TextField, value: string) {
+    setDraft((current) => ({ ...current, [field]: value }));
+    if (field === "posting" && value.trim()) setIssues((current) => ({ ...current, posting: undefined }));
+  }
+
+  function loadExample(example: Example) {
+    setDraft({ posting: example.posting, comparison: example.comparison ?? "", condition: example.condition });
+    setComparisonOpen(Boolean(example.comparison));
+    setIssues({});
+    focusAfterRender("posting");
+  }
+
+  function moveToStep(next: 1 | 2) {
+    if (next === 2 && !draft.posting.trim()) {
+      setIssues({ posting: "기준 공고를 붙여넣어 주세요" });
+      setStep(1);
+      focusAfterRender("posting");
+      return;
+    }
+    setStep(next);
+    setIssues({});
+    focusAfterRender(next === 1 ? "posting" : "condition-title");
+  }
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (firstStep) {
+      moveToStep(2);
+      return;
+    }
+    const posting = draft.posting.trim() ? undefined : "기준 공고를 붙여넣어 주세요";
+    const condition = draft.condition ? undefined : "확인할 조건을 하나 선택해 주세요";
+
+    if (posting || condition) {
+      setIssues({ posting, condition: guided && posting ? undefined : condition });
+      if (guided && posting) setStep(1);
+      focusAfterRender(posting ? "posting" : "condition-entry");
+      return;
+    }
+    setIssues({});
+    if (draftScenario) {
+      openDemo(draftScenario.code);
+      return;
+    }
+    setReviewing(true);
+    focusAfterRender("review-title");
+  }
+
+  function openDemo(id: VerdictCode) {
+    setScenarioId(id);
+    focusAfterRender("demo-title");
+  }
+
+  function returnToForm() {
+    setScenarioId(null);
+    setReviewing(false);
+    focusAfterRender(guided && step === 2 ? "condition-title" : "posting");
+  }
+
+  return (
+    <div className="app-shell" data-view={view}>
+      <header className="site-header">
+        <div className="page-width header-content">
+          <div className="wordmark">
+            <span className="brand-mark" aria-hidden="true"><span /></span>
+            공고대로
+          </div>
+          <ViewPicker selected={view} onChange={changeView} />
+        </div>
+      </header>
+
+      <main className="page-width main-content">
+        <div className="page-intro">
+          <div>
+            <h1 id={scenario ? "demo-title" : undefined} tabIndex={scenario ? -1 : undefined}>
+              {scenario ? "판정 결과 예시" : selectedView.title}
+            </h1>
+            <p>{scenario ? "연습용으로 만든 공고와 근거 자료" : selectedView.description}</p>
+          </div>
+          {scenario ? (
+            <button className="secondary-button" type="button" onClick={returnToForm}>입력 화면으로</button>
+          ) : (
+            <button className="secondary-button" type="button" onClick={() => openDemo("CONFLICT")}>
+              예시 결과 보기
+            </button>
+          )}
+        </div>
+
+        <div className="workspace">
+          {guided && !reviewing && !scenario && <StepList current={step} onChange={moveToStep} />}
+
+          {scenario ? (
+            <section className="demo-results" aria-labelledby="demo-title">
+              <DemoPicker selected={scenario.code} onChange={setScenarioId} />
+              <DemoResults key={scenario.code} verdict={scenario}
+                subtitle={examples.find((example) => example.id === scenario.exampleId)?.title} />
+            </section>
+          ) : reviewing ? (
+            <InputReview draft={draft} conditionTitle={conditionTitle} onEdit={returnToForm} />
+          ) : (
+            <form className="posting-form" method="post" noValidate onSubmit={submit}>
+              {(!guided || step === 1) && (
+                <PostingEditor
+                  draft={draft}
+                  compare={view === "compare"}
+                  expanded={comparisonOpen}
+                  canLoadExample={Boolean(currentExample) || (!draft.posting.trim() && !draft.comparison.trim())}
+                  onToggle={() => setComparisonOpen(!comparisonOpen)}
+                  onChange={updateText}
+                  onLoad={loadExample}
+                  issue={issues.posting}
+                />
+              )}
+              {(!guided || step === 2) && (
+                <ConditionPicker selected={draft.condition} issue={issues.condition} onChange={(condition) => {
+                  setDraft((current) => ({ ...current, condition }));
+                  setIssues((current) => ({ ...current, condition: undefined }));
+                }} />
+              )}
+              <div className="form-actions">
+                {guided && step === 2 && (
+                  <button type="button" className="secondary-button" onClick={() => moveToStep(1)}>이전 단계</button>
+                )}
+                <button type="submit" className="primary-button">
+                  {firstStep ? "조건 선택으로" : draftScenario ? "예시 판정 보기" : "입력 내용 확인"}
+                </button>
+              </div>
+            </form>
+          )}
+
+          {!scenario && (
+            <div className="side-column">
+              <DraftStatus draft={draft} conditionTitle={conditionTitle} />
+              {!reviewing && (
+                <aside className="posting-guide" aria-labelledby="posting-guide-title">
+                  <h2 id="posting-guide-title">공고 넣는 법</h2>
+                  <p>회사명과 직무명이 있는 부분도 함께 넣어 주세요</p>
+                  <p>비교 공고는 같은 회사의 같은 채용 건을 넣어 주세요</p>
+                </aside>
+              )}
+            </div>
+          )}
+        </div>
+      </main>
+    </div>
+  );
+}
