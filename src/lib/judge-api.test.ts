@@ -28,6 +28,7 @@ const serverAnswer = {
   ],
   aiFailed: false,
   tooLong: false,
+  company: { status: "matched", id: "ganada", name: "가나다전자", by: "name" },
 };
 
 interface Call {
@@ -69,6 +70,24 @@ describe("화면에서 판정 요청하기", () => {
     });
   });
 
+  it("고른 회사가 있으면 companyId로 함께 보낸다", async () => {
+    const calls: Call[] = [];
+    await requestJudgement({ ...draft, companyId: "ganada" }, fakeFetch(200, serverAnswer, calls));
+
+    expect(JSON.parse(String(calls[0].init.body))).toEqual({
+      posting: draft.posting,
+      condition: "entry",
+      companyId: "ganada",
+    });
+  });
+
+  it("고른 회사가 빈 글자면 보내지 않는다", async () => {
+    const calls: Call[] = [];
+    await requestJudgement({ ...draft, companyId: "" }, fakeFetch(200, serverAnswer, calls));
+
+    expect(JSON.parse(String(calls[0].init.body))).not.toHaveProperty("companyId");
+  });
+
   it("비교 공고가 공백뿐이면 보내지 않는다", async () => {
     const calls: Call[] = [];
     await requestJudgement({ ...draft, comparison: "  \n " }, fakeFetch(200, serverAnswer, calls));
@@ -82,7 +101,13 @@ describe("화면에서 판정 요청하기", () => {
     expect(outcome).toEqual({
       ok: true,
       verdict,
-      notes: { masked: { phone: 2, email: 1, name: 0 }, discarded: 1, aiFailed: false, tooLong: false },
+      notes: {
+        masked: { phone: 2, email: 1, name: 0 },
+        discarded: 1,
+        aiFailed: false,
+        tooLong: false,
+        company: { status: "matched", name: "가나다전자", by: "name" },
+      },
     });
   });
 
@@ -156,8 +181,63 @@ describe("화면에서 판정 요청하기", () => {
     expect(outcome).toEqual({
       ok: true,
       verdict,
-      notes: { masked: { phone: 0, email: 0, name: 0 }, discarded: 0, aiFailed: false, tooLong: false },
+      notes: {
+        masked: { phone: 0, email: 0, name: 0 },
+        discarded: 0,
+        aiFailed: false,
+        tooLong: false,
+        company: { status: "none" },
+      },
     });
+  });
+});
+
+// 회사 이름은 지어낸 것이다.
+describe("화면에서 판정 요청하기 — 어느 회사와 대조했나", () => {
+  async function companyOf(company: unknown) {
+    const outcome = await requestJudgement(draft, fakeFetch(200, { ...serverAnswer, company }));
+    return outcome.ok ? outcome.notes.company : undefined;
+  }
+
+  it("고른 회사와 대조했으면 이름과 고른 것임을 돌려준다 (id는 화면에 넘기지 않는다)", async () => {
+    expect(await companyOf({ status: "matched", id: "ganada", name: "가나다전자", by: "chosen" })).toEqual({
+      status: "matched",
+      name: "가나다전자",
+      by: "chosen",
+    });
+  });
+
+  it("공고의 회사 이름으로 찾았으면 그렇게 돌려준다", async () => {
+    expect(await companyOf({ status: "matched", id: "ganada", name: "가나다전자", by: "name" })).toEqual({
+      status: "matched",
+      name: "가나다전자",
+      by: "name",
+    });
+  });
+
+  it("회사 이름이 여러 개라 정하지 못했으면 그 이름들을 돌려준다", async () => {
+    expect(await companyOf({ status: "ambiguous", names: ["가나다전자", "라마바화학"] })).toEqual({
+      status: "ambiguous",
+      names: ["가나다전자", "라마바화학"],
+    });
+  });
+
+  it("회사를 찾지 못했으면 none이다", async () => {
+    expect(await companyOf({ status: "none" })).toEqual({ status: "none" });
+  });
+
+  it.each([
+    ["회사가 빠진 답", undefined],
+    ["회사가 글자인 답", "matched"],
+    ["상태를 모르는 답", { status: "guessed", name: "가나다전자" }],
+    ["matched에 이름이 없는 답", { status: "matched", id: "ganada", by: "name" }],
+    ["matched의 이름이 빈 답", { status: "matched", id: "ganada", name: " ", by: "name" }],
+    ["찾은 방법을 모르는 답", { status: "matched", id: "ganada", name: "가나다전자", by: "ai" }],
+    ["ambiguous의 이름이 목록이 아닌 답", { status: "ambiguous", names: "가나다전자, 라마바화학" }],
+    ["ambiguous의 이름이 하나뿐인 답", { status: "ambiguous", names: ["가나다전자"] }],
+    ["ambiguous의 이름에 숫자가 섞인 답", { status: "ambiguous", names: ["가나다전자", 3] }],
+  ])("%s은 회사를 찾지 못한 것(none)으로 본다", async (_name, company) => {
+    expect(await companyOf(company)).toEqual({ status: "none" });
   });
 });
 

@@ -11,6 +11,8 @@ export interface JudgeRequestValue {
   posting: string;
   comparison?: string;
   condition: ReadyCondition;
+  /** 화면에서 고른 회사의 id (data/companies의 파일 이름). 없으면 공고 글에서 회사를 찾는다. */
+  companyId?: string;
 }
 
 export type ParseResult =
@@ -29,13 +31,17 @@ export const NOT_READY_MESSAGE =
 const ALL_CONDITIONS: readonly Condition[] = ["entry", "location", "employment", "pay"];
 const READY: readonly string[] = ["entry", "location"];
 
+/** 회사 id 모양 (schema.ts의 id 규칙과 같다). 길이는 64자까지만 받는다. */
+const COMPANY_ID_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+const MAX_COMPANY_ID_LENGTH = 64;
+
 const fail = (status: 400 | 422, message: string): ParseResult => ({ ok: false, status, message });
 
 export function parseJudgeRequest(body: unknown): ParseResult {
   if (typeof body !== "object" || body === null || Array.isArray(body)) {
     return fail(400, "요청 형식이 올바르지 않습니다. 화면을 새로 고친 뒤 다시 시도해 주세요.");
   }
-  const { posting, comparison, condition } = body as Record<string, unknown>;
+  const { posting, comparison, condition, companyId } = body as Record<string, unknown>;
 
   if (typeof condition !== "string" || !(ALL_CONDITIONS as readonly string[]).includes(condition)) {
     return fail(400, "확인할 조건을 골라 주세요.");
@@ -53,7 +59,20 @@ export function parseJudgeRequest(body: unknown): ParseResult {
   if (posting.length > MAX_INPUT_LENGTH) return fail(400, tooLong);
   if (typeof comparison === "string" && comparison.length > MAX_INPUT_LENGTH) return fail(400, tooLong);
 
+  const hasCompanyId = companyId !== undefined && companyId !== null;
+  if (
+    hasCompanyId &&
+    !(
+      typeof companyId === "string" &&
+      companyId.length <= MAX_COMPANY_ID_LENGTH &&
+      COMPANY_ID_PATTERN.test(companyId)
+    )
+  ) {
+    return fail(400, "고른 회사를 읽지 못했습니다. 화면을 새로 고친 뒤 다시 시도해 주세요.");
+  }
+
   const value: JudgeRequestValue = { posting, condition: condition as ReadyCondition };
   if (typeof comparison === "string" && comparison.trim() !== "") value.comparison = comparison;
+  if (typeof companyId === "string") value.companyId = companyId;
   return { ok: true, value };
 }
