@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { amountsIn, unitWritten, weeklyHoursIn } from "./money";
+import { amountSpansIn, amountsIn, unitWritten, weeklyHoursIn } from "./money";
 
 // 공고 문장은 모두 지어낸 것이다.
 
@@ -147,5 +147,46 @@ describe("주 근무시간 읽기 — 한도를 적은 말 (검토에서 찾음)
   it("일하기로 한 시간과 한도가 함께 있으면 일하기로 한 시간만 읽는다", () => {
     expect(weeklyHoursIn("주 40시간 (연장근로 주 12시간 이내)")).toBe(40);
     expect(weeklyHoursIn("근무시간: 주 40시간, 주 52시간 이내에서 연장 가능")).toBe(40);
+  });
+});
+
+describe("금액 조각 읽기 — 범위는 한 조각으로", () => {
+  it.each([
+    ["월 250~300만원", 2, 11],
+    ["월 250만원~300만원", 2, 13],
+    ["월 250만 ~ 300만 원", 2, 15],
+  ])("'%s'는 낮은 값과 높은 값을 가진 한 조각이다", (text, start, end) => {
+    expect(amountSpansIn(text)).toEqual([{ amount: 2_500_000, max: 3_000_000, start, end }]);
+  });
+
+  it("조각의 자리(start, end)는 금액 표현이 시작하고 끝나는 글자 자리다", () => {
+    const text = "급여: 월 250~300만원 (협의)";
+    const [span] = amountSpansIn(text);
+
+    expect(text.slice(span.start, span.end)).toBe("250~300만원");
+  });
+
+  it("범위가 아닌 금액은 금액마다 조각 하나이고 max가 없다", () => {
+    const text = "수습 3개월간 월 220만원, 이후 월 2,500,000원";
+    const spans = amountSpansIn(text);
+
+    expect(spans).toEqual([
+      { amount: 2_200_000, start: 10, end: 15 },
+      { amount: 2_500_000, start: 22, end: 32 },
+    ]);
+    expect(spans.map((span) => text.slice(span.start, span.end))).toEqual(["220만원", "2,500,000원"]);
+  });
+
+  it("물결표 없이 쉼표로 이은 두 금액은 범위가 아니다", () => {
+    expect(amountSpansIn("사원 월 250만원, 주임 월 280만원").map((span) => span.max)).toEqual([undefined, undefined]);
+  });
+
+  it("금액이 없으면 조각도 없다", () => {
+    expect(amountSpansIn("급여: 회사 내규에 따름")).toEqual([]);
+  });
+
+  it("범위를 두 금액으로 읽는 amountsIn은 그대로다", () => {
+    expect(amountsIn("월 250만원~300만원")).toEqual([2_500_000, 3_000_000]);
+    expect(amountsIn("월 250만 ~ 300만 원")).toEqual([2_500_000, 3_000_000]);
   });
 });

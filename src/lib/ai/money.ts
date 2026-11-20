@@ -77,6 +77,54 @@ export function amountsIn(text: string): number[] {
   return amounts;
 }
 
+/** 문장 안의 금액 조각 하나. 범위('250~300만원')면 낮은 값이 amount, 높은 값이 max다. */
+export interface AmountSpan {
+  amount: number;
+  max?: number;
+  /** 금액 표현이 시작하는 글자 자리 */
+  start: number;
+  /** 금액 표현이 끝나는 글자 자리 (그 글자는 들지 않는다) */
+  end: number;
+}
+
+/** 두 금액 조각 사이에 이것만 있으면 범위다 ('250만원~300만원') */
+const RANGE_GAP = /^\s*[~∼～〜]\s*$/;
+
+/** 두 금액으로 범위 조각을 만든다. 같은 금액이면 범위가 아니다. */
+function spanOf(low: number, high: number, start: number, end: number): AmountSpan {
+  const [amount, max] = [Math.min(low, high), Math.max(low, high)];
+  return amount === max ? { amount, start, end } : { amount, max, start, end };
+}
+
+/**
+ * 문장에 적힌 금액을 자리와 함께 조각으로 돌려준다 (적힌 순서).
+ * - 물결표로 이은 두 금액('250~300만원', '250만원~300만원', '250만 ~ 300만 원')은 한 조각이다.
+ * - 그 밖의 금액은 금액마다 조각 하나다.
+ * 금액을 읽는 방법은 amountsIn과 같다.
+ */
+export function amountSpansIn(text: string): AmountSpan[] {
+  const spans: AmountSpan[] = [];
+  for (const match of text.matchAll(MONEY)) {
+    const [whole, from, to] = match;
+    const start = match.index;
+    const end = start + whole.length;
+    const high = parseKorean(to);
+    if (from !== undefined) {
+      const borrowed = /[만억]/.test(from) ? from : from + trailingBigUnit(to);
+      spans.push(spanOf(parseKorean(borrowed), high, start, end));
+      continue;
+    }
+    // 바로 앞 조각과 물결표로만 떨어져 있으면 ('250만원~300만원') 두 조각을 하나의 범위로 묶는다.
+    const previous = spans[spans.length - 1];
+    if (previous && previous.max === undefined && RANGE_GAP.test(text.slice(previous.end, start))) {
+      spans[spans.length - 1] = spanOf(previous.amount, high, previous.start, end);
+      continue;
+    }
+    spans.push({ amount: high, start, end });
+  }
+  return spans;
+}
+
 const HOURS = String.raw`(\d+(?:\.\d+)?)\s*시간`;
 /** 주 40시간, 주40시간, 주당 40시간 */
 const WEEKLY = new RegExp(String.raw`주\s*당?\s*${HOURS}`, "g");
