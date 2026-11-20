@@ -48,6 +48,19 @@ export type JudgeOutcome =
   | { ok: true; verdict: Verdict; notes: JudgeNotes }
   | { ok: false; message: string };
 
+const AI_FAILED_AGAIN =
+  "AI가 공고를 다시 읽지 못했어요. 앞의 판정을 그대로 두었어요. 잠시 뒤 다시 시도해 주세요.";
+
+/**
+ * 결과 화면에서 (회사를 골라) 다시 받은 답을 쓸 수 없으면 그 안내를 돌려준다. 쓸 수 있으면 undefined.
+ * 요청이 실패했거나 AI가 공고를 읽지 못한 답이면, 이미 보여 준 판정을 그 답으로 바꾸지 않고 안내만 보여 준다.
+ * (입력 화면에서 처음 판정할 때는 AI가 읽지 못한 답도 그대로 보여 준다.)
+ */
+export function rejudgeIssue(outcome: JudgeOutcome): string | undefined {
+  if (!outcome.ok) return outcome.message;
+  return outcome.notes.aiFailed ? AI_FAILED_AGAIN : undefined;
+}
+
 type FetchLike = (url: string, init: RequestInit) => Promise<Response>;
 
 /**

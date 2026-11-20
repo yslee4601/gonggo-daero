@@ -234,6 +234,21 @@ describe("판정 규칙 B: 실제 근무지 — ④ 근거 부족", () => {
     expect(verdict.evidence).toEqual([]);
   });
 
+  it("지역과 '본사'가 함께 적혔는데 회사 사실이 없으면, 본사 주소가 없다고 단정하지 않는다", () => {
+    // 회사를 고르기 전에는 회사 사실을 넘기지 않는다. 그 회사에 본사 주소가 있을 수도 있다.
+    const verdict = judgeLocation(
+      [
+        mark("제목", "[성남] 회계 담당자", { sigungu: "성남시" }),
+        mark("근무지", "근무지: 본사", { vague: "본사" }),
+      ],
+      [],
+    );
+
+    expect(verdict.code).toBe("NO_EVIDENCE");
+    expect(verdict.reason).toContain("대조할 회사의 확인된 본사 주소가 없어, 두 표기가 같은 곳인지 확인하지 못했습니다.");
+    expect(verdict.reason).not.toContain("공식 자료에 본사 주소가 없어");
+  });
+
   it("회사 사실이 없을 때의 이유는 '이 회사의'라고 단정하지 않는다 (회사를 아직 고르지 않았을 수 있다)", () => {
     const verdict = judgeLocation([mark("근무지", "근무지: 대구 달서구", { sido: "대구", sigungu: "달서구" })], []);
 

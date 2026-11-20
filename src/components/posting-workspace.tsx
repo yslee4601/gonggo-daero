@@ -3,7 +3,13 @@
 import { useState, type FormEvent } from "react";
 import { DemoPicker, DemoResults } from "./demo-results";
 import { JudgeResult } from "./judge-result";
-import { createLatestOnly, requestJudgement, type JudgeDraft, type JudgeOutcome } from "@/lib/judge-api";
+import {
+  createLatestOnly,
+  rejudgeIssue,
+  requestJudgement,
+  type JudgeDraft,
+  type JudgeOutcome,
+} from "@/lib/judge-api";
 import type { Condition, VerdictCode } from "@/types";
 import { conditions, demoScenarios, examples, views, type View } from "./posting-options";
 
@@ -239,6 +245,8 @@ export function PostingWorkspace() {
   const [step, setStep] = useState<1 | 2>(1);
   const [judging, setJudging] = useState(false);
   const [judged, setJudged] = useState<Judged | null>(null);
+  // 회사를 고르기 전에 받은 결과. '회사 다시 고르기'는 서버를 다시 부르지 않고 이 결과로 돌아간다.
+  const [beforeChoice, setBeforeChoice] = useState<Judged | null>(null);
   // 결과 화면에서 회사를 골라 다시 받지 못했을 때의 안내. 결과 화면은 지우지 않고 그 안에 보여 준다.
   const [resultIssue, setResultIssue] = useState<string>();
   const [scenarioId, setScenarioId] = useState<VerdictCode | null>(null);
@@ -267,6 +275,7 @@ export function PostingWorkspace() {
     dropPending();
     setView(next);
     setJudged(null);
+    setBeforeChoice(null);
     setResultIssue(undefined);
     setScenarioId(null);
     setIssues({});
@@ -341,18 +350,39 @@ export function PostingWorkspace() {
     // 기다리는 동안 입력이나 화면이 바뀌었으면 이 답(판정이든 실패 안내든)을 쓰지 않는다.
     if (!pending.isCurrent(ticket)) return;
     setJudging(false);
+    if (from === "result") {
+      // 다시 받지 못했으면(요청 실패, AI가 공고를 읽지 못함) 이미 보여 준 판정을 지우지 않는다.
+      const issue = rejudgeIssue(outcome);
+      if (issue !== undefined) {
+        setResultIssue(issue);
+        return;
+      }
+    }
     if (!outcome.ok) {
-      if (from === "result") setResultIssue(outcome.message);
-      else setIssues({ submit: outcome.message });
+      setIssues({ submit: outcome.message });
       return;
     }
+    if (from === "form") setBeforeChoice(null);
     setJudged({ ...outcome, input });
     focusAfterRender("result-title");
   }
 
-  /** 결과 화면에서 회사를 고르면 같은 입력에 그 회사만 더해 다시 판정한다. undefined면 고른 회사 없이 다시 판정한다. */
+  /**
+   * 결과 화면에서 회사를 고르면 같은 입력에 그 회사만 더해 다시 판정한다.
+   * '회사 다시 고르기'(undefined)는 서버를 다시 부르지 않고, 고르기 전에 받은 결과로 돌아간다.
+   * 후보는 그 결과에 이미 들어 있고, 다시 부르면 AI가 문장을 다시 뽑아 처음과 다른 판정이 보일 수 있다.
+   */
   function chooseCompany(companyId: string | undefined) {
     if (!judged) return;
+    if (companyId === undefined) {
+      if (!beforeChoice) return;
+      dropPending();
+      setResultIssue(undefined);
+      setJudged(beforeChoice);
+      focusAfterRender("result-title");
+      return;
+    }
+    if (judged.notes.company.status === "candidates") setBeforeChoice(judged);
     void judge({ ...judged.input, companyId }, "result");
   }
 
@@ -367,6 +397,7 @@ export function PostingWorkspace() {
     dropPending();
     setScenarioId(null);
     setJudged(null);
+    setBeforeChoice(null);
     setResultIssue(undefined);
     focusAfterRender(guided && step === 2 ? "condition-title" : "posting");
   }

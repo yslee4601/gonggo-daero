@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 import type { Verdict } from "@/types";
-import { createLatestOnly, requestJudgement, type JudgeDraft } from "./judge-api";
+import {
+  createLatestOnly,
+  rejudgeIssue,
+  requestJudgement,
+  type JudgeDraft,
+  type JudgeNotes,
+  type JudgeOutcome,
+} from "./judge-api";
 
 const draft: JudgeDraft = {
   posting: "회계 담당자(신입)\n지원자격: 경력 3년 이상",
@@ -298,5 +305,42 @@ describe("가장 마지막 요청만 받기", () => {
     const ticket = latest.start();
 
     expect(latest.isCurrent(ticket)).toBe(true);
+  });
+});
+
+describe("결과 화면에서 다시 받은 답을 쓸지 정하기 (검토에서 찾음)", () => {
+  const notes = (change: Partial<JudgeNotes> = {}): JudgeNotes => ({
+    masked: { phone: 0, email: 0, name: 0 },
+    discarded: 0,
+    aiFailed: false,
+    tooLong: false,
+    company: { status: "none" },
+    ...change,
+  });
+  const verdict: Verdict = {
+    condition: "location",
+    code: "NO_EVIDENCE",
+    reason: "이유",
+    evidence: [],
+    questions: [],
+    aiWritten: [],
+  };
+
+  it("판정을 받았으면 그 답을 쓴다 (안내 없음)", () => {
+    const outcome: JudgeOutcome = { ok: true, verdict, notes: notes() };
+
+    expect(rejudgeIssue(outcome)).toBeUndefined();
+  });
+
+  it("요청이 실패했으면 앞의 판정을 두고 그 안내를 보여 준다", () => {
+    expect(rejudgeIssue({ ok: false, message: "판정 요청을 보내지 못했어요." })).toBe("판정 요청을 보내지 못했어요.");
+  });
+
+  it("AI가 공고를 다시 읽지 못한 답이면, 앞의 판정을 그 답으로 바꾸지 않고 안내를 보여 준다", () => {
+    const outcome: JudgeOutcome = { ok: true, verdict, notes: notes({ aiFailed: true }) };
+
+    expect(rejudgeIssue(outcome)).toBe(
+      "AI가 공고를 다시 읽지 못했어요. 앞의 판정을 그대로 두었어요. 잠시 뒤 다시 시도해 주세요.",
+    );
   });
 });
