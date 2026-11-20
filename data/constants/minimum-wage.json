@@ -1,0 +1,33 @@
+{
+  "what": "최저임금 (고용노동부 고시). 업종 구분 없이 모든 사업장에 같다.",
+  "monthlyHours": 209,
+  "monthlyHoursNote": "월 환산 기준 시간. 주 소정근로 40시간에 유급 주휴 8시간을 더해 셈한 값으로, 고시에 적혀 있다.",
+  "years": [
+    {
+      "year": 2026,
+      "from": "2026-01-01",
+      "to": "2026-12-31",
+      "hourly": 10320,
+      "monthly": 2156880,
+      "notice": "고용노동부고시 제2025-47호",
+      "noticedOn": "2025-08-05",
+      "sourceName": "고용노동부 훈령·예규·고시: 2026년 적용 최저임금 고시",
+      "sourceUrl": "https://www.moel.go.kr/info/lawinfo/instruction/view.do?bbs_seq=20250800121",
+      "checkedBy": "예소",
+      "checkedOn": "2026-11-21"
+    },
+    {
+      "year": 2027,
+      "from": "2027-01-01",
+      "to": "2027-12-31",
+      "hourly": 10700,
+      "monthly": 2236300,
+      "notice": "고용노동부고시 제2026-60호",
+      "noticedOn": "2026-08-05",
+      "sourceName": "고용노동부 훈령·예규·고시: 2027년 적용 최저임금 고시",
+      "sourceUrl": "https://www.moel.go.kr/info/lawinfo/instruction/view.do?bbs_seq=20260800150",
+      "checkedBy": "예소",
+      "checkedOn": "2026-11-21"
+    }
+  ]
+}
