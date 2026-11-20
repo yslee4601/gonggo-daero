@@ -2,6 +2,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { assertNoLoginSecrets } from './output-safety.cjs';
+import { formatFindings } from './format-findings.cjs';
 
 const source = fs.realpathSync(process.argv[2]);
 const { REVIEW_HEAD: head, REVIEW_BASE: base, CODEX_HOME: codexHome } = process.env;
@@ -101,19 +102,13 @@ try {
     throw new Error('The reviewer returned invalid JSON; review was not posted.');
   }
   if (!Array.isArray(findings)) throw new Error('The reviewer returned invalid findings.');
-  const parts = findings.map(finding => {
-    if (!changed.has(finding.path) || !Number.isSafeInteger(finding.line) || finding.line < 1 ||
-        ![0, 1, 2, 3].includes(finding.priority) ||
-        typeof finding.title !== 'string' || typeof finding.body !== 'string') {
-      throw new Error('The reviewer returned an invalid source location or priority.');
-    }
-    const url = `https://github.com/yslee4601/gonggo-daero/blob/${head}/` +
-      finding.path.split('/').map(encodeURIComponent).join('/') + `#L${finding.line}`;
-    return `### [P${finding.priority}] ${finding.title}\n\n${finding.body}\n\n[코드 위치](${url})`;
-  });
+  const { parts, omitted } = formatFindings(findings, changed, head);
   const body = `## Codex Astra 리뷰\n\n모델: GPT-6.2 Astra · 추론: high · 인증: ChatGPT 구독\n` +
     `검토 커밋: \`${head}\`\n\n` +
-    (parts.length ? parts.join('\n\n') : '이번 검토에서 근거가 명확한 수정 사항을 찾지 못했습니다. 테스트 통과나 사람의 승인을 뜻하지는 않습니다.');
+    (parts.length ? parts.join('\n\n') : omitted
+      ? '검토 의견의 코드 위치를 확인하지 못했습니다. 아래 제외 개수를 확인하세요.'
+      : '이번 검토에서 근거가 명확한 수정 사항을 찾지 못했습니다. 테스트 통과나 사람의 승인을 뜻하지는 않습니다.') +
+    (omitted ? `\n\n위치를 확인하지 못해 제외한 의견: ${omitted}개` : '');
   assertNoLoginSecrets(body, snapshots);
   if (body.length > 60000) throw new Error('Review is too long to post safely.');
   fs.writeFileSync(reviewFile, JSON.stringify({ body }));
