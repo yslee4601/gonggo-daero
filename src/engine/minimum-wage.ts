@@ -32,7 +32,13 @@ export interface MinimumWage {
 /** 월 환산 기준 시간. 주 40시간에 유급 주휴 8시간을 더해 셈한 209시간 (고시에 적힌 기준) */
 export const MONTHLY_HOURS: number = data.monthlyHours;
 
-export const MINIMUM_WAGES: readonly MinimumWage[] = data.years;
+/**
+ * 확인한 해의 최저임금. 실행 중에 바뀌지 않게 값과 목록을 모두 얼린다.
+ * (돌려받은 값을 고치면 그 뒤의 모든 판정이 틀린 기준으로 견주게 된다.)
+ */
+export const MINIMUM_WAGES: readonly Readonly<MinimumWage>[] = Object.freeze(
+  data.years.map((wage) => Object.freeze({ ...wage })),
+);
 
 /** YYYY-MM-DD 모양이고 달력에 있는 날인지 */
 function isDate(value: string): boolean {
@@ -47,7 +53,7 @@ function isDate(value: string): boolean {
  * 그날 적용되는 최저임금.
  * 확인한 값이 없는 해이거나 날짜 모양이 아니면 undefined를 돌려준다.
  */
-export function minimumWageOn(date: string): MinimumWage | undefined {
+export function minimumWageOn(date: string): Readonly<MinimumWage> | undefined {
   if (!isDate(date)) return undefined;
   // YYYY-MM-DD는 글자 순서가 곧 날짜 순서다.
   return MINIMUM_WAGES.find((wage) => wage.from <= date && date <= wage.to);
