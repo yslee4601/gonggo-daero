@@ -8,6 +8,7 @@
     "start": "next start",
     "lint": "eslint",
     "test": "vitest run",
+    "posttest": "node --test .github/codex/request-checks.mjs .github/codex/output-safety-checks.mjs .github/codex/format-findings-checks.mjs",
     "test:watch": "vitest",
     "typecheck": "next typegen && tsc --noEmit",
     "check:data": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/check-data.mts"

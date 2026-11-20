@@ -2,9 +2,6 @@
 
 제출할 때 쓰는 'AI 활용내역'(3,000자)의 재료입니다. 작업이 끝날 때마다 한 줄씩 더합니다.
 
-아직 병합하지 않은 PR에서 수행한 개발·검토 기록도 포함합니다. 각 행의 PR 링크가 작업 범위입니다.
-이 기록만으로 해당 기능이 main에 도입됐거나 자동 실행 중이라고 판단하지 않습니다.
-
 대회 기준이 묻는 것은 네 가지입니다.
 
 1. 어떤 AI 모델과 도구를 썼나 (서비스용과 개발용을 나눠서, 가능하면 버전까지)
@@ -22,17 +19,11 @@
 | 11-20 | CodeRabbit, Codex | 조건을 선택하지 않고 제출할 때 각 라디오 버튼에 오류 설명을 연결하고, 필수 선택과 그룹 오류 상태를 표시 | 현준이 CodeRabbit 추가 지적 검토와 수정을 요청 | [접근성 리뷰](https://github.com/yslee4601/gonggo-daero/pull/3#discussion_r4635474670) |
 | 11-20 | Claude Code 2.1.328 (모델: Claude Fable 5.2) | 저장소를 만들고 킥오프 문서 5개를 올림(P1). 빈 Next.js 앱 뼈대를 만듦(P2의 앞부분): create-next-app 16.4.6으로 만든 틀에 첫 화면 '공고대로', Vitest 설정, `THIRD_PARTY.md` 초안을 더함. 테스트·코드 검사·타입 검사·빌드를 돌리고, 빌드한 화면에 '공고대로'가 나오는지 확인 | 예소: 뼈대를 Claude Code가 만들기로 결정, GitHub 로그인 승인, Node 설치 방식 선택. ☐ 예소가 직접 실행해 화면 확인 ☐ 현준이 뼈대 확인 | main의 첫 두 커밋 |
 | 11-20 | Claude Code 2.1.328 (모델: Claude Fable 5.2) | C1: 기준 문서 7장을 `src/types.ts`로 옮기고, 회사 사실 파일 검사기(`src/lib/company/schema.ts`)와 점검 명령(`npm run check:data`)을 만듦. 테스트를 먼저 쓰고 실패하는 것을 본 뒤 구현함(테스트 103개). 검사기를 일부러 망가뜨려 테스트가 잡는지 확인. 타입이 기준 문서와 같은지 컴파일러로 대조. Codex 검토 의견 2건을 재현한 뒤 고침 | 예소: C1을 Claude Code에 지시, Codex 검토 의견이 맞으면 고치라고 지시. ☐ 기준 문서에 없어 Claude가 정한 해석을 두 사람이 확인(PR 설명에 목록) ☐ 현준이 자료 약속 확인 ☐ 예소가 직접 실행 | 가지 `c1-types-company-schema`의 PR |
+| 11-20 | CodeRabbit (모델 미공개), Claude Opus 5.5, Codex (CLI 0.169.1) | PR #6 재검토: 대상 브랜치 이름도 대조하고, 최초·갱신된 로그인 토큰이 출력에 있으면 게시를 차단. PR별 대기열로 요청을 보존하며 좌표가 틀린 의견은 링크 없이 본문 보존·집계. 회귀 검사 추가 | 현준이 추가 지적 수정·resolve를 요청. 로그인 하나는 전용 러너 한 대만 사용하며 외부 접근 정책 검증 전에는 비활성 유지 | [PR #6](https://github.com/yslee4601/gonggo-daero/pull/6) |
+| 11-20 | CodeRabbit (리뷰에 모델 미표기), Codex (CLI 0.169.1) | P5 PR #6 리뷰의 base SHA 누락 검사와 Codex CLI 출처·라이선스 기록을 보완. base만 바뀌는 경우와 head 변경·정상 경로의 회귀 검사 추가. 러너 인증 노출에 관한 구조상 보안 의견은 외부 접근 정책 검증이 필요한 활성화 전 제약으로 기록 | 현준이 CodeRabbit 지적 수정을 요청. 외부 러너 접근 정책은 아직 구성·검증하지 않았고 자동 리뷰는 비활성 유지 | [PR #6](https://github.com/yslee4601/gonggo-daero/pull/6) |
+| 11-20 | Codex (GPT-6.2 Astra 리뷰 CI 구성, CLI 0.169.1) | P5: 구독 로그인과 전용 비공개 Windows 러너를 사용하는 자동 PR 리뷰·`@codex review` 재호출 구성을 준비. 모델은 GPT-6.2 Astra, 추론 high. 요청 검사 16건 포함 리뷰 회귀 검사 총 28건(출력 안전성 8건, 의견 형식 4건)·기존 테스트 107건·린트·actionlint 통과. 현재 ChatGPT 로그인으로 Astra high의 짧은 호출 성공 | 현준이 Astra와 자기 구독 사용량 사용을 요청. 자동화의 러너 등록·로그인·활성화와 실제 게시 확인은 아직 필요. 별도 API 키나 결제는 설정하지 않음 | [PR #6](https://github.com/yslee4601/gonggo-daero/pull/6) |
 | 11-20 | Claude Code 2.1.328 (모델: Claude Fable 5.2) | Vercel 연결 뒤 점검: 공개 주소에 '공고대로'가 뜨는지, 프로젝트 설정과 배포 상태가 어떤지 확인. Vercel 안내문(get-started)에 따라 Vercel CLI를 설치하고 플러그인·MCP 연결을 확인. `.nvmrc`와 README를 Node 26으로 고침 | 예소: 자기 계정으로 Vercel 프로젝트를 만들고 저장소를 연결해 배포함. Vercel CLI 로그인을 승인. ☐ 현준의 커밋이 배포되는지, 현준이 화면을 어디서 확인할지 두 사람이 정하기 | 가지 `p2-vercel-node26`의 PR |
 | 11-20 | Claude Code 2.1.328 (모델: Claude Fable 5.2). 검토에 쓸 모델: Claude Opus 5.5 (effort high), claude-code-action v1.0.284 | P5 추가: PR마다 Claude Code가 읽기 전용으로 검토해 한국어 의견을 다는 워크플로와 검토 지시문을 씀. 지시문은 기준 문서 4장과 AGENTS.md 10가지에 맞춤. 액션 입력값과 모델·effort 지정법은 공식 문서와 `action.yml`에서 확인 | 예소: Claude 자동 검토를 넣기로 결정, 모델을 Opus 5.5 high로 지정. ☐ 예소가 구독 토큰을 만들어 시크릿에 넣기 ☐ 실제 PR에서 검토가 달리는지 확인 ☐ 현준이 지시문 확인 | 가지 `p5-claude-review`의 PR, `docs/CLAUDE_REVIEW.md` |
-| 11-20 | Codex | CodeRabbit이 PR을 자동으로 검토하고 한국어로 의견을 남기도록 설정 파일을 추가함 | 현준: 설정 PR 요청. GitHub App 설치는 팀에서 진행 | `p5-coderabbit-review` 가지의 PR |
-| 11-20 | CodeRabbit, Claude, Codex | PR #6 재검토: 대상 브랜치 이름도 대조하고, 최초·갱신된 로그인 토큰이 출력에 있으면 게시를 차단. PR별 대기열로 요청을 보존하며 좌표가 틀린 의견은 링크 없이 본문 보존·집계. 회귀 검사 추가 | 현준이 추가 지적 수정·resolve를 요청. 로그인 하나는 전용 러너 한 대만 사용하며 외부 접근 정책 검증 전에는 비활성 유지 | [PR #6](https://github.com/yslee4601/gonggo-daero/pull/6) |
-| 11-20 | CodeRabbit, Codex | P5 PR #6 리뷰의 base SHA 누락 검사와 Codex CLI 출처·라이선스 기록을 보완. base만 바뀌는 경우와 head 변경·정상 경로의 회귀 검사 추가. 러너 인증 노출에 관한 구조상 보안 의견은 외부 접근 정책 검증이 필요한 활성화 전 제약으로 기록 | 현준이 CodeRabbit 지적 수정을 요청. 외부 러너 접근 정책은 아직 구성·검증하지 않았고 자동 리뷰는 비활성 유지 | [PR #6](https://github.com/yslee4601/gonggo-daero/pull/6) |
-| 11-20 | Codex (GPT-6.2 Astra 리뷰 CI 구성, CLI 0.169.1) | P5: 구독 로그인과 전용 비공개 Windows 러너를 사용하는 자동 PR 리뷰·`@codex review` 재호출 구성을 준비. 모델은 GPT-6.2 Astra, 추론 high. 요청 검사 10건·기존 테스트 107건·린트·actionlint 통과. 현재 ChatGPT 로그인으로 Astra high의 짧은 호출 성공 | 현준이 Astra와 자기 구독 사용량 사용을 요청. 자동화의 러너 등록·로그인·활성화와 실제 게시 확인은 아직 필요. 별도 API 키나 결제는 설정하지 않음 | [PR #6](https://github.com/yslee4601/gonggo-daero/pull/6) |
-| 11-20 | CodeRabbit, Codex | PR #7 추가 재검토 반영: 확인된 기본 SPDX 식별자만 표현식으로 구성하고, 사용자 정의 조건·WITH 예외는 원문과 선택 관계를 이름으로 보존. 신규 의존성 없이 동작하며 키 폐기 확인 뒤 fingerprint 예외를 기록하는 절차 보완 | 현준이 추가 지적 수정·resolve와 세 PR의 문서 충돌 해소를 요청. 이력을 지우거나 넓은 탐지 제외를 추가하지 않음 | [PR #7](https://github.com/yslee4601/gonggo-daero/pull/7) |
-| 11-20 | CodeRabbit, Codex | PR #7 재검토의 추가 두 지적 반영: UNKNOWN 선언을 정보 누락으로 처리하고 구형 licenses 배열의 대안을 OR 관계로 보존. 단일 선언 유지·UNKNOWN 포함 대안 회귀 검사 추가 | 현준이 재검토 완료까지 확인하고 추가 지적 수정·스레드 resolve를 요청 | [PR #7](https://github.com/yslee4601/gonggo-daero/pull/7) |
-| 11-20 | CodeRabbit, Codex | PR #7 검토 반영: 병합 결과에서만 추가됐다가 삭제된 가짜 토큰의 탐지를 CI에서 검증. 설치 package.json에서 라이선스 선언을 읽어 WITH 예외를 표와 SBOM에 보존. 삭제된 안내 문서 링크를 README로 변경 | 현준이 PR #7 재검토·수정을 요청. 라이선스 표현식은 사용 승인 없이 원문 그대로 보존 | [PR #7](https://github.com/yslee4601/gonggo-daero/pull/7) |
-| 11-20 | Codex | P5 본래 범위의 자동 검사 구성: PR마다 테스트·린트·타입 검사, Gitleaks 비밀값 검사, npm SBOM 기반 허가 조건 목록 생성·첨부. 로컬 테스트 112건과 GitHub 세 작업 통과. CI 보고서 378개 패키지와 정보 누락 0개를 확인. 삭제한 가짜 토큰의 이력 탐지 검증 | 현준이 세 자동 검사를 별도 PR로 요청. 허가 조건 확인 표시는 사용 승인이 아니며 사람이 원문을 검토함. 원문 확인이 필요한 7개 항목은 보고서에 표시 | [PR #7](https://github.com/yslee4601/gonggo-daero/pull/7), README |
-| 11-20 | Codex | PR #5·#6·#7에 최신 main의 Claude 리뷰 설정을 반영하고, 공통 AI 활용 기록을 모두 보존해 문서 충돌을 해소 | 현준이 세 PR의 문서 충돌 확인·수정을 요청. P5 자동 검사와 추가 리뷰 설정은 별도 범위 | PR #5, #6, #7 |
 | | | | | |
 
 ## 서비스 안에서 쓰는 AI
