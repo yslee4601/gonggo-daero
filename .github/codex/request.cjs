@@ -40,4 +40,10 @@ async function resolveRequest({ github, context }) {
   return { number: String(number), head: pr.head.sha, base: pr.base.sha };
 }
 
-module.exports = { resolveRequest };
+function isSameSnapshot(current, expected) {
+  return [current?.head, current?.base, expected?.head, expected?.base]
+    .every(sha => /^[a-f0-9]{40}$/.test(sha ?? '')) &&
+    current.head === expected.head && current.base === expected.base;
+}
+
+module.exports = { resolveRequest, isSameSnapshot };

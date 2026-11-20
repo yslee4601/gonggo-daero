@@ -75,11 +75,13 @@ jobs:
         uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
         env:
           REVIEW_HEAD: ${{ needs.prepare.outputs.head }}
+          REVIEW_BASE: ${{ needs.prepare.outputs.base }}
         with:
           script: |
-            const { resolveRequest } = require('./runner-code/.github/codex/request.cjs');
+            const { resolveRequest, isSameSnapshot } = require('./runner-code/.github/codex/request.cjs');
             const request = await resolveRequest({ github, context });
-            core.setOutput('current', request?.head === process.env.REVIEW_HEAD ? 'true' : 'false');
+            const expected = { head: process.env.REVIEW_HEAD, base: process.env.REVIEW_BASE };
+            core.setOutput('current', isSameSnapshot(request, expected) ? 'true' : 'false');
       - name: Load PR for reading
         if: steps.current.outputs.current == 'true'
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -102,15 +104,19 @@ jobs:
         env:
           REVIEW_NUMBER: ${{ needs.prepare.outputs.number }}
           REVIEW_HEAD: ${{ needs.prepare.outputs.head }}
+          REVIEW_BASE: ${{ needs.prepare.outputs.base }}
           REVIEW_FILE: ${{ steps.codex.outputs.review_file }}
         with:
           script: |
             const fs = require('node:fs');
+            const { isSameSnapshot } = require('./runner-code/.github/codex/request.cjs');
             const number = Number(process.env.REVIEW_NUMBER);
             const { data: repo } = await github.rest.repos.get(context.repo);
             if (!repo.private) throw new Error('Subscription CI is private-repository only.');
             const { data: pr } = await github.rest.pulls.get({ ...context.repo, pull_number: number });
-            if (pr.state !== 'open' || pr.head.sha !== process.env.REVIEW_HEAD) {
+            const current = { head: pr.head.sha, base: pr.base.sha };
+            const expected = { head: process.env.REVIEW_HEAD, base: process.env.REVIEW_BASE };
+            if (pr.state !== 'open' || !isSameSnapshot(current, expected)) {
               core.notice('PR changed during review; the old result was not posted.');
               return;
             }

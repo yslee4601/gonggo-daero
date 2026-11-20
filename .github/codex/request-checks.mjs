@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { resolveRequest } from './request.cjs';
+import { resolveRequest, isSameSnapshot } from './request.cjs';
 
 function fixture({ event = 'pull_request', privateRepo = true, headRepo,
   permission = 'write', state = 'open', draft = false, body = '@codex review', inputs } = {}) {
@@ -68,4 +68,24 @@ test('closed PRs and drafts are refused', async () => {
 test('manual requests accept a PR number and reject invalid inputs', async () => {
   assert.ok(await resolveRequest(fixture({ event: 'workflow_dispatch', inputs: { pr_number: '4' } })));
   assert.equal(await resolveRequest(fixture({ event: 'workflow_dispatch', inputs: { pr_number: '4;command' } })), null);
+});
+
+test('an unchanged base and head remains eligible to execute and publish', async () => {
+  const request = await resolveRequest(fixture());
+  assert.equal(isSameSnapshot(request, { head: 'a'.repeat(40), base: 'b'.repeat(40) }), true);
+});
+test('retargeting without a new head invalidates the reviewed diff', async () => {
+  const original = await resolveRequest(fixture());
+  const retargeted = { ...original, base: 'c'.repeat(40) };
+  assert.equal(isSameSnapshot(retargeted, original), false);
+});
+test('new commits invalidate a review even when the base is unchanged', async () => {
+  const original = await resolveRequest(fixture());
+  assert.equal(isSameSnapshot({ ...original, head: 'c'.repeat(40) }, original), false);
+});
+test('missing or invalid snapshots cannot pass the freshness check', () => {
+  const original = { head: 'a'.repeat(40), base: 'b'.repeat(40) };
+  assert.equal(isSameSnapshot(null, original), false);
+  assert.equal(isSameSnapshot(original, undefined), false);
+  assert.equal(isSameSnapshot({ head: 'a', base: 'b' }, { head: 'a', base: 'b' }), false);
 });
