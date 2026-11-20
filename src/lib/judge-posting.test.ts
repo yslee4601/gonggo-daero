@@ -1186,7 +1186,27 @@ describe("공고 판정 — 근무지 칸에 여러 줄로 적힌 목록 (실제
     expect(verdict.evidence.map((item) => item.text)).toEqual([first, second]);
   });
 
-  it("근무지라고 말하는 한 줄과 그 아래의 목록이 같은 칸에 있으면, 목록은 ④로 묻고 ②를 내지 않는다", async () => {
+  it("칸 이름과 첫 지역을 한 줄에 적고 아랫줄에 다른 지역을 이어 적은 목록도 ②가 아니라 ④다 (검토에서 찾음)", async () => {
+    // '근무지: 부산 남구 (본사)' 아래에 '경남 하동군'을 이어 적은 모양.
+    // 첫 줄은 스스로 근무지라고 말하지만, 같은 칸에 곳만 적은 줄이 이어지면 그 목록의 첫 줄이다.
+    const first = "근무지: 부산 남구 (본사)";
+    const second = "경남 하동군";
+
+    const { verdict } = await judgePosting(
+      { posting: ["가나다발전(주) 체험형인턴 채용공고", first, `        ${second}`].join("\n"), condition: "location", asOf: AS_OF },
+      {
+        ask: fakeAsk([
+          place("posting", "근무지", first, "부산", "남구"),
+          place("posting", "근무지", second, "경남", "하동군"),
+        ]),
+      },
+    );
+
+    expect(verdict.code).toBe("NO_EVIDENCE");
+    expect(verdict.reason).toContain("지역이 여러 곳 적혀 있습니다(부산 남구, 경남 하동군)");
+  });
+
+  it("근무지라고 말하는 한 줄과 그 아래의 목록이 같은 칸에 있으면, 그 줄까지 목록으로 보고 ④로 묻는다", async () => {
     const stated = "근무지: 경기 성남시 분당구";
     const posting = [stated, "그 밖의 사업장", "- 서울 강남구", "- 부산 해운대구"].join("\n");
 
@@ -1202,7 +1222,7 @@ describe("공고 판정 — 근무지 칸에 여러 줄로 적힌 목록 (실제
     );
 
     expect(verdict.code).toBe("NO_EVIDENCE");
-    expect(verdict.reason).toContain("지역이 여러 곳 적혀 있습니다(서울 강남구, 부산 해운대구)");
+    expect(verdict.reason).toContain("지역이 여러 곳 적혀 있습니다(경기 성남시 분당구, 서울 강남구, 부산 해운대구)");
   });
 
   it("한 문장에 여러 곳을 적은 경우의 이유 글은 그대로다", async () => {
