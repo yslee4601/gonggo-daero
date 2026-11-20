@@ -74,3 +74,21 @@ describe("최저임금 상수 (기준 문서 4-3, 할 일 D0)", () => {
     }
   });
 });
+
+describe("최저임금 상수는 바꿀 수 없다 (검토에서 찾음)", () => {
+  it("돌려받은 값을 고치려 하면 실패하고, 다음에 물어도 원래 값이다", () => {
+    const wage = minimumWageOn("2026-11-21");
+    if (!wage) throw new Error("2026년 값이 없습니다");
+
+    expect(() => {
+      (wage as { hourly: number }).hourly = 1;
+    }).toThrow(TypeError);
+    expect(minimumWageOn("2026-11-21")?.hourly).toBe(10_320);
+  });
+
+  it("목록에 값을 더하려 해도 실패한다", () => {
+    expect(() => {
+      (MINIMUM_WAGES as unknown[]).push({});
+    }).toThrow(TypeError);
+  });
+});
