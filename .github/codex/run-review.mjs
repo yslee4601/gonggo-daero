@@ -78,6 +78,8 @@ const prompt = `${guidance}\n\nBase: ${base}\nHead: ${head}\n` +
   `Review the changes in git diff ${base}...${head}. Return the requested JSON.\n`;
 
 try {
+  // read-only is not proof of file-read isolation. Verify the runner account's
+  // readable files externally; token string checks do not prevent other disclosure.
   const result = spawnSync(codexBin, [
     'exec', '--model', 'gpt-6.2-astra',
     '-c', 'model_reasoning_effort="high"',

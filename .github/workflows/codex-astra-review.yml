@@ -59,7 +59,10 @@ jobs:
     concurrency:
       group: gonggo-daero-codex-pr-${{ needs.prepare.outputs.number }}
       cancel-in-progress: false
-    # Register a dedicated runner, then explicitly enable CODEX_ASTRA_ENABLED.
+    # Any repository writer can target this runner from another/modified workflow.
+    # CODEX_ASTRA_ENABLED and the checks below are not runner access controls.
+    # Before registration, verify external workflow/ref restrictions and file-read
+    # isolation in a dedicated account/VM without personal files. Do not use a personal PC.
     runs-on: [self-hosted, Windows, X64, gonggo-codex]
     timeout-minutes: 30
     permissions:
