@@ -71,7 +71,7 @@ Linux 전용 sharp 패키지는 프로젝트 의존성을 바꾸지 않고 검�
 
 | 이름 | 제공 기관 | 허가 조건 | 기준일 | 쓰는 곳 |
 |---|---|---|---|---|
-| (쓰게 되면 적기) | | | | |
+| Claude API (Messages API) | Anthropic | 유료 API. Anthropic의 API 이용 약관을 따른다(사람이 원문 확인 ☐). 키는 환경변수 `ANTHROPIC_API_KEY`로만 읽는다 | 2026-11-20 | `src/lib/ai/client.ts`: 공고에서 문장 뽑기. 보내기 전에 연락처를 가린다 |
 
 ## 이미지·글꼴·그 밖의 자원
 
