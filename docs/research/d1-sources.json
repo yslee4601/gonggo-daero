@@ -1,0 +1,552 @@
+{
+  "version": 1,
+  "status": "사람 원문 확인 전 · 앱 미사용",
+  "researchedOn": "2026-11-20",
+  "scopeDecision": "현준이 현장면접 6곳 대신 자료가 풍부한 현장 참가기업 6곳(상담 포함)을 선택",
+  "sources": {
+    "fair": {
+      "title": "2026 대한상공회의소 채용박람회 공식 현장 참가기업 목록",
+      "url": "https://korcham-careerfair.com/",
+      "section": "현장 참가기업 카드의 상담·면접·온라인 태그",
+      "publishedOn": null,
+      "retrievedOn": "2026-11-20",
+      "reviewStatus": "AI가 원문 대조함 · 사람 확인 대기",
+      "sha256": "019a57071650ce6c121f1266d24b8b1fbd2a0fe6522ec402a5a2f60fe9e0ff41",
+      "notes": [
+        "상담 기업도 포함한다는 현준의 선택. 행사 목록 확인일이며 채용공고 게시일이 아님."
+      ]
+    },
+    "fadu-annual": {
+      "title": "파두 제11기 사업보고서 (2025년)",
+      "url": "https://kind.krx.co.kr/external/2026/03/18/001358/20260318006296/11011.htm",
+      "section": "I. 회사의 개요; VIII. 임원 및 직원 등에 관한 사항",
+      "publishedOn": "2026-03-18",
+      "retrievedOn": "2026-11-20",
+      "reviewStatus": "AI가 원문 대조함 · 사람 확인 대기",
+      "sha256": "70cdc20aff869d8b38953bceb5876a24cf90059dab6570b0e0cfafc72dca71d0",
+      "notes": [
+        "직원 평균급여는 2025년 1~12월 근로소득. 주식매수선택권 행사이익 포함."
+      ]
+    },
+    "fadu-office": {
+      "title": "파두 공식 채용 사이트 회사 소개",
+      "url": "https://careers.fadu.io/ko/intro",
+      "section": "Contact: 파두 서울 오피스",
+      "publishedOn": null,
+      "retrievedOn": "2026-11-20",
+      "reviewStatus": "AI가 원문 대조함 · 사람 확인 대기",
+      "sha256": "d4c5961e3fc5f811693fc70ffa78aa703f352504cf4411d22efb5f852d6e930b",
+      "notes": [
+        "실제 읽은 주소는 https://careers.fadu.io/ 이며 canonical은 /ko/intro. 주소 기준일은 페이지 관찰일. 2025년 사업보고서는 16·17층, 현 페이지는 16~18층으로 시점이 다름."
+      ]
+    },
+    "finemtec-annual": {
+      "title": "파인엠텍 제4기 사업보고서 (2025년)",
+      "url": "https://kind.krx.co.kr/external/2026/03/18/001619/20260318007495/11011.htm",
+      "section": "I. 회사의 개요; VIII. 임원 및 직원 등에 관한 사항",
+      "publishedOn": "2026-03-18",
+      "retrievedOn": "2026-11-20",
+      "reviewStatus": "AI가 원문 대조함 · 사람 확인 대기",
+      "sha256": "f779f4954dc4316bffbdff1cf051f78c35a443cc5ca515076db60f25f2946e16",
+      "notes": [
+        "2022-09-01 인적분할로 신설. 직원 수는 미등기임원 포함. 평균급여 60백만원은 공시값을 그대로 옮김. 월별 평균 방식 주석 때문에 급여총액/연말인원으로 재계산하지 않음."
+      ]
+    },
+    "finemtec-office": {
+      "title": "파인엠텍 공식 홈페이지",
+      "url": "https://www.finemtec.com/",
+      "section": "하단 ADDRESS: 화성사업장",
+      "publishedOn": null,
+      "retrievedOn": "2026-11-20",
+      "reviewStatus": "AI가 원문 대조함 · 사람 확인 대기",
+      "sha256": "93a22496fbd19b262823b5f59bf09c765dc5efeaa97e7dfb1947733bfe2ef4f3",
+      "notes": [
+        "관찰일 기준 도로명 주소. /brand/location에는 화성시 팔탄면 월문리 44라는 지번 주소가 남아 있음. 다른 사업장이나 불일치라고 단정하지 않음."
+      ]
+    },
+    "pha-annual": {
+      "title": "피에이치에이 제41기 사업보고서 (2025년)",
+      "url": "https://kind.krx.co.kr/external/2026/03/18/000288/20260318001559/11011.htm",
+      "section": "I. 회사의 개요; VIII. 임원 및 직원 등에 관한 사항",
+      "publishedOn": "2026-03-18",
+      "retrievedOn": "2026-11-20",
+      "reviewStatus": "AI가 원문 대조함 · 사람 확인 대기",
+      "sha256": "b8b61edac858852ae81ea06aa37405cf7458dfc11482ba94e677c18aa35c40a3",
+      "notes": [
+        "2025년 1~12월 직원 급여. 소속 외 근로자 413명은 직원 합계 646명에 더하지 않음. 피에이치씨는 주주인 별도 법인."
+      ]
+    },
+    "kospo-profile": {
+      "title": "한국남부발전 ALIO 기관별 공시",
+      "url": "https://www.alio.go.kr/organ/organDisclosureDtl.do?apbaId=C0043",
+      "section": "일반현황: 설립일·주소",
+      "publishedOn": null,
+      "retrievedOn": "2026-11-20",
+      "reviewStatus": "AI가 원문 대조함 · 사람 확인 대기",
+      "sha256": "0d46aa35d1bb3ee63d5075e32c13f6a9dcd6688076f47c199b11456a1f8d0d3e",
+      "notes": [
+        "일반현황은 공식 페이지가 읽는 공개 JSON /organ/findOrganApbaDtl.json?apbaId=C0043 에서 대조. 페이지에 값별 기준일이 없어 관찰일을 사용."
+      ]
+    },
+    "kospo-pay": {
+      "title": "한국남부발전 ALIO 직원 평균보수 (2026년 1/4분기)",
+      "url": "https://www.alio.go.kr/item/itemReportRight.do?disclosureNo=2026041303149240",
+      "section": "1. 직원 평균보수 일반정규직; 2. 신입사원 초임: 2025년 결산 열",
+      "publishedOn": "2026-04-13",
+      "retrievedOn": "2026-11-20",
+      "reviewStatus": "AI가 원문 대조함 · 사람 확인 대기",
+      "sha256": "9d7f9126e6472bcdf9bf6ca771c4298bf2e02ae03a29f437c8d1951b0fdfc2d5",
+      "notes": [
+        "2026년 예산 열은 사용하지 않음. 신입 초임 기준은 대졸·사무직·군미필·무경력·대졸 최하위 직급, 1년 환산. 인턴 급여나 개별 직무의 확정 연봉이 아님."
+      ]
+    },
+    "kospo-staff": {
+      "title": "한국남부발전 ALIO 임직원 수 (2026년 3/4분기)",
+      "url": "https://www.alio.go.kr/item/itemReportRight.do?disclosureNo=2026101403253207",
+      "section": "1. 임직원수: 2026년 3/4분기 현원 열",
+      "publishedOn": "2026-10-14",
+      "retrievedOn": "2026-11-20",
+      "reviewStatus": "AI가 원문 대조함 · 사람 확인 대기",
+      "sha256": "4c6d13551e141fca2490a41dea097e8d29d46fb18da224454bada9cfbb7d645c",
+      "notes": [
+        "기준일 2026-09-30. 임직원 총계(A+B+C)는 정원 합계이므로 현원으로 사용하지 않음. 일반정규직·무기계약직을 구분하며 단시간 환산 인원을 반올림하지 않음."
+      ]
+    },
+    "knf-profile": {
+      "title": "한전원자력연료 ALIO 기관별 공시",
+      "url": "https://www.alio.go.kr/organ/organDisclosureDtl.do?apbaId=C0236",
+      "section": "일반현황: 설립일·주소",
+      "publishedOn": null,
+      "retrievedOn": "2026-11-20",
+      "reviewStatus": "AI가 원문 대조함 · 사람 확인 대기",
+      "sha256": "5a283c6c5985231925f46bcd6a908a30cbfe58fc070e0426049f6608bc763fbf",
+      "notes": [
+        "일반현황은 공식 페이지가 읽는 공개 JSON /organ/findOrganApbaDtl.json?apbaId=C0236 에서 대조. 페이지에 값별 기준일이 없어 관찰일을 사용."
+      ]
+    },
+    "knf-pay": {
+      "title": "한전원자력연료 ALIO 직원 평균보수 (2026년 1/4분기)",
+      "url": "https://www.alio.go.kr/item/itemReportRight.do?disclosureNo=2026041403160343",
+      "section": "1. 직원 평균보수 일반정규직; 2. 신입사원 초임: 2025년 결산 열",
+      "publishedOn": "2026-04-13",
+      "retrievedOn": "2026-11-20",
+      "reviewStatus": "AI가 원문 대조함 · 사람 확인 대기",
+      "sha256": "75ad4cae9cdd39220079e227ef2b7f1670b5ebbca302df1d53c3af315eeceaa3",
+      "notes": [
+        "2026년 예산 열은 사용하지 않음. 신입 초임 기준은 대졸·사무직·군미필·무경력·대졸 최하위 직급, 1년 환산. 인턴 급여나 개별 직무의 확정 연봉이 아님."
+      ]
+    },
+    "knf-staff": {
+      "title": "한전원자력연료 ALIO 임직원 수 (2026년 3/4분기)",
+      "url": "https://www.alio.go.kr/item/itemReportRight.do?disclosureNo=2026101403253116",
+      "section": "1. 임직원수: 2026년 3/4분기 현원 열",
+      "publishedOn": "2026-10-14",
+      "retrievedOn": "2026-11-20",
+      "reviewStatus": "AI가 원문 대조함 · 사람 확인 대기",
+      "sha256": "573aaef7d4975068d98cbb9fa21e43e2438b97c85c54f8f255895180cad679b7",
+      "notes": [
+        "기준일 2026-09-30. 임직원 총계(A+B+C)는 정원 합계이므로 현원으로 사용하지 않음. 일반정규직·무기계약직을 구분하며 단시간 환산 인원을 반올림하지 않음."
+      ]
+    },
+    "kiria-profile": {
+      "title": "한국로봇산업진흥원 ALIO 기관별 공시",
+      "url": "https://www.alio.go.kr/organ/organDisclosureDtl.do?apbaId=C0450",
+      "section": "일반현황: 설립일·주소",
+      "publishedOn": null,
+      "retrievedOn": "2026-11-20",
+      "reviewStatus": "AI가 원문 대조함 · 사람 확인 대기",
+      "sha256": "d52bd80580fbe03aeb3eb8ec08eeaa7dcf71b20cabfa797184a3c94b0f5bee3c",
+      "notes": [
+        "일반현황은 공식 페이지가 읽는 공개 JSON /organ/findOrganApbaDtl.json?apbaId=C0450 에서 대조. 페이지에 값별 기준일이 없어 관찰일을 사용."
+      ]
+    },
+    "kiria-pay": {
+      "title": "한국로봇산업진흥원 ALIO 직원 평균보수 (2026년 1/4분기)",
+      "url": "https://www.alio.go.kr/item/itemReportRight.do?disclosureNo=2026070803206758",
+      "section": "1. 직원 평균보수 일반정규직; 2. 신입사원 초임: 2025년 결산 열",
+      "publishedOn": "2026-07-08",
+      "retrievedOn": "2026-11-20",
+      "reviewStatus": "AI가 원문 대조함 · 사람 확인 대기",
+      "sha256": "ba15e5b9d94fc7b7ade886830ec3212bd3b1ac7550732b8f77aefb0839f97714",
+      "notes": [
+        "2026년 예산 열은 사용하지 않음. 신입 초임 기준은 대졸·사무직·군미필·무경력·대졸 최하위 직급, 1년 환산. 인턴 급여나 개별 직무의 확정 연봉이 아님.",
+        "2026-07-08 정정 공시를 사용. 직원 평균보수 80,470 → 80,469천원 수정 반영."
+      ]
+    },
+    "kiria-staff": {
+      "title": "한국로봇산업진흥원 ALIO 임직원 수 (2026년 3/4분기)",
+      "url": "https://www.alio.go.kr/item/itemReportRight.do?disclosureNo=2026101403253286",
+      "section": "1. 임직원수: 2026년 3/4분기 현원 열",
+      "publishedOn": "2026-10-13",
+      "retrievedOn": "2026-11-20",
+      "reviewStatus": "AI가 원문 대조함 · 사람 확인 대기",
+      "sha256": "ce5ffe1c128e6503df5f3d836995e5d9b118d02383a6bd2681937f2b960c3f00",
+      "notes": [
+        "기준일 2026-09-30. 임직원 총계(A+B+C)는 정원 합계이므로 현원으로 사용하지 않음. 일반정규직·무기계약직을 구분하며 단시간 환산 인원을 반올림하지 않음."
+      ]
+    },
+    "kospo-posting": {
+      "title": "한국남부발전(주) 2026년 하반기 체험형인턴 채용공고",
+      "url": "https://job.alio.go.kr/recruitview.do?idx=306325",
+      "section": "JOB-ALIO 공고 기본 정보; 응시자격",
+      "publishedOn": "2026-10-27",
+      "retrievedOn": "2026-11-20",
+      "reviewStatus": "AI가 원문 대조함 · 사람 확인 대기",
+      "sha256": "0cee3b0e8bc3e107deb5adf314a90ee271b4783b2c9fb070b0140be44f17e75b",
+      "notes": [
+        "2026-11-20 기준 접수 마감. 박람회 현장 모집과 같은 공고라고 간주하지 않음. 검증용 과거 공고로만 사용."
+      ]
+    },
+    "knf-posting": {
+      "title": "2026년도 하반기 한전원자력연료 체험형 청년인턴 채용 공고",
+      "url": "https://job.alio.go.kr/recruitview.do?idx=305561",
+      "section": "JOB-ALIO 공고 기본 정보; 응시자격",
+      "publishedOn": "2026-09-30",
+      "retrievedOn": "2026-11-20",
+      "reviewStatus": "AI가 원문 대조함 · 사람 확인 대기",
+      "sha256": "2d81f0b58be6187c58d555156238ca964902ad338627e468e6ff8d137871210e",
+      "notes": [
+        "2026-11-20 기준 접수 마감. 박람회 현장 모집과 같은 공고라고 간주하지 않음. 검증용 과거 공고로만 사용."
+      ]
+    },
+    "kiria-posting": {
+      "title": "2026년 제2차 한국로봇산업진흥원 신규직원 채용",
+      "url": "https://job.alio.go.kr/recruitview.do?idx=304439",
+      "section": "JOB-ALIO 공고 기본 정보; 응시자격",
+      "publishedOn": "2026-08-31",
+      "retrievedOn": "2026-11-20",
+      "reviewStatus": "AI가 원문 대조함 · 사람 확인 대기",
+      "sha256": "ad4f811be9bea14387d3774631cc8c75d6f81a620c1808c998764022dbef490f",
+      "notes": [
+        "2026-11-20 기준 접수 마감. 박람회 현장 모집과 같은 공고라고 간주하지 않음. 검증용 과거 공고로만 사용."
+      ]
+    },
+    "fadu-posting": {
+      "title": "파두 공식 채용공고 SSD Product Enablement",
+      "url": "https://careers.fadu.io/ko/o/165374",
+      "section": "경력사항; 자격 요건; 근무지",
+      "publishedOn": null,
+      "retrievedOn": "2026-11-20",
+      "reviewStatus": "AI가 원문 대조함 · 사람 확인 대기",
+      "sha256": "d6586c1e8b3349f3b02baed34bea94bf5c6e8c0ca4d35aba5560f1f2bb92166d",
+      "notes": [
+        "관찰일에 열림. 게시일·마감일은 확인하지 못함. 전체 본문 대신 시연에 필요한 일부 원문만 사용."
+      ]
+    },
+    "pha-posting": {
+      "title": "피에이치에이 공식 채용공고 레이더 S/W개발 경력 수시채용",
+      "url": "https://phcgroup.career.greetinghr.com/ko/o/243629",
+      "section": "경력사항; 고용형태; 근무지",
+      "publishedOn": null,
+      "retrievedOn": "2026-11-20",
+      "reviewStatus": "AI가 원문 대조함 · 사람 확인 대기",
+      "sha256": "66dbdbd1c57b3fdff77ea543a38fd5838c76728c133c3b07cabb17134bafb1bb",
+      "notes": [
+        "관찰일에 열림. 표시된 마감은 2026-11-22 14:59이나 시각의 시간대는 확인하지 못했으므로 시연 직전에 다시 확인."
+      ]
+    }
+  },
+  "companies": [
+    {
+      "id": "fadu",
+      "name": "파두",
+      "file": "data/company-candidates/fadu.json",
+      "event": {
+        "sourceId": "fair",
+        "card": "중소기업 / 전문, 과학 및 기술 서비스업 #상담 #온라인",
+        "linkedUrl": "https://korcham-careerfair.com/jobs/RC20261111039121"
+      },
+      "identity": {
+        "sourceIds": [
+          "fadu-annual",
+          "fadu-office"
+        ],
+        "notes": [
+          "서울 강남구의 한국 상장 법인. 미국 FADU Technology Incorporated 등 종속회사 직원 수와 합치지 않음. 영문 별칭은 공식 채용 사이트에서 확인."
+        ]
+      },
+      "factSources": [
+        {
+          "index": 0,
+          "key": "hq_address",
+          "sourceId": "fadu-office"
+        },
+        {
+          "index": 1,
+          "key": "founded_on",
+          "sourceId": "fadu-annual"
+        },
+        {
+          "index": 2,
+          "key": "listed_market",
+          "sourceId": "fadu-annual"
+        },
+        {
+          "index": 3,
+          "key": "avg_pay",
+          "sourceId": "fadu-annual"
+        },
+        {
+          "index": 4,
+          "key": "employees",
+          "sourceId": "fadu-annual"
+        }
+      ],
+      "humanReview": {
+        "checkedBy": "",
+        "checkedOn": ""
+      }
+    },
+    {
+      "id": "finemtec",
+      "name": "파인엠텍",
+      "file": "data/company-candidates/finemtec.json",
+      "event": {
+        "sourceId": "fair",
+        "card": "중소기업 / 제조업 #상담 #면접 #온라인",
+        "linkedUrl": "https://korcham-careerfair.com/jobs/RC20261111039141"
+      },
+      "identity": {
+        "sourceIds": [
+          "finemtec-annual"
+        ],
+        "notes": [
+          "파인테크닉스에서 2022년 인적분할한 별도 법인. 모기업의 업력과 법인 설립일을 혼동하지 않음. 화성은 본사와 다른 사업장."
+        ]
+      },
+      "factSources": [
+        {
+          "index": 0,
+          "key": "hq_address",
+          "sourceId": "finemtec-annual"
+        },
+        {
+          "index": 1,
+          "key": "site_address",
+          "sourceId": "finemtec-office"
+        },
+        {
+          "index": 2,
+          "key": "founded_on",
+          "sourceId": "finemtec-annual"
+        },
+        {
+          "index": 3,
+          "key": "listed_market",
+          "sourceId": "finemtec-annual"
+        },
+        {
+          "index": 4,
+          "key": "avg_pay",
+          "sourceId": "finemtec-annual"
+        },
+        {
+          "index": 5,
+          "key": "employees",
+          "sourceId": "finemtec-annual"
+        }
+      ],
+      "humanReview": {
+        "checkedBy": "",
+        "checkedOn": ""
+      }
+    },
+    {
+      "id": "pha",
+      "name": "피에이치에이",
+      "file": "data/company-candidates/pha.json",
+      "event": {
+        "sourceId": "fair",
+        "card": "중견기업 / 제조업 #상담",
+        "linkedUrl": "https://phcgroup.career.greetinghr.com/ko/phcgroup"
+      },
+      "identity": {
+        "sourceIds": [
+          "pha-annual",
+          "pha-posting"
+        ],
+        "notes": [
+          "평화정공은 구 상호. PHC 그룹의 피에이치씨·카펙발레오와는 다른 법인. 그룹 공고 목록을 이 회사 공고로 통째로 가져오지 않음. 수원연구소 주소는 공고에서 읽었으나 독립된 공식 사업장 목록 대조를 하지 못해 facts에는 넣지 않음."
+        ]
+      },
+      "factSources": [
+        {
+          "index": 0,
+          "key": "hq_address",
+          "sourceId": "pha-annual"
+        },
+        {
+          "index": 1,
+          "key": "founded_on",
+          "sourceId": "pha-annual"
+        },
+        {
+          "index": 2,
+          "key": "listed_market",
+          "sourceId": "pha-annual"
+        },
+        {
+          "index": 3,
+          "key": "avg_pay",
+          "sourceId": "pha-annual"
+        },
+        {
+          "index": 4,
+          "key": "employees",
+          "sourceId": "pha-annual"
+        }
+      ],
+      "humanReview": {
+        "checkedBy": "",
+        "checkedOn": ""
+      }
+    },
+    {
+      "id": "kospo",
+      "name": "한국남부발전",
+      "file": "data/company-candidates/kospo.json",
+      "event": {
+        "sourceId": "fair",
+        "card": "공기업 / 전기, 가스, 증기 및 공기 조절 공급업 #상담",
+        "linkedUrl": "https://kospo.machuda.kr"
+      },
+      "identity": {
+        "sourceIds": [
+          "kospo-profile"
+        ],
+        "notes": [
+          "ALIO 기관번호 C0043로 법인 식별. 본사만 확보한 자료이며 전국 사업장 전체 목록으로 간주하지 않음."
+        ]
+      },
+      "factSources": [
+        {
+          "index": 0,
+          "key": "hq_address",
+          "sourceId": "kospo-profile"
+        },
+        {
+          "index": 1,
+          "key": "founded_on",
+          "sourceId": "kospo-profile"
+        },
+        {
+          "index": 2,
+          "key": "new_hire_pay",
+          "sourceId": "kospo-pay"
+        },
+        {
+          "index": 3,
+          "key": "avg_pay",
+          "sourceId": "kospo-pay"
+        },
+        {
+          "index": 4,
+          "key": "employees",
+          "sourceId": "kospo-staff"
+        }
+      ],
+      "humanReview": {
+        "checkedBy": "",
+        "checkedOn": ""
+      }
+    },
+    {
+      "id": "knf",
+      "name": "한전원자력연료",
+      "file": "data/company-candidates/knf.json",
+      "event": {
+        "sourceId": "fair",
+        "card": "공공기관 / 제조업 #상담",
+        "linkedUrl": "https://korcham-careerfair.com/jobs/RC20261111039125"
+      },
+      "identity": {
+        "sourceIds": [
+          "knf-profile"
+        ],
+        "notes": [
+          "ALIO 기관번호 C0236로 법인 식별. 본사만 확보한 자료이며 전국 사업장 전체 목록으로 간주하지 않음."
+        ]
+      },
+      "factSources": [
+        {
+          "index": 0,
+          "key": "hq_address",
+          "sourceId": "knf-profile"
+        },
+        {
+          "index": 1,
+          "key": "founded_on",
+          "sourceId": "knf-profile"
+        },
+        {
+          "index": 2,
+          "key": "new_hire_pay",
+          "sourceId": "knf-pay"
+        },
+        {
+          "index": 3,
+          "key": "avg_pay",
+          "sourceId": "knf-pay"
+        },
+        {
+          "index": 4,
+          "key": "employees",
+          "sourceId": "knf-staff"
+        }
+      ],
+      "humanReview": {
+        "checkedBy": "",
+        "checkedOn": ""
+      }
+    },
+    {
+      "id": "kiria",
+      "name": "한국로봇산업진흥원",
+      "file": "data/company-candidates/kiria.json",
+      "event": {
+        "sourceId": "fair",
+        "card": "공공기관 / 전문, 과학 및 기술 서비스업 #상담",
+        "linkedUrl": "https://www.kiria.org"
+      },
+      "identity": {
+        "sourceIds": [
+          "kiria-profile"
+        ],
+        "notes": [
+          "ALIO 기관번호 C0450로 법인 식별. 본사만 확보한 자료이며 전국 사업장 전체 목록으로 간주하지 않음."
+        ]
+      },
+      "factSources": [
+        {
+          "index": 0,
+          "key": "hq_address",
+          "sourceId": "kiria-profile"
+        },
+        {
+          "index": 1,
+          "key": "founded_on",
+          "sourceId": "kiria-profile"
+        },
+        {
+          "index": 2,
+          "key": "new_hire_pay",
+          "sourceId": "kiria-pay"
+        },
+        {
+          "index": 3,
+          "key": "avg_pay",
+          "sourceId": "kiria-pay"
+        },
+        {
+          "index": 4,
+          "key": "employees",
+          "sourceId": "kiria-staff"
+        }
+      ],
+      "humanReview": {
+        "checkedBy": "",
+        "checkedOn": ""
+      }
+    }
+  ]
+}

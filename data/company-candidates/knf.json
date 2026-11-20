@@ -1,0 +1,66 @@
+{
+  "id": "knf",
+  "name": "한전원자력연료",
+  "aliases": [
+    "한전원자력연료주식회사"
+  ],
+  "lookalikes": [],
+  "type": "공공기관",
+  "fair": {
+    "booth": true,
+    "interview": false,
+    "online": false
+  },
+  "facts": [
+    {
+      "key": "hq_address",
+      "value": "대전광역시 유성구 대덕대로 989번길 242(덕진동)",
+      "level": "official",
+      "sourceName": "한전원자력연료 ALIO 기관별 공시",
+      "sourceUrl": "https://www.alio.go.kr/organ/organDisclosureDtl.do?apbaId=C0236",
+      "asOf": "2026-11-20",
+      "checkedBy": "",
+      "checkedOn": ""
+    },
+    {
+      "key": "founded_on",
+      "value": "1982-11-11",
+      "level": "official",
+      "sourceName": "한전원자력연료 ALIO 기관별 공시",
+      "sourceUrl": "https://www.alio.go.kr/organ/organDisclosureDtl.do?apbaId=C0236",
+      "asOf": "2026-11-20",
+      "checkedBy": "",
+      "checkedOn": ""
+    },
+    {
+      "key": "new_hire_pay",
+      "value": "2025년 결산 신입사원 초임 40,629,000원/년 (원문 40,629천원; 대졸·사무직·군미필·무경력·대졸 최하위 직급, 1년 환산; 인턴 급여 아님)",
+      "level": "official",
+      "sourceName": "한전원자력연료 ALIO 직원 평균보수 (2026년 1/4분기)",
+      "sourceUrl": "https://www.alio.go.kr/item/itemReportRight.do?disclosureNo=2026041403160343",
+      "asOf": "2025-12-31",
+      "checkedBy": "",
+      "checkedOn": ""
+    },
+    {
+      "key": "avg_pay",
+      "value": "2025년 결산 일반정규직 1인당 평균 보수액 89,594,000원/년 (원문 89,594천원; 신입 초봉 아님)",
+      "level": "official",
+      "sourceName": "한전원자력연료 ALIO 직원 평균보수 (2026년 1/4분기)",
+      "sourceUrl": "https://www.alio.go.kr/item/itemReportRight.do?disclosureNo=2026041403160343",
+      "asOf": "2025-12-31",
+      "checkedBy": "",
+      "checkedOn": ""
+    },
+    {
+      "key": "employees",
+      "value": "일반정규직 현원 1,184.15명, 무기계약직 현원 4명 (단시간은 공시 환산 인원; 임원·비정규직·소속외 인력 제외)",
+      "level": "official",
+      "sourceName": "한전원자력연료 ALIO 임직원 수 (2026년 3/4분기)",
+      "sourceUrl": "https://www.alio.go.kr/item/itemReportRight.do?disclosureNo=2026101403253116",
+      "asOf": "2026-09-30",
+      "checkedBy": "",
+      "checkedOn": ""
+    }
+  ]
+}
