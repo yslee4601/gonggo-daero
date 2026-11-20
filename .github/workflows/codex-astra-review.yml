@@ -1,0 +1,128 @@
+name: Codex Astra review
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  issue_comment:
+    types: [created]
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: 검토할 PR 번호
+        required: true
+        type: number
+
+permissions:
+  contents: read
+
+jobs:
+  prepare:
+    if: >-
+      github.repository == 'yslee4601/gonggo-daero' &&
+      github.event.repository.private == true &&
+      vars.CODEX_ASTRA_ENABLED == 'true' &&
+      (github.event_name != 'issue_comment' ||
+       (github.event.issue.pull_request && startsWith(github.event.comment.body, '@codex review')))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      run: ${{ steps.request.outputs.run }}
+      number: ${{ steps.request.outputs.number }}
+      head: ${{ steps.request.outputs.head }}
+      base: ${{ steps.request.outputs.base }}
+    steps:
+      - name: Load runner code from the default branch
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - name: Check request and current repository permissions
+        id: request
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
+        with:
+          script: |
+            const { resolveRequest } = require('./.github/codex/request.cjs');
+            const request = await resolveRequest({ github, context });
+            core.setOutput('run', request !== null ? 'true' : 'false');
+            if (request) {
+              for (const [key, value] of Object.entries(request)) core.setOutput(key, value);
+            }
+
+  review:
+    needs: prepare
+    if: needs.prepare.outputs.run == 'true'
+    # Only eligible reviews enter this queue; unrelated comments cannot replace one.
+    concurrency:
+      group: gonggo-daero-codex-account
+      cancel-in-progress: false
+    # Register a dedicated runner, then explicitly enable CODEX_ASTRA_ENABLED.
+    runs-on: [self-hosted, Windows, X64, gonggo-codex]
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - name: Load trusted review scripts
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          path: runner-code
+          persist-credentials: false
+      - name: Recheck eligibility after waiting for the private runner
+        id: current
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
+        env:
+          REVIEW_HEAD: ${{ needs.prepare.outputs.head }}
+        with:
+          script: |
+            const { resolveRequest } = require('./runner-code/.github/codex/request.cjs');
+            const request = await resolveRequest({ github, context });
+            core.setOutput('current', request?.head === process.env.REVIEW_HEAD ? 'true' : 'false');
+      - name: Load PR for reading
+        if: steps.current.outputs.current == 'true'
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ needs.prepare.outputs.head }}
+          path: source
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Review with ChatGPT subscription and Astra
+        if: steps.current.outputs.current == 'true'
+        id: codex
+        shell: pwsh
+        env:
+          REVIEW_HEAD: ${{ needs.prepare.outputs.head }}
+          REVIEW_BASE: ${{ needs.prepare.outputs.base }}
+        run: node runner-code/.github/codex/run-review.mjs source
+      - name: Publish review on the exact reviewed commit
+        if: steps.current.outputs.current == 'true'
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
+        env:
+          REVIEW_NUMBER: ${{ needs.prepare.outputs.number }}
+          REVIEW_HEAD: ${{ needs.prepare.outputs.head }}
+          REVIEW_FILE: ${{ steps.codex.outputs.review_file }}
+        with:
+          script: |
+            const fs = require('node:fs');
+            const number = Number(process.env.REVIEW_NUMBER);
+            const { data: repo } = await github.rest.repos.get(context.repo);
+            if (!repo.private) throw new Error('Subscription CI is private-repository only.');
+            const { data: pr } = await github.rest.pulls.get({ ...context.repo, pull_number: number });
+            if (pr.state !== 'open' || pr.head.sha !== process.env.REVIEW_HEAD) {
+              core.notice('PR changed during review; the old result was not posted.');
+              return;
+            }
+            const review = JSON.parse(fs.readFileSync(process.env.REVIEW_FILE, 'utf8'));
+            await github.rest.pulls.createReview({
+              ...context.repo, pull_number: number,
+              commit_id: process.env.REVIEW_HEAD,
+              event: 'COMMENT', body: review.body,
+            });
+      - name: Remove temporary model output
+        if: always() && steps.codex.outputs.review_file != ''
+        shell: pwsh
+        env:
+          REVIEW_FILE: ${{ steps.codex.outputs.review_file }}
+        run: Remove-Item -LiteralPath $env:REVIEW_FILE -Force -ErrorAction SilentlyContinue

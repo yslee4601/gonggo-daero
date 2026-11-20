@@ -20,6 +20,13 @@
 | eslint-config-next | 16.4.6 | MIT | https://github.com/vercel/next.js/tree/canary/packages/eslint-config-next | 개발 도구 (코드 검사 규칙) | 2026-11-20 |
 | 타입 정의 (`@types/node`, `@types/react`, `@types/react-dom`) | 24.19.2 / 19.3.0 / 19.3.0 | MIT | https://github.com/DefinitelyTyped/DefinitelyTyped | 개발 도구 (타입 정의) | 2026-11-20 |
 
+## CI에서 쓰는 도구
+
+| 이름 | 고정 버전 | 허가 조건 | 링크 | 쓰는 곳 | 확인한 날 |
+|---|---|---|---|---|---|
+| actions/checkout | v5, `fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09` | MIT | https://github.com/actions/checkout | Codex 리뷰용 소스 읽기 | 2026-11-20 |
+| actions/github-script | v7, `f28e40c7f34bde8b3046d885e986cb6290c5673b` | MIT | https://github.com/actions/github-script | 요청 권한 확인, 리뷰 게시 | 2026-11-20 |
+
 ## 외부 데이터·API
 
 | 이름 | 제공 기관 | 허가 조건 | 기준일 | 쓰는 곳 |
