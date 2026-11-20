@@ -77,11 +77,15 @@ function judge(
     return { verdict: judgeEntry(marks), dropped };
   }
   const { marks, dropped } = verifyLocation(candidates, texts, input.asOf);
-  // 지역을 읽어 내지 못한 근무지 문장이 있으면 엔진을 부르지 않는다.
+  const engineVerdict = judgeLocation(marks, input.facts ?? []);
+  // 지역을 읽어 내지 못한 근무지 문장이 있으면 엔진의 판정을 쓰지 않고 ④로 둔다.
   // - 문장에 없는 지역 값을 지운 경우
   // - AI가 시·도, 시·군·구, 본사·협의를 모두 비워 둔 경우
   // 엔진은 값이 하나도 없는 문장을 빼고 보므로, 남은 문장만으로 잘못된 ①이 나올 수 있다.
-  if (dropped.some((item) => item.reason === "value-not-in-text") || marks.some(hasNoPlace)) {
+  // 다만 읽은 지역끼리 이미 어긋나면(②) 그대로 둔다. 엔진도 불일치를 '못 읽은 문장'보다 먼저 본다.
+  const unreadPlace =
+    dropped.some((item) => item.reason === "value-not-in-text") || marks.some(hasNoPlace);
+  if (unreadPlace && engineVerdict.code !== "CONFLICT") {
     return {
       verdict: {
         condition: "location",
@@ -94,7 +98,7 @@ function judge(
       dropped,
     };
   }
-  return { verdict: judgeLocation(marks, input.facts ?? []), dropped };
+  return { verdict: engineVerdict, dropped };
 }
 
 /** 시·도, 시·군·구, 본사·협의가 하나도 없는 근무지 문장 */

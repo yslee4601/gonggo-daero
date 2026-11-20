@@ -468,3 +468,53 @@ describe("공고 판정 — 지역과 본사·협의를 한 문장에 적은 경
     expect(postingTexts).toHaveLength(1);
   });
 });
+
+describe("공고 판정 — 이름 칸 라벨", () => {
+  it.each(["담당자명: 홍길동", "담당자 성명: 홍길동"])("'%s'의 이름은 AI에 가지 않는다", async (line) => {
+    const ask = fakeAsk([]);
+
+    const result = await judgePosting(
+      { posting: `회계 신입 채용\n${line}`, condition: "entry", asOf: AS_OF },
+      { ask },
+    );
+
+    expect(sentRequest(ask).user).not.toContain("홍길동");
+    expect(result.masked.name).toBe(1);
+  });
+});
+
+describe("공고 판정 — 불일치가 '지역을 못 읽음'보다 먼저다", () => {
+  const EMPTY = { sido: "", sigungu: "", vague: "" };
+
+  it("읽은 두 지역이 서로 다르면 지역을 못 읽은 제목이 있어도 ② 불일치다", async () => {
+    const posting = "[채용] 영업관리\n근무지: 서울 강남구\n2근무지: 부산 해운대구";
+    const ask = fakeAsk([
+      { source: "posting", where: "제목", text: "[채용] 영업관리", ...EMPTY },
+      { source: "posting", where: "근무지", text: "근무지: 서울 강남구", sido: "서울", sigungu: "강남구", vague: "" },
+      { source: "posting", where: "본문", text: "2근무지: 부산 해운대구", sido: "부산", sigungu: "해운대구", vague: "" },
+    ]);
+
+    const result = await judgePosting(
+      { posting, condition: "location", facts: [HQ], asOf: AS_OF },
+      { ask },
+    );
+
+    expect(result.verdict.code).toBe("CONFLICT");
+  });
+
+  it("읽은 문장 하나와 지역을 못 읽은 문장 하나면 여전히 ④다", async () => {
+    const posting = "근무지: 경기 성남시 분당구\n[채용] 영업관리";
+    const ask = fakeAsk([
+      { source: "posting", where: "근무지", text: "근무지: 경기 성남시 분당구", sido: "경기", sigungu: "성남시 분당구", vague: "" },
+      { source: "posting", where: "제목", text: "[채용] 영업관리", ...EMPTY },
+    ]);
+
+    const result = await judgePosting(
+      { posting, condition: "location", facts: [HQ], asOf: AS_OF },
+      { ask },
+    );
+
+    expect(result.verdict.code).toBe("NO_EVIDENCE");
+    expect(result.verdict.reason).toContain("근무지 문장 가운데 AI가 지역을 읽어 내지 못한 것이 있어");
+  });
+});

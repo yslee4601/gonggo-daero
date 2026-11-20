@@ -207,3 +207,25 @@ describe("연락처 가리기 — 대표번호 뒤 쉼표", () => {
     },
   );
 });
+
+describe("연락처 가리기 — 이름 칸 라벨과 이어 붙인 대표번호", () => {
+  it.each([
+    ["담당자명: 김가람", "담당자명: [이름]"],
+    ["담당자 성명: 김가람", "담당자 성명: [이름]"],
+    ["담당자성명: 김가람", "담당자성명: [이름]"],
+    ["채용담당자 이름: 김가람", "채용담당자 이름: [이름]"],
+    ["인사담당자명 : 김가람 대리", "인사담당자명 : [이름] 대리"],
+  ])("'%s'처럼 담당자 뒤에 명·성명·이름이 붙어도 이름을 가린다", (text, expected) => {
+    const result = maskContacts(text);
+
+    expect(result.text).toBe(expected);
+    expect(result.counts.name).toBe(1);
+  });
+
+  it("쉼표로 이어 붙인 대표번호 두 개를 모두 가린다", () => {
+    const result = maskContacts("대표번호: 1588-0000,1577-0000");
+
+    expect(result.text).toBe("대표번호: [전화번호],[전화번호]");
+    expect(result.counts.phone).toBe(2);
+  });
+});
