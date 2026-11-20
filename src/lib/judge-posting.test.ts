@@ -777,8 +777,14 @@ describe("문장에 적힌 시·도 찾기 (검토에서 찾은 경우들)", () 
     ["근무지: 서울과 부산 해운대구", ["서울", "부산"]],
     ["서울이나 부산에서 근무", ["서울", "부산"]],
     ["근무지: 부산 해운대구 (서울 아님)", ["부산", "서울"]],
+    // '경기 광주'만 경기도 광주시를 줄여 쓴 것으로 본다. 광주광역시라고 적었거나 조사·쉼표로 나눠 적었으면 두 곳이다.
+    ["근무지: 경기, 광주광역시 광산구", ["경기", "광주광역시"]],
+    ["근무지: 경기와 광주 광산구", ["경기", "광주"]],
+    ["근무지: 경기, 광주 광산구", ["경기", "광주"]],
+    ["근무지: 경기도 광주광역시", ["경기도", "광주광역시"]],
     // 한 곳인 경우
     ["근무지: 경기 광주 오포읍", ["경기"]],
+    ["근무지: 경기도 광주 오포읍", ["경기도"]],
     ["근무지: 경기도 광주시 초월읍", ["경기도"]],
     ["근무지: 서울특별시 강남구 (서울 본사)", ["서울특별시"]],
     ["근무지: 서울가나다병원 본원 (경기 고양시 일산동구)", ["경기"]],
@@ -868,5 +874,42 @@ describe("공고 판정 — 시·도가 여러 개 적힌 문장은 ①만 막�
     );
 
     expect(verdict.code).toBe("CONFIRMED");
+  });
+});
+
+describe("공고 판정 — '경기, 광주'와 한 곳만 답한 여러 곳 문장 (네 번째 검토에서 찾음)", () => {
+  it("'경기, 광주 (경기: 성남시 분당구)'를 AI가 성남 하나로 답해도 ①을 내지 않는다", async () => {
+    // 쉼표로 나눈 '경기, 광주'는 두 곳이다. 경기도 광주시를 줄여 쓴 것으로 합치지 않는다.
+    const place = "근무지: 경기, 광주 (경기: 성남시 분당구)";
+    const ask = fakeAsk([
+      { source: "posting", where: "근무지", text: place, sido: "경기", sigungu: "성남시 분당구", vague: "" },
+    ]);
+
+    const { verdict } = await judgePosting(
+      { posting: place, condition: "location", facts: [HQ], asOf: AS_OF },
+      { ask },
+    );
+
+    expect(verdict.code).toBe("NO_EVIDENCE");
+    expect(verdict.reason).toContain("시·도 이름이 여러 개 적혀 있습니다(경기, 광주)");
+  });
+
+  it("여러 곳 문장을 AI가 한 곳으로만 답했고 그곳이 제목과 다르면, 지금은 ②가 나온다 (두 사람이 정할 것)", async () => {
+    // 제목 [부산], 근무지 '서울 강남구, 부산 해운대구'를 AI가 서울 강남구 하나로만 답한 경우.
+    // 부산은 근무지 문장에도 적혀 있으므로 사실은 어긋나지 않는다. 하지만 코드는 이 모양을
+    // '부산 해운대구 (서울 아님)' + 제목 [서울](②가 맞음)과 가르지 못한다. 어느 쪽 틀림을 받아들일지는 사람이 정한다.
+    const title = "[부산] 생산직 채용";
+    const place = "근무지: 서울 강남구, 부산 해운대구";
+    const ask = fakeAsk([
+      { source: "posting", where: "제목", text: title, sido: "부산", sigungu: "", vague: "" },
+      { source: "posting", where: "근무지", text: place, sido: "서울", sigungu: "강남구", vague: "" },
+    ]);
+
+    const { verdict } = await judgePosting(
+      { posting: [title, place].join("\n"), condition: "location", asOf: AS_OF },
+      { ask },
+    );
+
+    expect(verdict.code).toBe("CONFLICT");
   });
 });
