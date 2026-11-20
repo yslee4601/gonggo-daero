@@ -213,6 +213,15 @@ export function verifyLocation(
       if (checked.text.includes(vague)) mark.vague = vague as "본사" | "협의";
       else removed("vague");
     }
+    // 지역과 '본사'·'협의'를 한 문장에 적었으면 같은 문장을 두 표기로 나눈다.
+    // 엔진은 지역이 있는 표기의 vague를 보지 않고, '지역 + 본사/협의' 규칙(기준 문서 4-2 B)을
+    // 따로 온 '본사'·'협의' 표기로만 적용하기 때문이다. 근거 중복은 judge-posting.ts가 지운다.
+    if ((mark.sido !== undefined || mark.sigungu !== undefined) && mark.vague !== undefined) {
+      const regionOnly: LocationMark = { ...mark };
+      delete regionOnly.vague;
+      marks.push(regionOnly, { ...markBase(checked, asOf), vague: mark.vague });
+      continue;
+    }
     marks.push(mark);
   }
   return { marks, dropped };
