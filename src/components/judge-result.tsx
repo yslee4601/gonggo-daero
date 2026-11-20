@@ -8,8 +8,8 @@ import { DemoResults } from "./demo-results";
 function describeCompany(company: CompanyNote): string {
   if (company.status === "matched") {
     return company.by === "chosen"
-      ? `고른 회사 '${company.name}'의 공식 자료와 대조했어요.`
-      : `공고에 적힌 회사 이름으로 '${company.name}'의 공식 자료를 찾아 대조했어요. 다른 회사의 공고라면 이 판정은 맞지 않을 수 있어요.`;
+      ? `고른 회사 '${company.name}'의 공식 자료를 썼어요.`
+      : `공고에 적힌 회사 이름으로 '${company.name}'의 공식 자료를 찾았어요. 다른 회사의 공고라면 이 판정은 맞지 않을 수 있어요.`;
   }
   if (company.status === "ambiguous") {
     return `공고에 회사 이름이 여러 개 보여서(${company.names.join(", ")}) 어느 회사의 공고인지 정하지 못했어요. 그래서 공식 자료와 대조하지 않았어요.`;
