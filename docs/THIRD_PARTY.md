@@ -20,6 +20,21 @@
 | eslint-config-next | 16.4.6 | MIT | https://github.com/vercel/next.js/tree/canary/packages/eslint-config-next | 개발 도구 (코드 검사 규칙) | 2026-11-20 |
 | 타입 정의 (`@types/node`, `@types/react`, `@types/react-dom`) | 24.19.2 / 19.3.0 / 19.3.0 | MIT | https://github.com/DefinitelyTyped/DefinitelyTyped | 개발 도구 (타입 정의) | 2026-11-20 |
 
+## 자동 검사 도구 (P5)
+
+| 이름 | 버전·고정 커밋 | 허가 조건 | 출처 | 쓰는 곳 |
+|---|---|---|---|---|
+| Gitleaks | 8.30.1 | MIT | https://github.com/gitleaks/gitleaks/tree/v8.30.1 | 전체 커밋 이력의 비밀값 검사. 공식 배포 파일의 SHA-256을 검증 |
+| actions/checkout | v5, `fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09` | MIT | https://github.com/actions/checkout | 코드·커밋 이력 읽기 |
+| actions/setup-node | v4, `49933ea5288caeca8642d1e84afbd3f7d6820020` | MIT | https://github.com/actions/setup-node | `.nvmrc`의 Node와 npm 캐시 준비 |
+| actions/upload-artifact | v4, `ea165f8d65b6e75b540449e92b4886f43607fa02` | MIT | https://github.com/actions/upload-artifact | 허가 조건 목록과 SBOM 보관 |
+
+위 허가 조건은 공식 저장소의 LICENSE로 2026-11-20 확인했다.
+직접·하위 의존성의 자동 허가 조건 목록은 PR의 `License inventory` 작업 요약과
+`p5-license-inventory` 첨부 파일에서 확인한다. 생성에는
+[npm 내장 SBOM 명령](https://docs.npmjs.com/cli/v11/commands/npm-sbom/)을 사용한다.
+자료 범위와 사람이 확인할 항목은 [P5_CI.md](P5_CI.md)에 적었다.
+
 ## 외부 데이터·API
 
 | 이름 | 제공 기관 | 허가 조건 | 기준일 | 쓰는 곳 |

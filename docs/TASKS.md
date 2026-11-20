@@ -30,6 +30,11 @@
 
 ## 금요일: 뼈대와 첫 판정
 
+P5 자동 검사 구성은 `p5-automated-checks` 가지의 별도 PR로 진행한다.
+Tests·Secret scan·License inventory 세 작업이 모두 성공한 것을 확인한다.
+실행 결과와 허가 조건 목록을 읽는 방법은 [P5_CI.md](P5_CI.md)에 있다.
+CodeRabbit·Codex 자동 리뷰 설정은 이 세 검사의 완료 기준에 포함하지 않는다.
+
 | 번호 | 사람 | AI | 할 일 | 끝났다는 기준 |
 |---|---|---|---|---|
 | C1 | 예소 | Claude Code | `src/types.ts` 자료 약속, 회사 사실 틀 검사기 | 기준 문서 7장과 같다. 현준이 확인했다 |
