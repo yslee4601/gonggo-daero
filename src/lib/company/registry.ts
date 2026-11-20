@@ -10,10 +10,14 @@
  * 실행할 때도 checkCompany(requireChecked)로 다시 검사해, 사람이 확인한 값만 쓴다 (AGENTS.md 5번).
  */
 import type { Company } from "@/types";
+import finemtec from "../../../data/companies/finemtec.json";
+import kiria from "../../../data/companies/kiria.json";
+import knf from "../../../data/companies/knf.json";
+import kospo from "../../../data/companies/kospo.json";
+import pha from "../../../data/companies/pha.json";
 import { checkCompany } from "./schema";
 
-// 아직 data/companies에 파일이 없다.
-const FILES: readonly unknown[] = [];
+const FILES: readonly unknown[] = [finemtec, kiria, knf, kospo, pha];
 
 /** 검사를 통과한 파일만 회사로 싣는다. 통과하지 못한 파일 수를 함께 돌려준다. */
 export function loadCompanies(files: readonly unknown[]): { companies: Company[]; rejected: number } {

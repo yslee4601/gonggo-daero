@@ -14,26 +14,6 @@
   },
   "facts": [
     {
-      "key": "hq_address",
-      "value": "경기도 안양시 만안구 전파로24번길 93",
-      "level": "official",
-      "sourceName": "파인엠텍 제4기 사업보고서 (2025년)",
-      "sourceUrl": "https://kind.krx.co.kr/external/2026/03/18/001619/20260318007495/11011.htm",
-      "asOf": "2025-12-31",
-      "checkedBy": "",
-      "checkedOn": ""
-    },
-    {
-      "key": "site_address",
-      "value": "경기도 화성시 만세구 팔탄면 칙골길 36",
-      "level": "official",
-      "sourceName": "파인엠텍 공식 홈페이지",
-      "sourceUrl": "https://www.finemtec.com/",
-      "asOf": "2026-11-20",
-      "checkedBy": "",
-      "checkedOn": ""
-    },
-    {
       "key": "founded_on",
       "value": "2022-09-01",
       "level": "official",

@@ -13,16 +13,6 @@
   },
   "facts": [
     {
-      "key": "hq_address",
-      "value": "대전광역시 유성구 대덕대로 989번길 242(덕진동)",
-      "level": "official",
-      "sourceName": "한전원자력연료 ALIO 기관별 공시",
-      "sourceUrl": "https://www.alio.go.kr/organ/organDisclosureDtl.do?apbaId=C0236",
-      "asOf": "2026-11-20",
-      "checkedBy": "",
-      "checkedOn": ""
-    },
-    {
       "key": "founded_on",
       "value": "1982-11-11",
       "level": "official",

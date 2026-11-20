@@ -2,7 +2,7 @@
 
 이 폴더는 D1 검토용 수집안이다. 앱에서 불러오지 않는다.
 
-- 회사 6곳, 사실 31개. 모든 `checkedBy`·`checkedOn`은 비어 있다.
+- 회사 6곳, 사실 25개. 모든 `checkedBy`·`checkedOn`은 비어 있다. (처음 수집한 것은 31개다. 사람이 원문에서 확인한 주소 6개는 2026-11-21에 `data/companies`로 옮겼다.)
 - 출처·단위·기준일 확인은 [사람 확인표](../../docs/D1_COMPANY_REVIEW.md)를 쓴다.
 - `npm run check:data -- data/company-candidates`로 틀을 검사한다. 확인자 경고는 예상된 상태이며 원문 검증 통과를 뜻하지 않는다.
 - 실제 사람이 원문을 확인한 사실만 확인자·확인일을 채워 `data/companies`로 옮긴다. 기본 `npm run check:data`는 그 폴더에서 확인자가 없는 사실을 오류로 처리한다.
