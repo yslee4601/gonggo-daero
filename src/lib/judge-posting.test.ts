@@ -653,3 +653,51 @@ describe("공고 판정 — 한 문장에 근무지를 여러 곳 적은 경우 
     expect(verdict.code).toBe("CONFLICT");
   });
 });
+
+describe("공고 판정 — 여러 곳을 적은 문장과 다른 문장의 불일치 (검토에서 찾음)", () => {
+  const title = { source: "posting", where: "제목", text: "[경기 화성시] 품질관리 담당", sido: "경기", sigungu: "화성시", vague: "" };
+  const place = { source: "posting", where: "근무지", text: "근무지: 경기 성남시 분당구", sido: "경기", sigungu: "성남시 분당구", vague: "" };
+  const listText = "배치 가능 지역: 서울, 부산";
+  const list = (sido: string) => ({ source: "posting", where: "본문", text: listText, sido, sigungu: "", vague: "" });
+
+  it("여러 곳을 적은 문장이 있어도, 다른 두 문장이 서로 어긋나면 ② 불일치다", async () => {
+    const posting = [title.text, place.text, listText].join("\n");
+    const ask = fakeAsk([title, place, list("서울"), list("부산")]);
+
+    const { verdict } = await judgePosting({ posting, condition: "location", asOf: AS_OF }, { ask });
+
+    expect(verdict.code).toBe("CONFLICT");
+    expect(verdict.reason).toContain("제목은 '경기 화성시', 근무지는 '경기 성남시 분당구'");
+    // 불일치의 근거는 어긋난 두 문장이다. 여러 곳을 적은 문장은 넣지 않는다.
+    expect(verdict.evidence.map((item) => item.text)).toEqual([title.text, place.text]);
+  });
+
+  it("다른 문장들이 서로 맞으면 여러 곳을 적은 문장 때문에 ④다", async () => {
+    const same = { ...title, text: "[경기 성남시] 품질관리 담당", sigungu: "성남시" };
+    const posting = [same.text, place.text, listText].join("\n");
+    const ask = fakeAsk([same, place, list("서울"), list("부산")]);
+
+    const { verdict } = await judgePosting({ posting, condition: "location", asOf: AS_OF }, { ask });
+
+    expect(verdict.code).toBe("NO_EVIDENCE");
+    expect(verdict.reason).toContain("지역이 여러 곳 적혀 있습니다(서울, 부산)");
+  });
+
+  it("제목의 지역이 나열된 곳 어디와도 다른 경우는 지금은 ④다 (두 사람이 정할 것)", async () => {
+    // 제목 [대구], 근무지 '서울 또는 부산'. ②로 볼지는 기준 문서에 없어 사람이 정한다.
+    const head = { source: "posting", where: "제목", text: "[대구] 영업직 채용", sido: "대구", sigungu: "", vague: "" };
+    const text = "근무지: 서울 또는 부산";
+    const ask = fakeAsk([
+      head,
+      { source: "posting", where: "근무지", text, sido: "서울", sigungu: "", vague: "" },
+      { source: "posting", where: "근무지", text, sido: "부산", sigungu: "", vague: "" },
+    ]);
+
+    const { verdict } = await judgePosting(
+      { posting: [head.text, text].join("\n"), condition: "location", asOf: AS_OF },
+      { ask },
+    );
+
+    expect(verdict.code).toBe("NO_EVIDENCE");
+  });
+});

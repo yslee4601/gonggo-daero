@@ -189,8 +189,21 @@ describe("AI 요청 만들기 — 실제 AI 호출에서 찾은 것", () => {
     expect(entry()).toContain("칸 이름만 있는 줄");
   });
 
-  it("신입 지원 가능 지시문은 제목이 아닌 줄을 제목이라고 하지 말라고 한다", () => {
-    expect(entry()).toContain("제목은 공고의 첫 줄(공고 이름)입니다");
+  it("제목은 '첫 줄'이 아니라 '공고 이름이 적힌 줄'이라고 한다 (첫 줄이 회사 이름인 공고가 있다)", () => {
+    for (const system of [entry(), location()]) {
+      expect(system).toContain("제목은 공고 이름이 적힌 줄입니다");
+      expect(system).not.toContain("첫 줄");
+    }
+  });
+
+  it("회사 이름이나 사이트 이름만 있는 줄은 제목이 아니라고 한다", () => {
+    for (const system of [entry(), location()]) {
+      expect(system).toContain("회사 이름이나 사이트 이름만 있는 줄은 제목이 아닙니다");
+    }
+  });
+
+  it("근무지 지시문도 칸 이름만 있는 줄을 옮기지 말라고 한다", () => {
+    expect(location()).toContain("칸 이름만 있는 줄(예: '근무지', '근무지역')은 옮기지 않습니다");
   });
 
   it("근무지 지시문은 지역 이름이 없는 제목을 옮기지 말라고 한다", () => {
