@@ -4,10 +4,12 @@
  * - 공고 글과 회사 이름을 모두 NFKC로 바꾸고 소문자로 맞춘 뒤 비교한다 (㈜ = (주), FADU = fadu).
  *   띄어쓰기는 지우지 않는다. '초음파 두께'를 '파두'로 읽지 않기 위해서다.
  * - 회사 이름과 별칭 가운데 두 글자 이상인 것만, 긴 이름부터 찾는다.
- * - 영어로만 된 이름은 앞뒤가 영어 글자·숫자가 아닐 때만 맞는다 (ALPHA 안의 PHA는 아니다).
- * - 한글이 든 이름은 글자 그대로 찾는다. 다만 세 글자 이하면 바로 앞이 한글이 아니어야 한다
+ * - 영어 글자·숫자로 시작하는 이름은 바로 앞이, 끝나는 이름은 바로 뒤가 영어 글자·숫자가 아닐 때만 맞는다
+ *   (ALPHA 안의 PHA는 아니다). 'AB+C'처럼 문장부호가 든 이름과 'QR전자'처럼 한글이 섞인 이름도 같다.
+ * - 한글로 시작하는 이름은 글자 그대로 찾는다. 다만 한글이 세 글자 이하면 바로 앞이 한글이 아니어야 한다
  *   ('초음파두께' 안의 '파두'는 아니다).
  * - 이름이 닮은 다른 회사(lookalikes)의 이름은 먼저 공백으로 지운 뒤 찾는다.
+ *   앞뒤 글자는 지우기 전의 글에서 본다 (지운 자리를 띄어쓰기로 잘못 읽지 않게).
  */
 import type { Company } from "@/types";
 
@@ -17,7 +19,6 @@ export interface CompanyMatch {
   matchedName: string;
 }
 
-const ASCII_NAME = /^[A-Za-z0-9 .&\-()]+$/;
 const ASCII_WORD_CHAR = /[a-z0-9]/i;
 const HANGUL = /[가-힣]/;
 const HANGUL_ALL = /[가-힣]/g;
@@ -40,22 +41,28 @@ function blankOut(text: string, needle: string): string {
   return result;
 }
 
-/** needle이 text의 at 자리에서 시작할 때 이름으로 인정하는지 본다. */
+/** needle이 text의 at 자리에서 시작할 때 이름으로 인정하는지 본다. text는 닮은 이름을 지우기 전의 글이다. */
 function acceptsAt(text: string, needle: string, at: number): boolean {
   const before = text[at - 1] ?? "";
   const after = text[at + needle.length] ?? "";
-  if (ASCII_NAME.test(needle)) {
-    return !ASCII_WORD_CHAR.test(before) && !ASCII_WORD_CHAR.test(after);
-  }
-  if (HANGUL.test(needle) && (needle.match(HANGUL_ALL)?.length ?? 0) <= SHORT_HANGUL_NAME) {
-    return !HANGUL.test(before);
-  }
+  const first = needle[0];
+  const last = needle[needle.length - 1];
+  // 영어 글자·숫자로 시작하거나 끝나는 이름은, 그쪽이 영어 글자·숫자와 붙어 있으면 다른 낱말의 한 부분이다.
+  if (ASCII_WORD_CHAR.test(first) && ASCII_WORD_CHAR.test(before)) return false;
+  if (ASCII_WORD_CHAR.test(last) && ASCII_WORD_CHAR.test(after)) return false;
+  // 한글로 시작하는 짧은 이름은 바로 앞이 한글이면 다른 낱말의 한 부분으로 본다.
+  const hangulCount = needle.match(HANGUL_ALL)?.length ?? 0;
+  if (HANGUL.test(first) && hangulCount <= SHORT_HANGUL_NAME && HANGUL.test(before)) return false;
   return true;
 }
 
-function contains(text: string, needle: string): boolean {
-  for (let at = text.indexOf(needle); at !== -1; at = text.indexOf(needle, at + 1)) {
-    if (acceptsAt(text, needle, at)) return true;
+/**
+ * searched(닮은 이름을 공백으로 지운 글)에서 이름이 나오는 자리를 찾고,
+ * 그 자리의 앞뒤 글자는 original(지우기 전의 글)에서 본다. 두 글의 길이는 같다.
+ */
+function contains(searched: string, original: string, needle: string): boolean {
+  for (let at = searched.indexOf(needle); at !== -1; at = searched.indexOf(needle, at + 1)) {
+    if (acceptsAt(original, needle, at)) return true;
   }
   return false;
 }
@@ -78,7 +85,7 @@ function findOne(text: string, company: Company): CompanyMatch | undefined {
     if (names.some((item) => item.needle.includes(needle))) continue;
     searched = blankOut(searched, needle);
   }
-  const found = names.find((item) => contains(searched, item.needle));
+  const found = names.find((item) => contains(searched, text, item.needle));
   return found && { company, matchedName: found.name };
 }
 

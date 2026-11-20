@@ -177,8 +177,9 @@ describe("판정 주소 — AI 실패", () => {
 
 // 회사 이름·주소는 모두 지어낸 것이다. 실제 회사 사실이 아니다.
 const GANADA_ADDRESS = "경기도 성남시 분당구 판교역로 1";
+const RAMABA_ADDRESS = "경기도 성남시 분당구 대왕판교로 2";
 
-function makeCompany(id: string, name: string, checkedBy = "예소"): Company {
+function makeCompany(id: string, name: string, checkedBy = "예소", address = GANADA_ADDRESS): Company {
   const base = exampleCompany();
   return {
     ...base,
@@ -191,7 +192,7 @@ function makeCompany(id: string, name: string, checkedBy = "예소"): Company {
       {
         ...base.facts[0],
         level: "official",
-        value: GANADA_ADDRESS,
+        value: address,
         sourceUrl: "https://example.com/report",
         checkedBy,
         checkedOn: checkedBy === "" ? "" : base.facts[0].checkedOn,
@@ -201,7 +202,7 @@ function makeCompany(id: string, name: string, checkedBy = "예소"): Company {
 }
 
 const GANADA = makeCompany("ganada", "가나다전자");
-const RAMABA = makeCompany("ramaba", "라마바화학");
+const RAMABA = makeCompany("ramaba", "라마바화학", "예소", RAMABA_ADDRESS);
 
 const WORKPLACE = "근무지: 경기 성남시 분당구";
 const LOCATION_ASK: AskModel = async () => ({
@@ -256,7 +257,13 @@ describe("판정 주소 — 회사 사실 잇기", () => {
       companyId: "ganada",
     });
 
-    expect((await response.json()).company).toMatchObject({ status: "matched", id: "ganada", by: "chosen" });
+    const body = await response.json();
+    expect(body.company).toMatchObject({ status: "matched", id: "ganada", by: "chosen" });
+    // 두 회사의 주소가 다르므로, 고른 회사의 주소만 근거에 실렸는지로 어느 회사의 자료를 썼는지 본다.
+    expect(body.verdict.evidence).toContainEqual(
+      expect.objectContaining({ kind: "official", text: GANADA_ADDRESS }),
+    );
+    expect(JSON.stringify(body.verdict.evidence)).not.toContain(RAMABA_ADDRESS);
   });
 
   it("목록에 없는 회사를 고르면 400이고 AI를 부르지 않는다", async () => {

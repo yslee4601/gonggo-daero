@@ -177,3 +177,34 @@ describe("회사 찾기 — 이름이 닮은 회사", () => {
     expect(ids("예시텍 생산직 채용", [yesi, tech])).toEqual(["tech"]);
   });
 });
+
+describe("회사 찾기 — 이름의 앞뒤 경계 (검토에서 찾음)", () => {
+  it("'+' 같은 문장부호가 든 영어 이름도 낱말 경계에서만 찾는다", () => {
+    const abc = company("abc", "AB+C");
+
+    expect(ids("AB+C 채용", [abc])).toEqual(["abc"]);
+    expect(ids("XAB+C 채용", [abc])).toEqual([]);
+    expect(ids("AB+C2 팀 채용", [abc])).toEqual([]);
+  });
+
+  it("영어 글자로 시작하는 한글 섞인 이름은 앞이 영어 글자면 찾지 않는다", () => {
+    const qr = company("qr", "QR전자");
+
+    expect(ids("QR전자 생산직 채용", [qr])).toEqual(["qr"]);
+    expect(ids("XQR전자 생산직 채용", [qr])).toEqual([]);
+  });
+
+  it("영어 글자로 끝나는 한글 섞인 이름은 뒤가 영어 글자면 찾지 않는다", () => {
+    const ganaAb = company("gana-ab", "가나다라AB");
+
+    expect(ids("가나다라AB 채용", [ganaAb])).toEqual(["gana-ab"]);
+    expect(ids("가나다라ABC 채용", [ganaAb])).toEqual([]);
+  });
+
+  it("닮은 회사 이름을 지운 자리 바로 뒤의 짧은 이름은 찾지 않는다 (원문에서는 바로 앞이 한글이다)", () => {
+    const dara = company("dara", "다라", [], ["가나"]);
+
+    expect(ids("가나다라마바 채용", [dara])).toEqual([]);
+    expect(ids("가나와는 다른 회사입니다. 다라 채용", [dara])).toEqual(["dara"]);
+  });
+});
