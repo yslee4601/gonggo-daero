@@ -1027,8 +1027,16 @@ describe("공고 판정 — 보수", () => {
     expect(sentRequest(ask).user).toContain("급여 문장과 주 근무시간 문장");
     expect(result.verdict.condition).toBe("pay");
     expect(result.verdict.code).toBe("CONFIRMED");
-    expect(result.verdict.evidence.map((item) => item.kind)).toEqual(["posting", "posting", "calc", "official"]);
-    // 2027년 월 환산액(2,236,300원)보다도 많아 덧붙임과 질문이 없다.
+    // 2026년과 2027년 최저임금을 함께 견주므로 계산 줄과 고시가 해마다 하나씩 실린다.
+    expect(result.verdict.evidence.map((item) => item.kind)).toEqual([
+      "posting",
+      "posting",
+      "calc",
+      "calc",
+      "official",
+      "official",
+    ]);
+    // 2027년 월 환산액(2,236,300원)보다도 많아 질문이 없다.
     expect(result.verdict.questions).toEqual([]);
   });
 
@@ -1042,7 +1050,7 @@ describe("공고 판정 — 보수", () => {
     const result = await judgePosting({ posting, condition: "pay", asOf: AS_OF }, { ask });
 
     expect(result.verdict.code).toBe("CONFLICT");
-    expect(result.verdict.reason).toContain("보다 적습니다");
+    expect(result.verdict.reason).toContain("2,156,880원보다 156,880원 적습니다");
   });
 
   it("월급은 있는데 주 근무시간을 코드가 읽지 못하면(AI가 40이라고 해도) ③ 비교 곤란이다", async () => {
@@ -1108,6 +1116,50 @@ describe("공고 판정 — 보수", () => {
     expect(result.verdict.code).toBe("NOT_COMPARABLE");
     expect(result.verdict.questions).toEqual(["공고에 적힌 30,000,000원은 시급·월급·연봉 가운데 어느 것인가요?"]);
     expect(result.dropped).toContainEqual({ text: "급여: 3,000만원", reason: "value-not-in-text", field: "unit" });
+  });
+
+  it("한 문장에 수습 금액과 그 뒤 금액이 있으면 코드가 수습 금액을 가려 그 뒤 금액으로 견주고, 어느 금액인지 묻지 않는다", async () => {
+    const posting = "급여: 수습 3개월간 월 230만원, 이후 월 250만원\n근무시간: 주 40시간";
+    const text = "급여: 수습 3개월간 월 230만원, 이후 월 250만원";
+    const ask = fakeAsk([
+      pay("급여", text, "월급", 2_300_000),
+      pay("급여", text, "월급", 2_500_000),
+      pay("근무시간", "근무시간: 주 40시간", "", 0, 40),
+    ]);
+
+    const result = await judgePosting({ posting, condition: "pay", asOf: AS_OF }, { ask });
+
+    expect(result.verdict.code).toBe("CONFIRMED");
+    expect(result.verdict.reason).toContain("공고의 급여는 월 2,500,000원(주 40시간)입니다.");
+    expect(result.verdict.reason).toContain("수습 기간의 급여는 월 2,300,000원으로 따로 적혀 있습니다.");
+    expect(result.verdict.questions).toEqual([]);
+  });
+
+  it("AI가 범위의 높은 금액을 답해도 범위를 그대로 적고 가장 낮은 금액으로 견준다", async () => {
+    const posting = "급여: 월 200~300만원\n근무시간: 주 40시간";
+    const ask = fakeAsk([
+      pay("급여", "급여: 월 200~300만원", "월급", 3_000_000),
+      pay("근무시간", "근무시간: 주 40시간", "", 0, 40),
+    ]);
+
+    const result = await judgePosting({ posting, condition: "pay", asOf: AS_OF }, { ask });
+
+    expect(result.verdict.code).toBe("CONFLICT");
+    expect(result.verdict.reason).toContain("공고의 급여는 월 2,000,000~3,000,000원(주 40시간)입니다.");
+    expect(result.verdict.reason).toContain("범위의 가장 낮은 금액으로 견주었습니다.");
+  });
+
+  it("고정 연장수당이 들어 있다고 적힌 급여는 ③이고 기본급을 묻는다", async () => {
+    const posting = "급여: 월 250만원 (고정 연장수당 포함)\n근무시간: 주 40시간";
+    const ask = fakeAsk([
+      pay("급여", "급여: 월 250만원 (고정 연장수당 포함)", "월급", 2_500_000),
+      pay("근무시간", "근무시간: 주 40시간", "", 0, 40),
+    ]);
+
+    const result = await judgePosting({ posting, condition: "pay", asOf: AS_OF }, { ask });
+
+    expect(result.verdict.code).toBe("NOT_COMPARABLE");
+    expect(result.verdict.questions).toEqual(["기본급과 고정 연장수당은 각각 얼마인가요?"]);
   });
 
   it("AI에 보내는 보수 요청에도 연락처가 가려져 있다", async () => {
