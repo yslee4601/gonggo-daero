@@ -35,7 +35,7 @@ export function withDeclaredLicenses(sbom, root = process.cwd()) {
       throw new Error('저장소 밖을 가리키는 패키지는 읽지 않습니다.');
     }
     const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
-    const raw = manifest.license != null ? [manifest.license] : manifest.licenses ?? [];
+    const raw = manifest.license != null ? [manifest.license] : [manifest.licenses ?? []].flat();
     const declared = raw.map(value => typeof value === 'string' ? value : value?.type)
       .filter(value => typeof value === 'string' && value.trim()).map(value => value.trim());
     const licenses = declared.some(value => value.toUpperCase() === 'UNKNOWN') ? [] : declared;

@@ -33,7 +33,7 @@ npm run build      # 배포용 빌드
 ## PR 자동 검사 (P5)
 
 PR의 Checks에서 `Tests`, `Secret scan`, `License inventory`를 확인합니다.
-테스트·린트·타입 검사, 병합 커밋을 포함한 전체 이력의 비밀값 검사,
+테스트·린트·타입 검사·회사 자료 점검·배포용 빌드, 병합 커밋을 포함한 전체 이력의 비밀값 검사,
 직접·하위 의존성과 개발 도구의 허가 조건 목록을 각각 실행합니다.
 라이선스 표는 `License inventory` 작업 요약과 `p5-license-inventory` 첨부 파일에 있습니다(14일 보관).
 첨부에는 사람이 읽는 `licenses.md`와 CycloneDX 형식의 `licenses.cdx.json`이 들어갑니다.

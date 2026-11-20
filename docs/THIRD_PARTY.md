@@ -35,6 +35,23 @@
 [npm 내장 SBOM 명령](https://docs.npmjs.com/cli/v11/commands/npm-sbom/)을 사용한다.
 자료 범위와 사람이 확인할 항목은 [README의 PR 자동 검사](../README.md#pr-자동-검사-p5)에 적었다.
 
+### 하위 의존성 원문 확인 대기
+
+[0c62470의 Linux CI 보고서](https://github.com/yslee4601/gonggo-daero/actions/runs/44686509018)의
+패키지 378개 중 다음 7개는 기본 허가 조건 목록 밖이라 사람 확인 대상으로 표시됐다.
+아래는 보고서의 선언 정보이며, 원문·배포 조건 검토나 사용 승인을 마쳤다는 뜻은 아니다.
+새 실행에서는 해당 실행의 첨부 파일을 다시 확인한다. 운영체제별 선택 패키지 수는 다를 수 있다.
+
+| 패키지 | 버전 | 선언된 허가 조건 | 용도 | 원본 저장소 |
+|---|---|---|---|---|
+| @img/sharp-libvips-linux-x64 | 1.3.4 | LGPL-3.0-or-later | 앱 의존성 | https://github.com/lovell/sharp-libvips |
+| caniuse-lite | 1.0.30001826 | CC-BY-4.0 | 앱 의존성 | https://github.com/browserslist/caniuse-lite |
+| axe-core | 4.14.1 | MPL-2.0 | 개발 도구 | https://github.com/dequelabs/axe-core |
+| lightningcss | 1.32.0 | MPL-2.0 | 개발 도구 | https://github.com/parcel-bundler/lightningcss |
+| lightningcss | 1.33.0 | MPL-2.0 | 개발 도구 | https://github.com/parcel-bundler/lightningcss |
+| lightningcss-linux-x64-gnu | 1.32.0 | MPL-2.0 | 개발 도구 | https://github.com/parcel-bundler/lightningcss |
+| lightningcss-linux-x64-gnu | 1.33.0 | MPL-2.0 | 개발 도구 | https://github.com/parcel-bundler/lightningcss |
+
 ## 외부 데이터·API
 
 | 이름 | 제공 기관 | 허가 조건 | 기준일 | 쓰는 곳 |

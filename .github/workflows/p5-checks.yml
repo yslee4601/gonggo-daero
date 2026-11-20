@@ -30,6 +30,8 @@ jobs:
       - run: npm test
       - run: npm run lint
       - run: npm run typecheck
+      - run: npm run check:data
+      - run: npm run build
 
   secrets:
     name: Secret scan

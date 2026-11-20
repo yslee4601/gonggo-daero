@@ -119,6 +119,20 @@ describe('라이브러리 허가 조건 목록', () => {
     expect(corrected.components[0].licenses).toEqual([{ license: { id: 'MIT' } }]);
     expect(renderLicenseReport(corrected).needsReview).toBe(0);
   });
+  it('구형 licenses가 객체 하나여도 선언을 보존한다', () => {
+    const root = installed({ 'node_modules/example-library': {
+      name: mit.name, version: mit.version,
+      licenses: { type: 'Apache-2.0 WITH LLVM-exception', url: 'https://example.invalid/license' },
+    } });
+    const corrected = withDeclaredLicenses(bom([mit]), root);
+    expect(corrected.components[0].licenses).toEqual([
+      { license: { name: 'Apache-2.0 WITH LLVM-exception' } },
+    ]);
+    const report = renderLicenseReport(corrected);
+    expect(report.unknown).toBe(0);
+    expect(report.needsReview).toBe(1);
+    expect(report.markdown).toContain('Apache-2.0 WITH LLVM-exception');
+  });
   it('구형 배열 안의 UNKNOWN을 유효한 대안으로 취급하지 않는다', () => {
     const root = installed({ 'node_modules/example-library': {
       name: mit.name, version: mit.version, licenses: [{ type: 'MIT' }, { type: ' unknown ' }],
