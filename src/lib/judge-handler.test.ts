@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
+import type { Company } from "@/types";
 import type { AskModel } from "./ai/client";
+import { exampleCompany } from "./company/fixtures";
 import { handleJudge, todayInSeoul } from "./judge-handler";
 import { NOT_READY_MESSAGE } from "./judge-request";
 
@@ -22,8 +24,8 @@ const ENTRY_ASK: AskModel = async () => ({
   ],
 });
 
-function deps(ask: AskModel = ENTRY_ASK) {
-  return { ask, today: () => TODAY, log: vi.fn<(line: string) => void>() };
+function deps(ask: AskModel = ENTRY_ASK, companies: readonly Company[] = []) {
+  return { ask, today: () => TODAY, log: vi.fn<(line: string) => void>(), companies };
 }
 
 function expectJsonNoStore(response: Response) {
@@ -38,7 +40,7 @@ describe("판정 주소 — 성공", () => {
     expect(response.status).toBe(200);
     expectJsonNoStore(response);
     const body = await response.json();
-    expect(Object.keys(body).sort()).toEqual(["aiFailed", "dropped", "masked", "tooLong", "verdict"]);
+    expect(Object.keys(body).sort()).toEqual(["aiFailed", "company", "dropped", "masked", "tooLong", "verdict"]);
     expect(body.verdict.code).toBe("CONFLICT");
     expect(body.verdict.questions).toEqual([
       "제목은 신입, 지원자격은 경력으로 되어 있는데, 신입도 지원할 수 있나요?",
@@ -131,10 +133,129 @@ describe("판정 주소 — AI 실패", () => {
         throw new Error("AI API 오류: 500 api_error");
       },
       today: () => TODAY,
+      companies: [],
     });
 
     expect(response.status).toBe(200);
     expect((await response.json()).aiFailed).toBe(true);
+  });
+});
+
+// 회사 이름·주소는 모두 지어낸 것이다. 실제 회사 사실이 아니다.
+const GANADA_ADDRESS = "경기도 성남시 분당구 판교역로 1";
+
+function makeCompany(id: string, name: string, checkedBy = "예소"): Company {
+  const base = exampleCompany();
+  return {
+    ...base,
+    id,
+    name,
+    aliases: [],
+    lookalikes: [],
+    type: "비상장",
+    facts: [
+      {
+        ...base.facts[0],
+        level: "official",
+        value: GANADA_ADDRESS,
+        sourceUrl: "https://example.com/report",
+        checkedBy,
+        checkedOn: checkedBy === "" ? "" : base.facts[0].checkedOn,
+      },
+    ],
+  };
+}
+
+const GANADA = makeCompany("ganada", "가나다전자");
+const RAMABA = makeCompany("ramaba", "라마바화학");
+
+const WORKPLACE = "근무지: 경기 성남시 분당구";
+const LOCATION_ASK: AskModel = async () => ({
+  candidates: [{ source: "posting", where: "근무지", text: WORKPLACE, sido: "경기", sigungu: "성남시 분당구" }],
+});
+
+async function judgeLocation(posting: string, companies: readonly Company[], extra: object = {}) {
+  const ask = vi.fn(LOCATION_ASK);
+  const response = await handleJudge(
+    post({ posting, condition: "location", ...extra }),
+    deps(ask, companies),
+  );
+  return { response, ask };
+}
+
+describe("판정 주소 — 회사 사실 잇기", () => {
+  it("공고에 회사 이름이 하나 있으면 그 회사의 확인된 본사 주소로 근무지를 ① 확인한다", async () => {
+    const { response } = await judgeLocation(`[가나다전자] 회계 담당자\n${WORKPLACE}`, [GANADA, RAMABA]);
+
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.company).toEqual({ status: "matched", id: "ganada", name: "가나다전자", by: "name" });
+    expect(body.verdict.code).toBe("CONFIRMED");
+    expect(body.verdict.evidence).toContainEqual(
+      expect.objectContaining({ kind: "official", text: GANADA_ADDRESS }),
+    );
+  });
+
+  it("확인자가 없는 주소는 쓰지 않아 ④ 근거 부족이다", async () => {
+    const unchecked = makeCompany("ganada", "가나다전자", "");
+
+    const { response } = await judgeLocation(`[가나다전자] 회계 담당자\n${WORKPLACE}`, [unchecked]);
+    const body = await response.json();
+
+    expect(body.company).toMatchObject({ status: "matched", id: "ganada" });
+    expect(body.verdict.code).toBe("NO_EVIDENCE");
+    expect(JSON.stringify(body.verdict.evidence)).not.toContain(GANADA_ADDRESS);
+  });
+
+  it("고른 회사(companyId)가 있으면 공고에 이름이 없어도 그 회사 자료로 대조한다", async () => {
+    const { response } = await judgeLocation(`회계 담당자\n${WORKPLACE}`, [GANADA, RAMABA], {
+      companyId: "ganada",
+    });
+    const body = await response.json();
+
+    expect(body.company).toEqual({ status: "matched", id: "ganada", name: "가나다전자", by: "chosen" });
+    expect(body.verdict.code).toBe("CONFIRMED");
+  });
+
+  it("고른 회사가 공고의 회사 이름보다 앞선다", async () => {
+    const { response } = await judgeLocation(`[라마바화학] 회계 담당자\n${WORKPLACE}`, [GANADA, RAMABA], {
+      companyId: "ganada",
+    });
+
+    expect((await response.json()).company).toMatchObject({ status: "matched", id: "ganada", by: "chosen" });
+  });
+
+  it("목록에 없는 회사를 고르면 400이고 AI를 부르지 않는다", async () => {
+    const { response, ask } = await judgeLocation(`회계 담당자\n${WORKPLACE}`, [GANADA], {
+      companyId: "nobody",
+    });
+
+    expect(response.status).toBe(400);
+    expectJsonNoStore(response);
+    expect(await response.json()).toEqual({
+      message: "고른 회사를 찾지 못했습니다. 화면을 새로 고친 뒤 다시 시도해 주세요.",
+    });
+    expect(ask).not.toHaveBeenCalled();
+  });
+
+  it("공고에 회사 이름이 둘 이상이면 어느 회사인지 정하지 않고, 확인된 주소가 없어 ④이다", async () => {
+    const { response } = await judgeLocation(
+      `[가나다전자] 라마바화학 협력사 채용\n${WORKPLACE}`,
+      [GANADA, RAMABA],
+    );
+    const body = await response.json();
+
+    expect(body.company).toEqual({ status: "ambiguous", names: ["가나다전자", "라마바화학"] });
+    expect(body.verdict.code).toBe("NO_EVIDENCE");
+    expect(body.verdict.reason).toContain("확인된 공식 주소가 없어");
+  });
+
+  it("공고에서 회사를 찾지 못하면 none이고 ④이다", async () => {
+    const { response } = await judgeLocation(`회계 담당자\n${WORKPLACE}`, [GANADA, RAMABA]);
+    const body = await response.json();
+
+    expect(body.company).toEqual({ status: "none" });
+    expect(body.verdict.code).toBe("NO_EVIDENCE");
   });
 });
 

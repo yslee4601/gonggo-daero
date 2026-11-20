@@ -12,7 +12,15 @@ export interface JudgeDraft {
   posting: string;
   comparison: string;
   condition: Condition;
+  /** 화면에서 고른 회사의 id. 비어 있으면 보내지 않고, 서버가 공고 글에서 회사를 찾는다. */
+  companyId?: string;
 }
+
+/** 어느 회사의 공식 자료와 대조했는지 */
+export type CompanyNote =
+  | { status: "matched"; name: string; by: "chosen" | "name" }
+  | { status: "ambiguous"; names: string[] }
+  | { status: "none" };
 
 /** 판정과 함께 화면에 알릴 것 */
 export interface JudgeNotes {
@@ -24,6 +32,8 @@ export interface JudgeNotes {
   aiFailed: boolean;
   /** 글이 너무 길어 AI에 보내지 않았다 */
   tooLong: boolean;
+  /** 어느 회사의 공식 자료와 대조했나 */
+  company: CompanyNote;
 }
 
 export type JudgeOutcome =
@@ -88,6 +98,32 @@ function count(value: unknown): number {
   return typeof value === "number" && Number.isInteger(value) && value > 0 ? value : 0;
 }
 
+function isFilledString(value: unknown): value is string {
+  return typeof value === "string" && value.trim() !== "";
+}
+
+/** 서버가 알린 회사를 읽는다. 모양이 틀리면 회사를 찾지 못한 것으로 본다. */
+function readCompany(value: unknown): CompanyNote {
+  if (isRecord(value)) {
+    if (
+      value.status === "matched" &&
+      isFilledString(value.name) &&
+      (value.by === "chosen" || value.by === "name")
+    ) {
+      return { status: "matched", name: value.name, by: value.by };
+    }
+    if (
+      value.status === "ambiguous" &&
+      Array.isArray(value.names) &&
+      value.names.length >= 2 &&
+      value.names.every(isFilledString)
+    ) {
+      return { status: "ambiguous", names: [...value.names] };
+    }
+  }
+  return { status: "none" };
+}
+
 function readNotes(body: Record<string, unknown>): JudgeNotes {
   const masked = isRecord(body.masked) ? body.masked : {};
   const dropped = Array.isArray(body.dropped) ? body.dropped : [];
@@ -97,6 +133,7 @@ function readNotes(body: Record<string, unknown>): JudgeNotes {
     discarded: dropped.filter((item) => isRecord(item) && item.reason !== "value-not-in-text").length,
     aiFailed: body.aiFailed === true,
     tooLong: body.tooLong === true,
+    company: readCompany(body.company),
   };
 }
 
@@ -108,11 +145,12 @@ export async function requestJudgement(
   draft: JudgeDraft,
   fetchFn: FetchLike = (url, init) => fetch(url, init),
 ): Promise<JudgeOutcome> {
-  const payload: { posting: string; comparison?: string; condition: Condition } = {
+  const payload: { posting: string; comparison?: string; condition: Condition; companyId?: string } = {
     posting: draft.posting,
     condition: draft.condition,
   };
   if (draft.comparison.trim() !== "") payload.comparison = draft.comparison;
+  if (typeof draft.companyId === "string" && draft.companyId !== "") payload.companyId = draft.companyId;
 
   let response: Response;
   try {
