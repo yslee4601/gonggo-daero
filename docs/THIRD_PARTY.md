@@ -26,8 +26,8 @@
 |---|---|---|---|---|
 | Gitleaks | 8.30.1 | MIT | https://github.com/gitleaks/gitleaks/tree/v8.30.1 | 전체 커밋 이력의 비밀값 검사. 공식 배포 파일의 SHA-256을 검증 |
 | actions/checkout | v5, `fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09` | MIT | https://github.com/actions/checkout | 코드·커밋 이력 읽기 |
-| actions/setup-node | v4, `49933ea5288caeca8642d1e84afbd3f7d6820020` | MIT | https://github.com/actions/setup-node | `.nvmrc`의 Node와 npm 캐시 준비 |
-| actions/upload-artifact | v4, `ea165f8d65b6e75b540449e92b4886f43607fa02` | MIT | https://github.com/actions/upload-artifact | 허가 조건 목록과 SBOM 보관 |
+| actions/setup-node | v7.1.0, `949feb2413d6458794dcd2491c4babbbce0c15c1` | MIT | https://github.com/actions/setup-node | `.nvmrc`의 Node와 npm 캐시 준비 |
+| actions/upload-artifact | v7.0.2, `cf430e030ddbb5b0abf93d22962f4752f3646cd9` | MIT | https://github.com/actions/upload-artifact | 허가 조건 목록과 SBOM 보관 |
 
 위 허가 조건은 공식 저장소의 LICENSE로 2026-11-20 확인했다.
 직접·하위 의존성의 자동 허가 조건 목록은 PR의 `License inventory` 작업 요약과
