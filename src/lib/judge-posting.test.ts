@@ -310,7 +310,7 @@ describe("공고 판정 — 검토에서 찾은 잘못된 ①", () => {
     );
 
     expect(result.verdict.code).toBe("NO_EVIDENCE");
-    expect(result.verdict.reason).toContain("AI가 근무지 문장의 지역을 정확히 읽지 못해");
+    expect(result.verdict.reason).toContain("근무지 문장 가운데 AI가 지역을 읽어 내지 못한 것이 있어");
     expect(result.verdict.questions).toEqual(["실제로 일하는 곳은 어디인가요?"]);
     expect(result.verdict.evidence.map((item) => item.text)).toEqual([
       "[화성] 생산관리 신입",
@@ -353,5 +353,118 @@ describe("공고 판정 — 신입 지원 가능은 제목과 지원자격만 �
     expect(result.dropped).toEqual([
       { text: "※ 팀장급(경력 10년 이상) 1명 함께 채용", reason: "bad-value" },
     ]);
+  });
+});
+
+describe("공고 판정 — 지역을 비워 둔 근무지 문장", () => {
+  const TWO_PLACES = "[화성] 생산관리 신입\n근무지: 경기 성남시 분당구";
+  const EMPTY = { sido: "", sigungu: "", vague: "" };
+
+  it("제목의 지역을 AI가 비워 두면 다른 문장으로 ①을 내지 않고 ④로 둔다", async () => {
+    const ask = fakeAsk([
+      { source: "posting", where: "제목", text: "[화성] 생산관리 신입", ...EMPTY },
+      { source: "posting", where: "근무지", text: "근무지: 경기 성남시 분당구", sido: "경기", sigungu: "성남시 분당구", vague: "" },
+    ]);
+
+    const result = await judgePosting(
+      { posting: TWO_PLACES, condition: "location", facts: [HQ], asOf: AS_OF },
+      { ask },
+    );
+
+    expect(result.verdict.code).toBe("NO_EVIDENCE");
+    expect(result.verdict.reason).toBe(
+      "근무지 문장 가운데 AI가 지역을 읽어 내지 못한 것이 있어 판정하지 않았습니다. 아래 문장을 직접 확인해 주세요.",
+    );
+    expect(result.verdict.evidence.map((item) => item.text)).toEqual([
+      "[화성] 생산관리 신입",
+      "근무지: 경기 성남시 분당구",
+    ]);
+    expect(result.dropped).toEqual([]);
+    expect(result.aiFailed).toBe(false);
+  });
+
+  it("성남 문장은 바르게 읽고 부산 문장은 비워 두면 ④로 둔다", async () => {
+    const posting = "근무지: 경기 성남시 분당구\n2공장: 부산 강서구";
+    const ask = fakeAsk([
+      { source: "posting", where: "근무지", text: "근무지: 경기 성남시 분당구", sido: "경기", sigungu: "성남시 분당구", vague: "" },
+      { source: "posting", where: "본문", text: "2공장: 부산 강서구", ...EMPTY },
+    ]);
+
+    const result = await judgePosting(
+      { posting, condition: "location", facts: [HQ], asOf: AS_OF },
+      { ask },
+    );
+
+    expect(result.verdict.code).toBe("NO_EVIDENCE");
+    expect(result.verdict.evidence).toHaveLength(2);
+  });
+
+  it("모든 근무지 문장에 읽은 값이 있으면 엔진이 판정한다", async () => {
+    const ask = fakeAsk([
+      { source: "posting", where: "제목", text: "[화성] 생산관리 신입", sido: "", sigungu: "화성", vague: "" },
+      { source: "posting", where: "근무지", text: "근무지: 경기 성남시 분당구", sido: "경기", sigungu: "성남시 분당구", vague: "" },
+    ]);
+
+    const result = await judgePosting(
+      { posting: TWO_PLACES, condition: "location", facts: [HQ], asOf: AS_OF },
+      { ask },
+    );
+
+    // 엔진이 받았다는 뜻: 이 함수가 만든 ④ 이유가 아니다
+    expect(result.verdict.reason).not.toContain("판정하지 않았습니다");
+  });
+});
+
+describe("공고 판정 — 지역과 본사·협의를 한 문장에 적은 경우", () => {
+  const SITE_HAEUNDAE: CompanyFact = { ...HQ, key: "site_address", value: "부산광역시 해운대구 ○○로 2" };
+  const SITE_BUNDANG: CompanyFact = { ...HQ, key: "site_address", value: "경기도 성남시 분당구 ○○로 3" };
+  const HQ_SENTENCE = "근무지: 부산 해운대구 본사";
+
+  function hqAsk() {
+    return fakeAsk([
+      { source: "posting", where: "근무지", text: HQ_SENTENCE, sido: "부산", sigungu: "해운대구", vague: "본사" },
+    ]);
+  }
+
+  it("'부산 해운대구 본사'인데 공식 본사가 성남 분당이면 ② 불일치다", async () => {
+    const result = await judgePosting(
+      { posting: HQ_SENTENCE, condition: "location", facts: [HQ, SITE_HAEUNDAE], asOf: AS_OF },
+      { ask: hqAsk() },
+    );
+
+    expect(result.verdict.code).toBe("CONFLICT");
+  });
+
+  it("같은 문장인데 공식 본사 주소가 없으면 ④ 근거 부족이다", async () => {
+    const result = await judgePosting(
+      { posting: HQ_SENTENCE, condition: "location", facts: [SITE_HAEUNDAE], asOf: AS_OF },
+      { ask: hqAsk() },
+    );
+
+    expect(result.verdict.code).toBe("NO_EVIDENCE");
+  });
+
+  it("'성남시 분당구, 실제 근무 지역은 협의'면 ④ 근거 부족이다", async () => {
+    const text = "근무지: 경기 성남시 분당구, 실제 근무 지역은 협의";
+    const ask = fakeAsk([
+      { source: "posting", where: "근무지", text, sido: "경기", sigungu: "성남시 분당구", vague: "협의" },
+    ]);
+
+    const result = await judgePosting(
+      { posting: text, condition: "location", facts: [SITE_BUNDANG], asOf: AS_OF },
+      { ask },
+    );
+
+    expect(result.verdict.code).toBe("NO_EVIDENCE");
+  });
+
+  it("한 문장을 둘로 나눠도 근거에는 그 문장이 한 번만 나온다", async () => {
+    const result = await judgePosting(
+      { posting: HQ_SENTENCE, condition: "location", facts: [HQ, SITE_HAEUNDAE], asOf: AS_OF },
+      { ask: hqAsk() },
+    );
+
+    const postingTexts = result.verdict.evidence.filter((item) => item.text === HQ_SENTENCE);
+    expect(postingTexts).toHaveLength(1);
   });
 });

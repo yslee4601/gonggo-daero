@@ -328,3 +328,33 @@ describe("원문 일치 검사 — 신입 지원 가능의 위치", () => {
     expect(dropped).toEqual([{ text: "지원자격: 경력 3년 이상", reason: "bad-value" }]);
   });
 });
+
+describe("원문 일치 검사 — 지역과 본사·협의를 한 문장에 적은 경우", () => {
+  it("지역과 본사가 함께 있으면 같은 문장을 지역 표기와 '본사' 표기 둘로 나눈다", () => {
+    const text = "근무지: 부산 해운대구 본사";
+    const { marks, dropped } = verifyLocation(
+      [{ source: "posting", where: "근무지", text, sido: "부산", sigungu: "해운대구", vague: "본사" }],
+      { posting: text },
+      AS_OF,
+    );
+
+    expect(dropped).toEqual([]);
+    expect(marks).toEqual([
+      { where: "근무지", text, sido: "부산", sigungu: "해운대구", sourceName: "공고 본문(붙여넣은 글)", asOf: AS_OF },
+      { where: "근무지", text, vague: "본사", sourceName: "공고 본문(붙여넣은 글)", asOf: AS_OF },
+    ]);
+  });
+
+  it("지역 값이 지워지고 '협의'만 남으면 나누지 않는다", () => {
+    const text = "근무지: 협의";
+    const { marks } = verifyLocation(
+      [{ source: "posting", where: "근무지", text, sido: "서울", sigungu: "", vague: "협의" }],
+      { posting: text },
+      AS_OF,
+    );
+
+    expect(marks).toHaveLength(1);
+    expect(marks[0].vague).toBe("협의");
+    expect(marks[0]).not.toHaveProperty("sido");
+  });
+});

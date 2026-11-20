@@ -5,9 +5,10 @@
  * AI가 실패하거나 틀린 답을 내면 ④ 근거 부족으로 두고 그 사실을 알린다. 추측으로 채우지 않는다.
  * 서버에서만 부른다 (deps.ask가 실제 AI 호출이면 키가 필요하다).
  */
-import type { CompanyFact, Verdict } from "@/types";
+import type { CompanyFact, Evidence, Verdict } from "@/types";
 import { judgeEntry } from "@/engine/entry";
 import { judgeLocation } from "@/engine/location";
+import type { LocationMark } from "@/engine/location";
 import { postingEvidence } from "@/engine/marks";
 import type { AskModel } from "./ai/client";
 import { extractCandidates } from "./ai/extract";
@@ -52,8 +53,8 @@ export const MAX_TEXT_LENGTH = 12_000;
 const TOO_LONG_REASON =
   "붙여넣은 글이 너무 깁니다. 채용공고 본문만 붙여 넣어 주세요. 글을 읽지 않아 근거 부족으로 두었습니다.";
 
-const VALUE_REMOVED_REASON =
-  "AI가 근무지 문장의 지역을 정확히 읽지 못해 판정하지 않았습니다. 아래 문장을 직접 확인해 주세요.";
+const UNREAD_PLACE_REASON =
+  "근무지 문장 가운데 AI가 지역을 읽어 내지 못한 것이 있어 판정하지 않았습니다. 아래 문장을 직접 확인해 주세요.";
 
 const AI_FAILED_REASON =
   "AI가 공고를 읽지 못했습니다. 잠시 뒤 다시 시도해 주세요. 공고 문장 없이는 판정할 수 없어 근거 부족으로 두었습니다.";
@@ -76,14 +77,16 @@ function judge(
     return { verdict: judgeEntry(marks), dropped };
   }
   const { marks, dropped } = verifyLocation(candidates, texts, input.asOf);
-  // 문장에 없는 지역 값을 지운 문장이 있으면 엔진을 부르지 않는다.
-  // 엔진은 값이 없는 문장을 빼고 보므로, 남은 문장만으로 잘못된 ①이 나올 수 있다.
-  if (dropped.some((item) => item.reason === "value-not-in-text")) {
+  // 지역을 읽어 내지 못한 근무지 문장이 있으면 엔진을 부르지 않는다.
+  // - 문장에 없는 지역 값을 지운 경우
+  // - AI가 시·도, 시·군·구, 본사·협의를 모두 비워 둔 경우
+  // 엔진은 값이 하나도 없는 문장을 빼고 보므로, 남은 문장만으로 잘못된 ①이 나올 수 있다.
+  if (dropped.some((item) => item.reason === "value-not-in-text") || marks.some(hasNoPlace)) {
     return {
       verdict: {
         condition: "location",
         code: "NO_EVIDENCE",
-        reason: VALUE_REMOVED_REASON,
+        reason: UNREAD_PLACE_REASON,
         evidence: marks.map(postingEvidence),
         questions: [FALLBACK_QUESTIONS.location],
         aiWritten: [],
@@ -92,6 +95,36 @@ function judge(
     };
   }
   return { verdict: judgeLocation(marks, input.facts ?? []), dropped };
+}
+
+/** 시·도, 시·군·구, 본사·협의가 하나도 없는 근무지 문장 */
+function hasNoPlace(mark: LocationMark): boolean {
+  return mark.sido === undefined && mark.sigungu === undefined && mark.vague === undefined;
+}
+
+/**
+ * 같은 문장(같은 글, 같은 출처)이 근거에 두 번 나오지 않게 한다. 순서는 지킨다.
+ * verify.ts가 '지역 + 본사'를 한 문장에서 두 표기로 나누기 때문에 생긴다.
+ */
+function withoutDuplicateEvidence(verdict: Verdict): Verdict {
+  const seen = new Set<string>();
+  const evidence: Evidence[] = [];
+  for (const item of verdict.evidence) {
+    const key = JSON.stringify([item.text, item.sourceName]);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    evidence.push(item);
+  }
+  return { ...verdict, evidence };
+}
+
+function judgeDeduped(
+  input: JudgePostingInput,
+  candidates: readonly unknown[],
+  texts: SourceTexts,
+): { verdict: Verdict; dropped: Dropped[] } {
+  const { verdict, dropped } = judge(input, candidates, texts);
+  return { verdict: withoutDuplicateEvidence(verdict), dropped };
 }
 
 export async function judgePosting(
@@ -110,7 +143,7 @@ export async function judgePosting(
 
   // 빈 공고는 AI에 묻지 않는다. 엔진이 '문장을 찾지 못했다'고 판정한다.
   if (posting.text.trim() === "") {
-    return { ...judge(input, [], texts), masked, aiFailed: false, tooLong: false };
+    return { ...judgeDeduped(input, [], texts), masked, aiFailed: false, tooLong: false };
   }
 
   const noEvidence = (reason: string): Verdict => ({
@@ -141,5 +174,5 @@ export async function judgePosting(
     };
   }
 
-  return { ...judge(input, candidates, texts), masked, aiFailed: false, tooLong: false };
+  return { ...judgeDeduped(input, candidates, texts), masked, aiFailed: false, tooLong: false };
 }

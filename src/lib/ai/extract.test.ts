@@ -87,6 +87,12 @@ describe("AI 요청 만들기 — 조건별 틀", () => {
     expect(request.system).toContain("연봉 협의");
   });
 
+  it("근무지는 같은 문장에 지역 이름이 있어도 본사·협의를 vague에 적으라고 한다", () => {
+    const { system } = buildExtractRequest("location", { posting: POSTING });
+
+    expect(system).toContain("같은 문장에 지역 이름이 함께 적혀 있어도");
+  });
+
   it("근무지 틀은 모든 값을 반드시 채우게 하고, 없는 값은 빈 글자로 두게 한다", () => {
     const request = buildExtractRequest("location", { posting: POSTING });
 

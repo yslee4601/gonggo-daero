@@ -187,3 +187,23 @@ describe("연락처 가리기 — 검토에서 찾은 빈틈", () => {
     expect(result.counts.phone).toBe(0);
   });
 });
+
+describe("연락처 가리기 — 대표번호 뒤 쉼표", () => {
+  it("대표번호 뒤에 목록 쉼표가 오면 번호를 가린다", () => {
+    const result = maskContacts("연락처: 1588-0000, 이메일: hr@example.com");
+
+    expect(result.text).toBe("연락처: [전화번호], 이메일: [이메일]");
+    expect(result.counts.phone).toBe(1);
+  });
+
+  it("쉼표 뒤에 띄어쓰기 없이 글이 와도 가린다", () => {
+    expect(maskContacts("1600-0000,문의").text).toBe("[전화번호],문의");
+  });
+
+  it.each(["연봉 1800-2400,000원", "1600 2000,000원"])(
+    "쉼표 바로 뒤에 숫자가 오는 '%s'은 금액으로 보고 그대로 둔다",
+    (text) => {
+      expect(maskContacts(text).text).toBe(text);
+    },
+  );
+});
