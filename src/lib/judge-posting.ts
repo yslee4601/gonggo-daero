@@ -93,13 +93,16 @@ function judge(
     return { verdict: judgeEmployment(marks), dropped };
   }
   const { marks, dropped } = verifyLocation(candidates, texts, input.asOf);
-  // 한 문장에 지역을 여러 곳 적었으면 엔진에 넘기지 않는다. 엔진의 불일치 규칙은 문장마다 한 곳을
-  // 말한다고 보고 서로 견주기 때문에, 그대로 넘기면 한 문장 안의 지역끼리 '서로 다르다'는 틀린 ②가 나온다.
-  const list = placesListedInOneSentence(marks);
+  const facts = input.facts ?? [];
+
+  // 1. AI가 한 문장을 지역마다 나눠 답했으면, 그 문장은 여러 곳을 적은 문장이다. 엔진에 넘기지 않는다.
+  //    엔진의 불일치 규칙은 문장마다 한 곳을 말한다고 보고 서로 견주기 때문에, 그대로 넘기면
+  //    한 문장 안의 지역끼리 '서로 다르다'는 틀린 ②가 나온다.
+  const list = placesAnsweredApart(marks);
   if (list) {
     // 여러 곳을 적은 문장을 빼고도 다른 문장들이 서로 어긋나면, 그 불일치(②)는 그대로 알린다.
     const others = marks.filter((mark) => !list.sentences.has(sentenceKey(mark)));
-    const othersVerdict = judgeLocation(others, input.facts ?? []);
+    const othersVerdict = judgeLocation(others, facts);
     if (othersVerdict.code === "CONFLICT") return { verdict: othersVerdict, dropped };
 
     const listed = list.places;
@@ -116,15 +119,41 @@ function judge(
       dropped,
     };
   }
-  const engineVerdict = judgeLocation(marks, input.facts ?? []);
-  // 지역을 읽어 내지 못한 근무지 문장이 있으면 엔진의 판정을 쓰지 않고 ④로 둔다.
-  // - 문장에 없는 지역 값을 지운 경우
-  // - AI가 시·도, 시·군·구, 본사·협의를 모두 비워 둔 경우
-  // 엔진은 값이 하나도 없는 문장을 빼고 보므로, 남은 문장만으로 잘못된 ①이 나올 수 있다.
-  // 다만 읽은 지역끼리 이미 어긋나면(②) 그대로 둔다. 엔진도 불일치를 '못 읽은 문장'보다 먼저 본다.
+
+  const engineVerdict = judgeLocation(marks, facts);
+  // 불일치(②)는 가장 먼저 알린다. 아래의 두 검사는 ②를 가리지 않는다.
+  if (engineVerdict.code === "CONFLICT") return { verdict: engineVerdict, dropped };
+
+  // 2. 지역을 읽어 내지 못한 근무지 문장이 있으면 엔진의 판정을 쓰지 않고 ④로 둔다.
+  //    - 문장에 없는 지역 값을 지운 경우
+  //    - AI가 시·도, 시·군·구, 본사·협의를 모두 비워 둔 경우
+  //    엔진은 값이 하나도 없는 문장을 빼고 보므로, 남은 문장만으로 잘못된 ①이 나올 수 있다.
   const unreadPlace =
     dropped.some((item) => item.reason === "value-not-in-text") || marks.some(hasNoPlace);
-  if (unreadPlace && engineVerdict.code !== "CONFLICT") {
+
+  // 3. AI가 한 곳만 답했어도, 문장에 시·도 이름이 둘 이상 적혀 있으면 ①을 내지 않는다.
+  //    AI가 지시문을 따르지 않아도 틀린 ①이 나오지 않게 하는 코드 쪽 검사다.
+  //    이 검사는 문장을 판정에서 빼지 않는다. 그래서 다른 문장과의 불일치(②)는 위에서 그대로 나온다.
+  //    통근 설명('서울 강남역에서 20분')처럼 근무지가 아닌 시·도가 적힌 문장도 여기에 걸려 ④가 된다.
+  if (engineVerdict.code === "CONFIRMED" || unreadPlace) {
+    const written = severalSidosWritten(marks);
+    if (written) {
+      return {
+        verdict: {
+          condition: "location",
+          code: "NO_EVIDENCE",
+          reason: `공고의 근무지 문장에 시·도 이름이 여러 개 적혀 있습니다(${written.join(", ")}). 일하는 곳이 한 곳인지 확인할 수 없어 확정하지 않았습니다. 아래 문장을 직접 확인해 주세요.`,
+          // 무엇과 견주다 멈췄는지 보이게, 엔진이 본 근거(공고 문장과 공식 주소)를 그대로 둔다.
+          evidence: unreadPlace ? marks.map(postingEvidence) : engineVerdict.evidence,
+          questions: [`근무지 문장에 적힌 ${written.join(", ")} 가운데 실제로 일하는 곳은 어디인가요?`],
+          aiWritten: [],
+        },
+        dropped,
+      };
+    }
+  }
+
+  if (unreadPlace) {
     return {
       verdict: {
         condition: "location",
@@ -145,60 +174,87 @@ function sentenceKey(mark: LocationMark): string {
   return JSON.stringify([mark.sourceName, mark.text]);
 }
 
-/**
- * 문장에 글자로 적힌 시·도 (적힌 순서, 겹치지 않게). AI가 준 값과 상관없이 코드가 찾는다.
- * 낱말 하나가 통째로 시·도 이름일 때만 센다. '서울가나다병원'의 '서울', '경기도 광주시'의 '광주시'는 세지 않는다.
- */
-function sidosWrittenIn(text: string): string[] {
-  const found: string[] = [];
-  for (const word of text.split(/[^가-힣]+/)) {
-    const sido = normalizeSido(word);
-    if (sido === undefined) continue;
-    const current = currentSido(sido);
-    if (!found.includes(current)) found.push(current);
+/** 시·도 이름 뒤에 붙을 수 있는 조사 (긴 것부터). '로'는 '세종로' 같은 길 이름 때문에 넣지 않는다. */
+const PARTICLES = ["이나", "이랑", "하고", "에서", "과", "와", "나", "랑", "및", "의", "은", "는", "이", "가", "을", "를", "도"];
+
+/** 낱말이 시·도 이름이면(조사가 붙어 있어도) 적힌 이름을 돌려준다. '서울과' → '서울', '경기도' → '경기도' */
+function writtenSidoOf(word: string): string | undefined {
+  if (normalizeSido(word) !== undefined) return word;
+  for (const particle of PARTICLES) {
+    if (!word.endsWith(particle)) continue;
+    const stem = word.slice(0, -particle.length);
+    if (normalizeSido(stem) !== undefined) return stem;
   }
-  return found;
+  return undefined;
 }
 
 /**
- * 한 문장에 서로 다른 지역이 둘 이상 적혀 있으면, 그런 문장들(sentences)과
- * 그 가운데 첫 문장의 지역 이름(places, 적힌 순서)을 돌려준다. 그런 문장이 없으면 undefined.
+ * 문장에 글자로 적힌 시·도 이름 (적힌 그대로, 적힌 순서, 같은 시·도는 한 번만).
+ * AI가 준 값과 상관없이 코드가 찾는다.
  *
- * 두 가지로 찾는다.
- * 1. AI가 한 문장을 지역마다 나눠 답한 경우 ('인천, 부산, 강원' → 후보 셋. 실제 호출에서 확인).
- *    '경기'와 '경기 성남시 분당구'처럼 어긋나지 않는 표기는 여러 곳으로 세지 않는다.
- * 2. AI가 첫 지역 하나만 답했거나 값을 비워 둔 경우에도, 문장에 시·도 이름이 둘 이상 적혀 있으면
- *    여러 곳으로 본다. AI가 지시문을 따르지 않아도 틀린 ①이 나오지 않게 하는 코드 쪽 검사다.
- *    시·도 없이 시·군·구만 나열한 문장('성남시, 수원시')은 이 검사로는 찾지 못한다.
+ * - 낱말 하나가 통째로(또는 조사만 붙어) 시·도 이름일 때만 센다.
+ *   '서울가나다병원'의 '서울', '경기도 광주시'의 '광주시', '세종로'의 '세종'은 세지 않는다.
+ * - '경기 광주'의 '광주'는 경기도 광주시를 줄여 쓴 것이라 세지 않는다.
+ * - 같은 시·도인지는 지금의 시·도로 견준다 ('광주'와 '전남'은 2026-07-01부터 한 시·도다).
+ */
+export function sidosWrittenIn(text: string): string[] {
+  const written: string[] = [];
+  const seen: string[] = [];
+  let previous: string | undefined;
+  for (const word of text.split(/[^가-힣]+/)) {
+    if (word === "") continue;
+    const name = writtenSidoOf(word);
+    const sido = name === undefined ? undefined : normalizeSido(name);
+    const afterGyeonggi = previous === "경기";
+    previous = sido;
+    if (name === undefined || sido === undefined) continue;
+    if (sido === "광주" && afterGyeonggi) continue;
+    const current = currentSido(sido);
+    if (seen.includes(current)) continue;
+    seen.push(current);
+    written.push(name);
+  }
+  return written;
+}
+
+/** 근무지 문장 가운데 시·도 이름이 둘 이상 적힌 첫 문장의 시·도 이름들. 없으면 undefined. */
+function severalSidosWritten(marks: LocationMark[]): string[] | undefined {
+  for (const mark of marks) {
+    const written = sidosWrittenIn(mark.text);
+    if (written.length >= 2) return written;
+  }
+  return undefined;
+}
+
+/**
+ * AI가 한 문장을 지역마다 나눠 답한 경우 ('인천, 부산, 강원' → 후보 셋. 실제 호출에서 확인),
+ * 그런 문장들(sentences)과 그 가운데 첫 문장의 지역 이름(places, 적힌 순서)을 돌려준다. 없으면 undefined.
  *
  * 같은 출처의 같은 문장에서 나온 표기만 한 문장으로 묶는다. 기준 공고와 두 번째 게시본은 묶지 않는다.
+ * '경기'와 '경기 성남시 분당구'처럼 어긋나지 않는 표기는 여러 곳으로 세지 않는다.
  */
-function placesListedInOneSentence(
+function placesAnsweredApart(
   marks: LocationMark[],
 ): { places: string[]; sentences: Set<string> } | undefined {
-  const bySentence = new Map<string, { text: string; regions: Region[] }>();
+  const bySentence = new Map<string, Region[]>();
   for (const mark of marks) {
-    const key = sentenceKey(mark);
-    const sentence = bySentence.get(key) ?? { text: mark.text, regions: [] };
-    bySentence.set(key, sentence);
     const hasValue = Boolean(mark.sido?.trim() || mark.sigungu?.trim());
-    // 읽지 못한 값은 지역으로 세지 않는다. 엔진과 아래의 '지역을 읽지 못함' 검사가 ④로 둔다.
-    if (hasValue && canReadRegion(mark.sido, mark.sigungu)) {
-      sentence.regions.push(regionOf(mark.sido, mark.sigungu));
-    }
+    // 읽지 못한 값은 지역으로 세지 않는다. 엔진과 '지역을 읽지 못함' 검사가 ④로 둔다.
+    if (!hasValue || !canReadRegion(mark.sido, mark.sigungu)) continue;
+    const key = sentenceKey(mark);
+    const regions = bySentence.get(key) ?? [];
+    regions.push(regionOf(mark.sido, mark.sigungu));
+    bySentence.set(key, regions);
   }
   let places: string[] | undefined;
   const sentences = new Set<string>();
-  for (const [key, { text, regions }] of bySentence) {
-    const answeredApart = regions.some((a, i) =>
+  for (const [key, regions] of bySentence) {
+    const apart = regions.some((a, i) =>
       regions.slice(i + 1).some((b) => compareRegions(a, b).relation === "different"),
     );
-    const written = sidosWrittenIn(text);
-    if (!answeredApart && written.length < 2) continue;
+    if (!apart) continue;
     sentences.add(key);
-    places ??= answeredApart
-      ? [...new Set(regions.map(describeRegion))]
-      : written.map((sido) => describeRegion({ sido }));
+    places ??= [...new Set(regions.map(describeRegion))];
   }
   return places ? { places, sentences } : undefined;
 }
