@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { resolveRequest, isSameSnapshot } from './request.cjs';
 
 function fixture({ event = 'pull_request', privateRepo = true, headRepo,
-  permission = 'write', state = 'open', draft = false, body = '@codex review', inputs } = {}) {
+  permission = 'write', state = 'open', draft = false, body = '@codex review', inputs, baseRef = 'main' } = {}) {
   const repo = { full_name: 'yslee4601/gonggo-daero', private: privateRepo };
   const context = {
     repo: { owner: 'yslee4601', repo: 'gonggo-daero' }, actor: 'HyunJuneKang', eventName: event,
@@ -24,7 +24,7 @@ function fixture({ event = 'pull_request', privateRepo = true, headRepo,
     pulls: { get: async () => ({ data: {
       state, draft, user: { login: 'yslee4601' },
       head: { sha: 'a'.repeat(40), repo: { full_name: headRepo ?? repo.full_name } },
-      base: { sha: 'b'.repeat(40) },
+      base: { sha: 'b'.repeat(40), ref: baseRef },
     } }) },
   } };
   return { context, github, checkedUsers };
@@ -32,7 +32,9 @@ function fixture({ event = 'pull_request', privateRepo = true, headRepo,
 
 test('internal private PR from current writers can request a review', async () => {
   const f = fixture();
-  assert.deepEqual(await resolveRequest(f), { number: '4', head: 'a'.repeat(40), base: 'b'.repeat(40) });
+  assert.deepEqual(await resolveRequest(f), {
+    number: '4', head: 'a'.repeat(40), base: 'b'.repeat(40), base_ref: 'main',
+  });
   assert.ok(f.checkedUsers.includes('yslee4601'));
   assert.ok(f.checkedUsers.includes('HyunJuneKang'));
 });
@@ -72,7 +74,7 @@ test('manual requests accept a PR number and reject invalid inputs', async () =>
 
 test('an unchanged base and head remains eligible to execute and publish', async () => {
   const request = await resolveRequest(fixture());
-  assert.equal(isSameSnapshot(request, { head: 'a'.repeat(40), base: 'b'.repeat(40) }), true);
+  assert.equal(isSameSnapshot(request, { head: 'a'.repeat(40), base: 'b'.repeat(40), base_ref: 'main' }), true);
 });
 test('retargeting without a new head invalidates the reviewed diff', async () => {
   const original = await resolveRequest(fixture());
@@ -84,8 +86,23 @@ test('new commits invalidate a review even when the base is unchanged', async ()
   assert.equal(isSameSnapshot({ ...original, head: 'c'.repeat(40) }, original), false);
 });
 test('missing or invalid snapshots cannot pass the freshness check', () => {
-  const original = { head: 'a'.repeat(40), base: 'b'.repeat(40) };
+  const original = { head: 'a'.repeat(40), base: 'b'.repeat(40), base_ref: 'main' };
   assert.equal(isSameSnapshot(null, original), false);
   assert.equal(isSameSnapshot(original, undefined), false);
   assert.equal(isSameSnapshot({ head: 'a', base: 'b' }, { head: 'a', base: 'b' }), false);
+});
+
+test('retargeting to a different branch with identical SHAs invalidates the snapshot', async () => {
+  const main = await resolveRequest(fixture());
+  const release = await resolveRequest(fixture({ baseRef: 'release' }));
+  assert.equal(main.head, release.head);
+  assert.equal(main.base, release.base);
+  assert.equal(isSameSnapshot(release, main), false);
+});
+test('a missing target branch fails closed', async () => {
+  assert.equal(await resolveRequest(fixture({ baseRef: '' })), null);
+  const original = await resolveRequest(fixture());
+  const missing = { ...original, base_ref: undefined };
+  assert.equal(isSameSnapshot(missing, original), false);
+  assert.equal(isSameSnapshot(original, missing), false);
 });

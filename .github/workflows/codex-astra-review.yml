@@ -32,6 +32,7 @@ jobs:
       number: ${{ steps.request.outputs.number }}
       head: ${{ steps.request.outputs.head }}
       base: ${{ steps.request.outputs.base }}
+      base_ref: ${{ steps.request.outputs.base_ref }}
     steps:
       - name: Load runner code from the default branch
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -76,11 +77,13 @@ jobs:
         env:
           REVIEW_HEAD: ${{ needs.prepare.outputs.head }}
           REVIEW_BASE: ${{ needs.prepare.outputs.base }}
+          REVIEW_BASE_REF: ${{ needs.prepare.outputs.base_ref }}
         with:
           script: |
             const { resolveRequest, isSameSnapshot } = require('./runner-code/.github/codex/request.cjs');
             const request = await resolveRequest({ github, context });
-            const expected = { head: process.env.REVIEW_HEAD, base: process.env.REVIEW_BASE };
+            const expected = { head: process.env.REVIEW_HEAD, base: process.env.REVIEW_BASE,
+              base_ref: process.env.REVIEW_BASE_REF };
             core.setOutput('current', isSameSnapshot(request, expected) ? 'true' : 'false');
       - name: Load PR for reading
         if: steps.current.outputs.current == 'true'
@@ -105,6 +108,7 @@ jobs:
           REVIEW_NUMBER: ${{ needs.prepare.outputs.number }}
           REVIEW_HEAD: ${{ needs.prepare.outputs.head }}
           REVIEW_BASE: ${{ needs.prepare.outputs.base }}
+          REVIEW_BASE_REF: ${{ needs.prepare.outputs.base_ref }}
           REVIEW_FILE: ${{ steps.codex.outputs.review_file }}
         with:
           script: |
@@ -114,8 +118,9 @@ jobs:
             const { data: repo } = await github.rest.repos.get(context.repo);
             if (!repo.private) throw new Error('Subscription CI is private-repository only.');
             const { data: pr } = await github.rest.pulls.get({ ...context.repo, pull_number: number });
-            const current = { head: pr.head.sha, base: pr.base.sha };
-            const expected = { head: process.env.REVIEW_HEAD, base: process.env.REVIEW_BASE };
+            const current = { head: pr.head.sha, base: pr.base.sha, base_ref: pr.base.ref };
+            const expected = { head: process.env.REVIEW_HEAD, base: process.env.REVIEW_BASE,
+              base_ref: process.env.REVIEW_BASE_REF };
             if (pr.state !== 'open' || !isSameSnapshot(current, expected)) {
               core.notice('PR changed during review; the old result was not posted.');
               return;
