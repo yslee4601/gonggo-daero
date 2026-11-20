@@ -30,6 +30,25 @@ npm run build      # 배포용 빌드
 
 키 같은 비밀값은 코드에 적지 않습니다. 내 컴퓨터에서는 `.env.local`에, 배포할 때는 Vercel 환경변수에 넣습니다. `.env`로 시작하는 파일은 저장소에 올라가지 않습니다.
 
+## PR 자동 검사 (P5)
+
+PR의 Checks에서 `Tests`, `Secret scan`, `License inventory`를 확인합니다.
+테스트·린트·타입 검사, 병합 커밋을 포함한 전체 이력의 비밀값 검사,
+직접·하위 의존성과 개발 도구의 허가 조건 목록을 각각 실행합니다.
+라이선스 표는 `License inventory` 작업 요약과 `p5-license-inventory` 첨부 파일에 있습니다(14일 보관).
+첨부에는 사람이 읽는 `licenses.md`와 CycloneDX 형식의 `licenses.cdx.json`이 들어갑니다.
+
+```bash
+npm run licenses:report
+gitleaks git --no-banner --redact --log-opts="--all --diff-merges=first-parent" .
+```
+
+목록은 설치된 패키지의 `package.json` 선언을 기준으로 하며, `WITH`·`AND`·`OR` 조건을 보존합니다.
+`UNKNOWN`은 검사를 실패시키고, 복합 조건과 기본 목록 밖의 허가 조건은 `사람 확인 필요`로 표시합니다.
+목록 생성은 사용 승인이 아니며 원문·배포 조건은 사람이 확인합니다.
+운영체제별 선택 의존성 때문에 로컬과 Linux CI의 패키지 수는 다를 수 있습니다.
+생성된 `artifacts/` 파일은 커밋하지 않습니다.
+
 ## Credits / Licenses
 
 쓴 라이브러리와 데이터의 출처, 허가 조건은 [docs/THIRD_PARTY.md](docs/THIRD_PARTY.md)에 모읍니다.

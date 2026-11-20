@@ -1,10 +1,35 @@
-import { describe, expect, it } from 'vitest';
-import { renderLicenseReport } from './license-report.mjs';
+import { afterEach, describe, expect, it } from 'vitest';
+import { mkdirSync, mkdtempSync, realpathSync, writeFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { basename, dirname, join } from 'node:path';
+import { renderLicenseReport, withDeclaredLicenses } from './license-report.mjs';
 
 function bom(components) {
   return { bomFormat: 'CycloneDX', components };
 }
 const mit = { name: 'example-library', version: '1.0.0', licenses: [{ license: { id: 'MIT' } }] };
+const tempRoots = [];
+afterEach(() => {
+  for (const root of tempRoots.splice(0)) {
+    const actual = realpathSync(root);
+    if (dirname(actual) !== realpathSync(tmpdir()) || !basename(actual).startsWith('gonggo-license-test-')) {
+      throw new Error('Unexpected temporary test directory; cleanup refused.');
+    }
+    rmSync(actual, { recursive: true, force: true });
+  }
+});
+function installed(manifests) {
+  const root = mkdtempSync(join(tmpdir(), 'gonggo-license-test-'));
+  tempRoots.push(root);
+  const packages = {};
+  for (const [location, manifest] of Object.entries(manifests)) {
+    mkdirSync(join(root, location), { recursive: true });
+    writeFileSync(join(root, location, 'package.json'), JSON.stringify(manifest));
+    packages[location] = { version: manifest.version };
+  }
+  writeFileSync(join(root, 'package-lock.json'), JSON.stringify({ packages }));
+  return root;
+}
 
 describe('라이브러리 허가 조건 목록', () => {
   it('개발 도구와 하위 의존성의 버전·출처를 함께 남긴다', () => {
@@ -37,5 +62,35 @@ describe('라이브러리 허가 조건 목록', () => {
     expect(() => renderLicenseReport(bom([]))).toThrow();
     expect(() => renderLicenseReport({})).toThrow();
     expect(() => renderLicenseReport(bom([{ ...mit, version: undefined }]))).toThrow();
+  });
+  it('설치 manifest의 WITH 예외를 Markdown과 SBOM 모두에 복원한다', () => {
+    const root = installed({ 'node_modules/example-library': {
+      name: mit.name, version: mit.version, license: 'Apache-2.0 WITH LLVM-exception',
+    } });
+    const truncated = bom([{ ...mit, licenses: [{ license: { id: 'Apache-2.0' } }] }]);
+    const corrected = withDeclaredLicenses(truncated, root);
+    expect(corrected.components[0].licenses).toEqual([{ expression: 'Apache-2.0 WITH LLVM-exception' }]);
+    expect(renderLicenseReport(corrected).markdown).toContain('Apache-2.0 WITH LLVM-exception');
+    expect(renderLicenseReport(corrected).needsReview).toBe(1);
+  });
+  it('설치 manifest에 라이선스가 없으면 SBOM 값으로 추측하지 않는다', () => {
+    const root = installed({ 'node_modules/example-library': { name: mit.name, version: mit.version } });
+    expect(renderLicenseReport(withDeclaredLicenses(bom([mit]), root)).unknown).toBe(1);
+  });
+  it('중첩 설치된 서로 다른 버전의 라이선스를 구분한다', () => {
+    const root = installed({
+      'node_modules/example-library': { name: mit.name, version: '1.0.0', license: 'MIT' },
+      'node_modules/parent/node_modules/example-library': { name: mit.name, version: '2.0.0', license: 'ISC' },
+    });
+    const corrected = withDeclaredLicenses(bom([mit, { ...mit, version: '2.0.0' }]), root);
+    expect(corrected.components[1].licenses).toEqual([{ license: { name: 'ISC' } }]);
+  });
+  it('설치 원본이 없거나 같은 버전의 선언이 다르면 실패한다', () => {
+    const root = installed({
+      'node_modules/example-library': { name: mit.name, version: mit.version, license: 'MIT' },
+      'node_modules/parent/node_modules/example-library': { name: mit.name, version: mit.version, license: 'ISC' },
+    });
+    expect(() => withDeclaredLicenses(bom([mit]), root)).toThrow('서로 다릅니다');
+    expect(() => withDeclaredLicenses(bom([mit]), installed({}))).toThrow('설치 원본');
   });
 });

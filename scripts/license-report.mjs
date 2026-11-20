@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { isAbsolute, relative, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const permissive = new Set([
@@ -11,6 +11,50 @@ const permissive = new Set([
 function cell(value) {
   return String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;')
     .replaceAll('>', '&gt;').replaceAll('|', '\\|').replace(/[\r\n]+/g, ' ');
+}
+
+// npm's CycloneDX conversion can drop standalone SPDX WITH exceptions.
+// Read the original declarations instead of trying to reconstruct the lost text.
+export function withDeclaredLicenses(sbom, root = process.cwd()) {
+  const project = realpathSync(root);
+  const lock = JSON.parse(readFileSync(resolve(project, 'package-lock.json'), 'utf8'));
+  if (!lock.packages || !Array.isArray(sbom?.components)) {
+    throw new Error('설치 패키지와 SBOM을 대조할 수 없습니다.');
+  }
+  const declarations = new Map();
+  for (const location of Object.keys(lock.packages)) {
+    if (!location.startsWith('node_modules/')) continue;
+    const manifestPath = resolve(project, location, 'package.json');
+    const local = relative(project, manifestPath);
+    if (isAbsolute(local) || local === '..' || local.startsWith('..' + sep)) {
+      throw new Error('저장소 밖의 패키지 경로는 읽지 않습니다.');
+    }
+    if (!existsSync(manifestPath)) continue; // Optional packages for another OS.
+    const actual = relative(project, realpathSync(manifestPath));
+    if (isAbsolute(actual) || actual === '..' || actual.startsWith('..' + sep)) {
+      throw new Error('저장소 밖을 가리키는 패키지는 읽지 않습니다.');
+    }
+    const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
+    const raw = manifest.license != null ? [manifest.license] : manifest.licenses ?? [];
+    const licenses = raw.map(value => typeof value === 'string' ? value : value?.type)
+      .filter(value => typeof value === 'string' && value.trim()).map(value => value.trim());
+    const key = JSON.stringify([manifest.name, manifest.version]);
+    if (declarations.has(key) && JSON.stringify(declarations.get(key)) !== JSON.stringify(licenses)) {
+      throw new Error(`같은 패키지 버전의 허가 조건 선언이 서로 다릅니다: ${manifest.name}`);
+    }
+    declarations.set(key, licenses);
+  }
+  return { ...sbom, components: sbom.components.map(component => {
+    const key = JSON.stringify([component.name, component.version]);
+    if (!declarations.has(key)) {
+      throw new Error(`설치 원본을 확인하지 못한 패키지: ${component.name}@${component.version}`);
+    }
+    return { ...component, licenses: declarations.get(key).map(declaration => {
+      if (/\b(?:AND|OR|WITH)\b/.test(declaration)) return { expression: declaration };
+      const knownId = component.licenses?.some(item => item.license?.id === declaration);
+      return { license: knownId ? { id: declaration } : { name: declaration } };
+    }) };
+  }) };
 }
 
 export function renderLicenseReport(sbom) {
@@ -63,7 +107,7 @@ function main() {
   if (result.error || result.status !== 0) {
     throw new Error(`npm SBOM 생성 실패: ${result.stderr || result.error?.message || result.status}`);
   }
-  const sbom = JSON.parse(result.stdout);
+  const sbom = withDeclaredLicenses(JSON.parse(result.stdout));
   const report = renderLicenseReport(sbom);
   mkdirSync('artifacts', { recursive: true });
   writeFileSync('artifacts/licenses.cdx.json', JSON.stringify(sbom, null, 2) + '\n');

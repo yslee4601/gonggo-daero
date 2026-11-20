@@ -33,7 +33,7 @@
 직접·하위 의존성의 자동 허가 조건 목록은 PR의 `License inventory` 작업 요약과
 `p5-license-inventory` 첨부 파일에서 확인한다. 생성에는
 [npm 내장 SBOM 명령](https://docs.npmjs.com/cli/v11/commands/npm-sbom/)을 사용한다.
-자료 범위와 사람이 확인할 항목은 [P5_CI.md](P5_CI.md)에 적었다.
+자료 범위와 사람이 확인할 항목은 [README의 PR 자동 검사](../README.md#pr-자동-검사-p5)에 적었다.
 
 ## 외부 데이터·API
 

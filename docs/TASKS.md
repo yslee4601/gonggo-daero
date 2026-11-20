@@ -33,7 +33,7 @@
 P5 자동 검사 구성은 별도 [PR #7](https://github.com/yslee4601/gonggo-daero/pull/7)에 올렸다.
 GitHub에서 Tests·Secret scan·License inventory 세 작업의 성공과 보고서 첨부를 확인했다.
 main에 합치기는 사람이 한다.
-실행 결과와 허가 조건 목록을 읽는 방법은 [P5_CI.md](P5_CI.md)에 있다.
+실행 결과와 허가 조건 목록을 읽는 방법은 [README의 PR 자동 검사](../README.md#pr-자동-검사-p5)에 있다.
 CodeRabbit·Codex 자동 리뷰 설정은 이 세 검사의 완료 기준에 포함하지 않는다.
 
 | 번호 | 사람 | AI | 할 일 | 끝났다는 기준 |
