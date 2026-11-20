@@ -83,7 +83,53 @@ const LOCATION_WHERE: readonly string[] = ["제목", "근무지", "본문"];
 const VAGUE: readonly string[] = ["본사", "협의"];
 const EMPLOYMENT_WHERE: readonly string[] = ["제목", "고용형태", "본문"];
 const EMPLOYMENT_VALUES: readonly string[] = ["정규직", "계약직", "인턴", "기타", "표기없음"];
+/** AI가 답할 수 있는 전환 값. '없음'(전환이 없다고 적힌 문장)은 AI의 답이 아니라 코드가 문장에서 읽는다. */
 const CONVERSIONS: readonly string[] = ["기준있음", "기준없음"];
+
+/** '전환' 바로 뒤에 오는, 전환이 없다는 말. '~하는 경우'처럼 조건을 다는 말은 넣지 않았다. */
+const NO_CONVERSION_AFTER = new RegExp(
+  "^형?\\s*(?:은|는|이|과|와|도|의|에)?\\s*(?:" +
+    [
+      "해당\\s*(?:사항\\s*)?(?:이\\s*)?없", // 해당없음, 해당 사항 없음
+      "해당\\s*(?:되|하)지\\s*않", // 해당되지 않음
+      "없(?:음|습니다|으며|다|고|는(?!\\s*경우))", // 없음, 없는 (없는 경우는 아님)
+      "불가(?!\\s*(?:한\\s*경우|할\\s*경우|시))", // 불가 (불가한 경우는 아님)
+      "(?:되|하)지\\s*않(?:음|습니다|으며|는다|고|는(?!\\s*경우))", // 되지 않습니다
+      "미해당",
+      "대상\\s*(?:이\\s*)?아(?:님|닙니다|닌)", // 대상 아님
+      "(?:예정|계획)\\s*(?:이|은)?\\s*없", // 계획 없음
+      "무관",
+      "아(?:님|닙니다|닌)", // 전환형이 아닌
+    ].join("|") +
+    ")",
+);
+
+/**
+ * 문장이 정규직 전환이 없다고 적었는지. 문장에 나오는 '전환'마다 바로 뒤의 말을 본다.
+ * 모두 없다는 말이어야 한다. '전환 가능, 단 평가 미달 시 전환 불가'처럼 하나라도 다르면 아니다.
+ * (실제 공고의 '정규직 전환 해당없음'을 AI가 '기준없음'이라고 답해, 이미 답이 있는 전환 기준을 물었다.)
+ */
+function saysNoConversion(text: string): boolean {
+  const afterEach = text.split("전환").slice(1);
+  return afterEach.length > 0 && afterEach.every((after) => NO_CONVERSION_AFTER.test(after));
+}
+
+/** 나란히 적은 목록을 가르는 말 */
+const LIST_SEPARATOR = /,|\/|·|ㆍ|및|또는|혹은/;
+const CONTRACT_WORD = /계약직|기간제/;
+
+/**
+ * 인턴 문장 안의 '계약직'·'기간제'가 인턴을 설명하는 말인지.
+ * 예: '체험형인턴 (기한의 정함이 있는 기간제근로자)', '청년인턴(계약직)', '계약직 인턴'.
+ * '인턴, 계약직'처럼 두 형태를 나란히 적은 목록이면 아니다 (괄호 안의 말은 앞말의 설명으로 보고 뺀다).
+ */
+function describesIntern(text: string): boolean {
+  if (!text.includes("인턴")) return false;
+  const parts = text.replace(/\([^()]*\)|\[[^[\]]*\]/g, " ").split(LIST_SEPARATOR);
+  const internOnly = parts.some((part) => part.includes("인턴") && !CONTRACT_WORD.test(part));
+  const contractOnly = parts.some((part) => CONTRACT_WORD.test(part) && !part.includes("인턴"));
+  return !(internOnly && contractOnly);
+}
 
 /**
  * 형태마다 문장에 있어야 하는 말. 하나라도 있어야 그 형태로 받는다 (AI가 형태를 지어내지 못하게).
@@ -272,6 +318,29 @@ export function verifyLocation(
 }
 
 /**
+ * 인턴 문장 안의 '계약직'·'기간제'를 따로 된 고용형태로 세지 않는다.
+ * 같은 문장을 AI가 인턴과 계약직으로 나눠 답했으면 계약직 쪽을 버리고,
+ * 계약직이라고만 답했으면 문장에 적힌 대로 인턴으로 고친다.
+ */
+function withoutInternDescriptions(marks: EmploymentMark[], dropped: Dropped[]): EmploymentMark[] {
+  const sameSentence = (a: EmploymentMark, b: EmploymentMark) =>
+    a.sourceName === b.sourceName && a.text === b.text;
+  const result: EmploymentMark[] = [];
+  for (const mark of marks) {
+    if (mark.value !== "계약직" || !describesIntern(mark.text)) {
+      result.push(mark);
+      continue;
+    }
+    if (marks.some((other) => other.value === "인턴" && sameSentence(other, mark))) {
+      dropped.push({ text: mark.text, reason: "value-not-in-text", field: "value" });
+    } else {
+      result.push({ ...mark, value: "인턴" });
+    }
+  }
+  return result;
+}
+
+/**
  * 문장이 그 형태를 지금의 고용형태로 적고 있는지 본다.
  * '정규직 전환'의 '정규직'은 전환한 뒤의 형태라서, 정규직 말이 그것뿐이면 정규직 표기로 보지 않는다
  * (예: '계약직(정규직 전환 가능)'을 AI가 정규직이라고 답한 경우).
@@ -322,11 +391,14 @@ export function verifyEmployment(
       continue;
     }
     const mark: EmploymentMark = { ...markBase(checked, asOf), value: value as EmploymentValue };
-    if (conversion !== undefined) {
+    if (saysNoConversion(checked.text)) {
+      // 전환이 없다고 적힌 문장은 AI의 답과 상관없이 코드가 읽는다.
+      mark.conversion = "없음";
+    } else if (conversion !== undefined) {
       if (checked.text.includes("전환")) mark.conversion = conversion as "기준있음" | "기준없음";
       else dropped.push({ text: checked.text, reason: "value-not-in-text", field: "conversion" });
     }
     marks.push(mark);
   }
-  return { marks, dropped };
+  return { marks: withoutInternDescriptions(marks, dropped), dropped };
 }

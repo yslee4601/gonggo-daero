@@ -604,3 +604,110 @@ describe("원문 일치 검사 — '기타'는 그 밖의 형태를 가리키는
     expect(dropped).toEqual([{ text: "사무보조 채용", reason: "value-not-in-text", field: "value" }]);
   });
 });
+
+describe("원문 일치 검사 — 전환이 없다고 적힌 문장 (실제 공고에서 찾음)", () => {
+  const candidate = (text: string, value: unknown, conversion: unknown = "") => ({
+    source: "posting",
+    where: "고용형태",
+    text,
+    value,
+    conversion,
+  });
+  const conversionOf = (text: string, value: string, conversion: string) =>
+    verifyEmployment([candidate(text, value, conversion)], { posting: text }, AS_OF).marks[0]?.conversion;
+
+  it("'정규직 전환 해당없음'은 AI가 '기준없음'이라고 답해도 전환 없음으로 읽는다", () => {
+    const text = "□ 근무형태 : 체험형인턴 (기한의 정함이 있는 기간제근로자로 정규직 전환 해당없음)";
+
+    expect(conversionOf(text, "인턴", "기준없음")).toBe("없음");
+  });
+
+  it("AI가 전환을 말하지 않았다고 답해도, 문장이 전환이 없다고 적었으면 전환 없음으로 읽는다", () => {
+    expect(conversionOf("체험형 인턴 (정규직 전환 없음)", "인턴", "")).toBe("없음");
+  });
+
+  it.each([
+    "체험형 인턴 (정규직 전환 없음)",
+    "체험형 인턴으로 정규직 전환은 되지 않습니다",
+    "계약직 (정규직 전환 불가)",
+    "인턴: 정규직 전환 대상 아님",
+    "정규직 전환형이 아닌 체험형 인턴",
+    "계약직(정규직 전환 계획 없음)",
+    "체험형 인턴이며 정규직 전환과 무관합니다",
+    "인턴 (정규직 전환 해당 사항 없음)",
+  ])("'%s'는 전환 없음으로 읽는다", (text) => {
+    expect(conversionOf(text, text.includes("인턴") ? "인턴" : "계약직", "기준없음")).toBe("없음");
+  });
+
+  it.each([
+    ["계약직 (정규직 전환 가능, 단 평가 미달 시 전환 불가)", "기준있음"],
+    ["인턴 (정규직 전환 시 결격사유 없는 자 우대)", "기준없음"],
+    ["계약직 (별도 심사 없이 정규직 전환)", "기준있음"],
+    ["인턴 6개월 근무 후 평가 80점 이상이면 정규직 전환", "기준있음"],
+    ["계약직(정규직 전환 가능)", "기준없음"],
+  ])("'%s'는 전환 없음으로 바꾸지 않고 AI의 값(%s)을 둔다", (text, conversion) => {
+    expect(conversionOf(text, text.includes("인턴") ? "인턴" : "계약직", conversion)).toBe(conversion);
+  });
+});
+
+describe("원문 일치 검사 — 인턴 문장 안의 '기간제'·'계약직' (실제 공고에서 찾음)", () => {
+  const verify = (text: string) =>
+    verifyEmployment(
+      [
+        { source: "posting", where: "고용형태", text, value: "인턴", conversion: "" },
+        { source: "posting", where: "고용형태", text, value: "계약직", conversion: "" },
+      ],
+      { posting: text },
+      AS_OF,
+    );
+
+  it.each([
+    "근무형태 : 체험형인턴 (기한의 정함이 있는 기간제근로자로 정규직 전환 해당없음)",
+    "고용형태: 청년인턴(계약직)",
+    "계약직 인턴 모집",
+    "인턴 (6개월 기간제)",
+  ])("'%s'의 계약직·기간제는 인턴을 설명하는 말이라, 계약직 후보는 버리고 인턴만 남긴다", (text) => {
+    const { marks, dropped } = verify(text);
+
+    expect(marks.map((mark) => mark.value)).toEqual(["인턴"]);
+    expect(dropped).toEqual([{ text, reason: "value-not-in-text", field: "value" }]);
+  });
+
+  it.each([
+    "고용형태: 인턴, 계약직",
+    "인턴 및 계약직 채용",
+    "모집 형태: 인턴/계약직",
+    "고용형태: 인턴(체험형), 계약직",
+    "계약직 또는 인턴",
+  ])("'%s'처럼 두 형태를 나란히 적은 목록은 둘 다 남긴다", (text) => {
+    const { marks, dropped } = verify(text);
+
+    expect(marks.map((mark) => mark.value)).toEqual(["인턴", "계약직"]);
+    expect(dropped).toEqual([]);
+  });
+
+  it("인턴이 없는 문장의 기간제는 그대로 계약직으로 받는다", () => {
+    const text = "기간제 근로자 모집";
+    const { marks } = verifyEmployment(
+      [{ source: "posting", where: "본문", text, value: "계약직", conversion: "" }],
+      { posting: text },
+      AS_OF,
+    );
+
+    expect(marks.map((mark) => mark.value)).toEqual(["계약직"]);
+  });
+});
+
+describe("원문 일치 검사 — 인턴 문장을 AI가 계약직이라고만 답했을 때", () => {
+  it("'청년인턴(계약직)'을 계약직이라고만 답하면, 문장에 적힌 대로 인턴으로 고쳐 받는다", () => {
+    const text = "고용형태: 청년인턴(계약직)";
+    const { marks, dropped } = verifyEmployment(
+      [{ source: "posting", where: "고용형태", text, value: "계약직", conversion: "" }],
+      { posting: text },
+      AS_OF,
+    );
+
+    expect(marks.map((mark) => mark.value)).toEqual(["인턴"]);
+    expect(dropped).toEqual([]);
+  });
+});

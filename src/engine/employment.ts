@@ -11,8 +11,12 @@ export type EmploymentValue = "정규직" | "계약직" | "인턴" | "기타" | 
 /** 공고에서 뽑은 고용형태 문장 하나. where 예: "제목", "고용형태", "본문", "두 번째 게시본 고용형태" */
 export interface EmploymentMark extends PostingMark {
   value: EmploymentValue;
-  /** 이 문장이 정규직 전환을 말할 때만: 전환 기준(조건·시기·심사 방법)이 문장에 적혀 있는지 */
-  conversion?: "기준있음" | "기준없음";
+  /**
+   * 이 문장이 정규직 전환을 말할 때만.
+   * - "기준있음" / "기준없음": 전환할 수 있다고 적었고, 전환 기준(조건·시기·심사 방법)이 문장에 적혀 있는지
+   * - "없음": 전환이 없다고 적었다 (예: '정규직 전환 해당없음')
+   */
+  conversion?: "기준있음" | "기준없음" | "없음";
 }
 
 /** 이유와 질문 문장에 쓰는 말 */
@@ -30,6 +34,21 @@ const CONVERSION_QUESTIONS = [
   "정규직 전환은 어떤 기준으로 정해지나요?",
   "전환 여부는 언제, 어떤 절차로 정해지나요?",
 ];
+
+const CONVERSION_CONFLICT_QUESTION =
+  "공고에 정규직 전환이 없다는 문장과 전환할 수 있다는 문장이 함께 있는데, 어느 쪽이 맞나요?";
+
+/**
+ * 기간을 정해 일하는 형태. 인턴은 계약직의 한 가지다.
+ * 그래서 서로 다른 문장의 '인턴'과 '계약직'은 어긋나는 표기로 보지 않는다
+ * (실제 공공기관 공고 요약에 '고용형태: 청년인턴(체험형)'과 '근무분야: 계약직'이 함께 나온다).
+ */
+const FIXED_TERM: readonly EmploymentValue[] = ["인턴", "계약직"];
+
+/** 두 표기가 서로 맞는지 */
+function agree(a: EmploymentValue, b: EmploymentValue): boolean {
+  return a === b || (FIXED_TERM.includes(a) && FIXED_TERM.includes(b));
+}
 
 /**
  * 같은 출처의 같은 문장에 서로 다른 형태가 둘 이상 적혀 있으면, 그 문장의 형태 이름을 적힌 순서대로
@@ -55,9 +74,10 @@ function formsListedInOneSentence(marks: EmploymentMark[]): string[] | undefined
  *
  * - 표기가 없는 문장은 빼고, 형태가 적힌 문장끼리만 비교한다. 하나도 없으면 ④.
  * - 한 문장에 형태가 여러 가지 적혀 있으면(목록) 어느 자리인지 알 수 없어 ④.
- * - 서로 다른 문장(제목·본문·두 번째 게시본)의 형태가 다르면 ②.
+ * - 서로 다른 문장(제목·본문·두 번째 게시본)의 형태가 다르면 ②. 단, '인턴'과 '계약직'은 서로 맞는 표기로 본다.
  * - 모두 같으면 ①. '전환 가능'처럼 전환 기준이 없는 전환 문장은 형태는 ①로 두고,
  *   이유에 전환 기준은 근거 부족이라고 따로 적고 질문을 만든다.
+ * - 전환이 없다고 적힌 공고에는 전환 기준을 묻지 않는다. 전환이 없다는 문장과 있다는 문장이 함께 있으면 어느 쪽인지 묻는다.
  */
 export function judgeEmployment(marks: EmploymentMark[]): Verdict {
   const stated = marks.filter((mark) => mark.value !== "표기없음");
@@ -93,7 +113,7 @@ export function judgeEmployment(marks: EmploymentMark[]): Verdict {
     .map((mark) => `${withTopic(mark.where)} '${LABELS[mark.value]}'`)
     .join(", ");
   const first = stated[0];
-  const second = stated.find((mark) => mark.value !== first.value);
+  const second = stated.find((mark) => !agree(mark.value, first.value));
 
   if (second) {
     return {
@@ -115,10 +135,26 @@ export function judgeEmployment(marks: EmploymentMark[]): Verdict {
       ? "공고에서 표기를 찾은 곳은 이 한 곳뿐이고, 공식 자료와 대조한 것은 아닙니다."
       : "공고 안의 표기끼리 비교한 결과이고, 공식 자료와 대조한 것은 아닙니다.";
 
+  // 인턴과 계약직이 함께 적혀 있으면 더 좁은 말인 인턴으로 답하고, 왜 불일치로 보지 않았는지 적는다.
+  const hasIntern = stated.some((mark) => mark.value === "인턴");
+  const form = hasIntern ? "인턴" : first.value;
+  const mixedNote =
+    hasIntern && stated.some((mark) => mark.value === "계약직")
+      ? "인턴은 기간을 정해 일하는 계약직의 한 가지라, '인턴'과 '계약직'은 서로 다른 표기로 보지 않았습니다. "
+      : "";
+
   const conversions = marks.filter((mark) => mark.conversion !== undefined);
+  const saysNone = conversions.some((mark) => mark.conversion === "없음");
+  const saysPossible = conversions.some((mark) => mark.conversion !== "없음");
   let conversionNote = "";
   let questions: string[] = [];
-  if (conversions.some((mark) => mark.conversion === "기준있음")) {
+  if (saysNone && saysPossible) {
+    conversionNote = " 정규직 전환에 대해서는 문장마다 다르게 적혀 있습니다(근거 부족).";
+    questions = [CONVERSION_CONFLICT_QUESTION];
+  } else if (saysNone) {
+    // 공고에 이미 답이 있다. 전환 기준을 묻지 않는다.
+    conversionNote = " 공고에 정규직 전환은 없다고 적혀 있습니다.";
+  } else if (conversions.some((mark) => mark.conversion === "기준있음")) {
     conversionNote = " 정규직 전환 기준은 공고에 적혀 있습니다.";
   } else if (conversions.length > 0) {
     conversionNote =
@@ -132,7 +168,7 @@ export function judgeEmployment(marks: EmploymentMark[]): Verdict {
   return {
     condition: "employment",
     code: "CONFIRMED",
-    reason: `${summary}입니다. 고용형태는 ${LABELS[first.value]}입니다. ${basis}${conversionNote}`,
+    reason: `${summary}입니다. 고용형태는 ${LABELS[form]}입니다. ${mixedNote}${basis}${conversionNote}`,
     evidence: shown.map(postingEvidence),
     questions,
     aiWritten: [],
