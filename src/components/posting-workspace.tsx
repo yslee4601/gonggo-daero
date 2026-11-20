@@ -288,6 +288,8 @@ export function PostingWorkspace() {
   }
 
   function moveToStep(next: 1 | 2) {
+    // 단계를 옮기면 보고 있는 화면이 바뀐다. 기다리던 판정이 늦게 와서 화면을 바꾸지 않게 버린다.
+    dropPending();
     if (next === 2 && !draft.posting.trim()) {
       setIssues({ posting: "기준 공고를 붙여넣어 주세요" });
       setStep(1);
