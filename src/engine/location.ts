@@ -58,11 +58,12 @@ function isUsable(region: Region): boolean {
  * - 괄호 안에 적힌 우편번호나 동 이름: "(13494)", "(삼평동)"
  * - 띄어쓰기와 붙여 쓰기: "성남시분당구", "○○로1"
  * - 시·도 표기: 경기도/경기, 옛 이름/새 이름
- * 층이나 호수가 다르면 다른 주소로 센다.
+ * 층이나 호수가 다르면 다른 주소로 센다. 그래서 "(3층)", "(301호)"처럼
+ * 층·호수가 적힌 괄호는 지우지 않는다.
  */
 function addressKey(address: string): string {
   const tokens = address
-    .replace(/[([][^)\]]*[)\]]/g, " ")
+    .replace(/[([][^)\]]*[)\]]/g, (inside) => (/\d\s*[층호]/.test(inside) ? inside : " "))
     .trim()
     .split(/[\s,]+/)
     .filter(Boolean)

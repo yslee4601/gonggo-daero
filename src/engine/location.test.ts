@@ -696,6 +696,7 @@ describe("판정 규칙 B: 불완전하거나 겹치는 공식 주소", () => {
     ["괄호 없이 앞에 붙은 우편번호", "13494 경기도 성남시 분당구 ○○로 1"],
     ["뒤에 괄호로 붙은 동 이름", "경기도 성남시 분당구 ○○로 1 (삼평동)"],
     ["붙여 쓴 시와 구", "경기도 성남시분당구 ○○로 1"],
+    ["붙여 쓴 시·도와 시", "경기도성남시 분당구 ○○로 1"],
   ])("%s만 다른 같은 주소는 한 곳으로 센다", (_name, sameAddress) => {
     const verdict = judgeLocation(
       [mark("근무지", "근무지: 본사", { vague: "본사" })],
@@ -711,6 +712,33 @@ describe("판정 규칙 B: 불완전하거나 겹치는 공식 주소", () => {
       [
         address("hq_address", "전라남도 나주시 ○○로 55", { asOf: "2026-03-31" }),
         address("site_address", "전남광주통합특별시 나주시 ○○로 55"),
+      ],
+    );
+
+    expect(verdict.code).toBe("CONFIRMED");
+  });
+
+  it.each([
+    ["괄호 안에", "(3층)", "(4층)"],
+    ["괄호 없이", "3층", "4층"],
+  ])("%s 적힌 층이 다르면 다른 주소로 센다", (_name, hqFloor, siteFloor) => {
+    const verdict = judgeLocation(
+      [mark("근무지", "근무지: 본사", { vague: "본사" })],
+      [
+        address("hq_address", `경기도 성남시 분당구 ○○로 1 ${hqFloor}`),
+        address("site_address", `경기도 성남시 분당구 ○○로 1 ${siteFloor}`),
+      ],
+    );
+
+    expect(verdict.code).toBe("NOT_COMPARABLE");
+  });
+
+  it("괄호 안의 동 이름에 '호'가 들어 있어도 같은 주소로 센다", () => {
+    const verdict = judgeLocation(
+      [mark("근무지", "근무지: 본사", { vague: "본사" })],
+      [
+        address("hq_address", "경기도 안양시 동안구 ○○로 1"),
+        address("site_address", "경기도 안양시 동안구 ○○로 1 (호계동)"),
       ],
     );
 
@@ -985,6 +1013,30 @@ describe("판정 규칙 B: 흔히 다르게 적는 이름", () => {
       [
         mark("제목", "[화성특례시] 생산직", { sigungu: "화성특례시" }),
         mark("근무지", "경기 화성시 ○○면", { sido: "경기", sigungu: "화성시" }),
+      ],
+      [SITE_HWASEONG],
+    );
+
+    expect(verdict.code).toBe("CONFIRMED");
+  });
+
+  it("'서울강남구'처럼 시·도까지 붙여 쓴 것과 '서울 강남구'는 같은 곳이다", () => {
+    const verdict = judgeLocation(
+      [
+        mark("제목", "[서울강남구] 사무직", { sigungu: "서울강남구" }),
+        mark("근무지", "서울 강남구 ○○로", { sido: "서울", sigungu: "강남구" }),
+      ],
+      [address("hq_address", "서울특별시 강남구 ○○로 1")],
+    );
+
+    expect(verdict.code).toBe("CONFIRMED");
+  });
+
+  it("'경기도화성시'처럼 붙여 쓴 것과 '경기 화성시'는 같은 곳이다", () => {
+    const verdict = judgeLocation(
+      [
+        mark("제목", "경기 화성시", { sido: "경기", sigungu: "화성시" }),
+        mark("근무지", "경기도화성시 ○○로", { sigungu: "경기도화성시" }),
       ],
       [SITE_HWASEONG],
     );

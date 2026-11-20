@@ -96,6 +96,7 @@ describe("공식 주소에서 지역 읽기", () => {
     ["경기도 수원특례시 영통구 ○○로 1", { sido: "경기", city: "수원시", gu: "영통구" }],
     ["서울특별시강남구 테헤란로 1", { sido: "서울", gu: "강남구" }],
     ["광주시 광산구 하남산단로 1", { sido: "광주", gu: "광산구" }],
+    ["경기도화성시 ○○로 1", { sido: "경기", city: "화성시" }],
   ])("%s", (address, expected) => {
     expect(regionOfAddress(address)).toEqual(expected);
   });
@@ -206,6 +207,23 @@ describe("공고에 적힌 지역 정리", () => {
     expect(regionOf(undefined, "서울시강남구")).toEqual({ sido: "서울", gu: "강남구" });
   });
 
+  it.each([
+    ["서울강남구", { sido: "서울", gu: "강남구" }],
+    ["경기도화성시", { sido: "경기", city: "화성시" }],
+    ["경기도성남시분당구", { sido: "경기", city: "성남시", gu: "분당구" }],
+    ["부산부산진구", { sido: "부산", gu: "부산진구" }],
+  ])("시·도까지 붙여 쓴 %s는 시·도와 시·군·구로 나눠 읽는다", (sigungu, expected) => {
+    expect(regionOf(undefined, sigungu)).toEqual(expected);
+  });
+
+  it.each([
+    ["부산진구", { gu: "부산진구" }],
+    ["광주시", { city: "광주시" }],
+    ["제주시", { city: "제주시" }],
+  ])("시·도 이름으로 시작하지만 그 자체가 시·군·구 이름인 %s는 나누지 않는다", (sigungu, expected) => {
+    expect(regionOf(undefined, sigungu)).toEqual(expected);
+  });
+
   it("'광주시' 뒤에 구가 오면 광주광역시로 읽는다 (경기도 광주시에는 구가 없다)", () => {
     expect(regionOf(undefined, "광주시 광산구")).toEqual({ sido: "광주", gu: "광산구" });
   });
@@ -246,6 +264,7 @@ describe("넘겨받은 값을 빠짐없이 읽었는지", () => {
     ["판교", "성남시"],
     ["경기", "서울시 강남구"],
     ["경기", "서울시강남구"],
+    ["경기", "서울강남구"],
     ["경기", "광주시 광산구"],
     [undefined, "성남시 또는 화성시"],
     [undefined, "성남시 화성시"],

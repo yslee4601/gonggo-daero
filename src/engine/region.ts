@@ -145,18 +145,36 @@ export function isSpecific(region: Region): boolean {
   return region.city !== undefined || region.gu !== undefined;
 }
 
+function isPlaceName(token: string): boolean {
+  return CITY_NAME.test(token) || GU_NAME.test(token);
+}
+
+/** 시·도 이름으로 시작하지만 그 자체가 시·군·구 이름인 것. 나누면 안 된다. */
+const NOT_SIDO_PLUS_NAME = ["부산진구"];
+/** 긴 이름부터 맞춰 본다. "경기도화성시"를 "경기" + "도화성시"로 나누지 않으려는 것이다. */
+const SIDO_ALIASES = SIDOS.flatMap((sido) => sido.aliases).sort((a, b) => b.length - a.length);
+
+/** "경기도화성시" → ["경기도", "화성시"]. 시·도 이름을 붙여 쓴 것이 아니면 그대로 둔다. */
+function splitSido(token: string): string[] {
+  // "서울특별시"처럼 그 자체가 시·도 이름이면 나눌 것이 없다 ("서울" + "특별시"가 아니다).
+  if (SIDO_ALIASES.includes(token) || NOT_SIDO_PLUS_NAME.includes(token)) return [token];
+  for (const alias of SIDO_ALIASES) {
+    if (!token.startsWith(alias)) continue;
+    const rest = token.slice(alias.length);
+    if (isPlaceName(rest)) return [alias, rest];
+  }
+  return [token];
+}
+
 /**
  * 붙여 쓴 이름을 나누고, 같은 곳을 다르게 적은 이름을 하나로 맞춘다.
- * "성남시분당구" → ["성남시", "분당구"], "수원특례시" → ["수원시"]
+ * "성남시분당구" → ["성남시", "분당구"], "서울강남구" → ["서울", "강남구"],
+ * "수원특례시" → ["수원시"]
  */
 export function splitUnits(token: string): string[] {
   const joined = token.match(CITY_AND_GU);
   const parts = joined ? [joined[1], joined[2]] : [token];
-  return parts.map((part) => part.replace(/특례시$/, "시"));
-}
-
-function isPlaceName(token: string): boolean {
-  return CITY_NAME.test(token) || GU_NAME.test(token);
+  return parts.flatMap(splitSido).map((part) => part.replace(/특례시$/, "시"));
 }
 
 /**
