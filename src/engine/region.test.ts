@@ -253,6 +253,9 @@ describe("넘겨받은 값을 빠짐없이 읽었는지", () => {
     [undefined, "화성시 향남읍"],
     ["서울", "서울시강남구"],
     ["광주", "광주시 광산구"],
+    [undefined, "성남시 분당구 삼평동"],
+    [undefined, "성남시 분당구 판교로 1"],
+    [undefined, "화성시 향남읍 발안로 12-3"],
   ])("시·도 %s, 시·군·구 %s → 읽었다", (sido, sigungu) => {
     expect(canReadRegion(sido, sigungu)).toBe(true);
   });
@@ -270,6 +273,12 @@ describe("넘겨받은 값을 빠짐없이 읽었는지", () => {
     [undefined, "성남시 화성시"],
     [undefined, "성남시 분당구 또는 수정구"],
     [undefined, "성남시 및 화성"],
+    [undefined, "성남시 아니면 화성"],
+    [undefined, "성남시 아니면 삼평동"],
+    [undefined, "성남시 화성"],
+    [undefined, "성남시 분당"],
+    [undefined, "성남시 일대"],
+    [undefined, "성남시 외"],
   ])("시·도 %s, 시·군·구 %s → 읽지 못했다", (sido, sigungu) => {
     expect(canReadRegion(sido, sigungu)).toBe(false);
   });

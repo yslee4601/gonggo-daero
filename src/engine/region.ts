@@ -110,8 +110,13 @@ const CITY_NAME = /^[가-힣]+[시군]$/;
 const GU_NAME = /^[가-힣]+구$/;
 /** "성남시분당구"처럼 시와 구를 붙여 쓴 것 */
 const CITY_AND_GU = /^([가-힣]+시)([가-힣]+구)$/;
-/** "성남시 또는 화성시"처럼 여러 곳을 함께 적을 때 쓰는 말 */
-const ALTERNATIVE = /^(또는|혹은|및|or|OR|[/·,&~])$/;
+/**
+ * 시·군·구 뒤에 와도 되는 조각. 읍·면·동·리·가, 도로 이름, 번지, 층·호수뿐이다.
+ * 예: "향남읍", "삼평동", "판교로", "12-3", "3층"
+ */
+const ADDRESS_TAIL = /^([가-힣A-Za-z0-9○-]*(읍|면|동|리|가|로|길|번지|번길|층|호)|[0-9-]+)$/;
+/** 주소의 뒷부분처럼 끝나지만 여러 곳을 함께 적을 때 쓰는 말 */
+const ALTERNATIVE = /^(또는|혹은|및|아니면)$/;
 
 export type Relation = "same" | "different" | "unknown";
 
@@ -216,9 +221,14 @@ function readUnits(tokens: string[], region: Region): number {
   return count;
 }
 
-/** 읽고 남은 조각이 또 다른 지역을 가리키는지. "성남시 또는 화성시"의 "또는", "화성시" */
-function namesAnotherPlace(token: string): boolean {
-  return ALTERNATIVE.test(token) || isPlaceName(token.replace(/[,./·]+$/, ""));
+/**
+ * 읽고 남은 조각이 주소의 뒷부분인지. 아니면 값을 다 읽은 것이 아니다.
+ * "성남시 또는 화성시"의 "또는"·"화성시", "성남시 아니면 화성"의 "아니면"·"화성",
+ * "성남시 일대"의 "일대"는 주소의 뒷부분이 아니다.
+ */
+function isAddressTail(token: string): boolean {
+  const bare = token.replace(/[()[\],.]/g, "");
+  return ADDRESS_TAIL.test(bare) && !ALTERNATIVE.test(bare);
 }
 
 /**
@@ -249,8 +259,8 @@ function readRegion(sido?: string, sigungu?: string): { region: Region; complete
     }
     if (tokens.length > 0) {
       const count = readUnits(tokens, region);
-      // 읽지 못했거나, 읽고 남은 조각이 또 다른 지역이면 다 읽은 것이 아니다.
-      if (count === 0 || tokens.slice(count).some(namesAnotherPlace)) complete = false;
+      // 읽지 못했거나, 읽고 남은 조각이 주소의 뒷부분이 아니면 다 읽은 것이 아니다.
+      if (count === 0 || !tokens.slice(count).every(isAddressTail)) complete = false;
     }
   }
   if (wroteOnlyGwangju && region.sido === "광주" && !isSpecific(region)) {

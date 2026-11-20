@@ -733,6 +733,18 @@ describe("판정 규칙 B: 불완전하거나 겹치는 공식 주소", () => {
     expect(verdict.code).toBe("NOT_COMPARABLE");
   });
 
+  it("같은 층을 한쪽은 괄호 안에, 한쪽은 괄호 없이 적었으면 같은 주소로 센다", () => {
+    const verdict = judgeLocation(
+      [mark("근무지", "근무지: 본사", { vague: "본사" })],
+      [
+        address("hq_address", "경기도 성남시 분당구 ○○로 1 (3층)"),
+        address("site_address", "경기도 성남시 분당구 ○○로 1 3층"),
+      ],
+    );
+
+    expect(verdict.code).toBe("CONFIRMED");
+  });
+
   it("괄호 안의 동 이름에 '호'가 들어 있어도 같은 주소로 센다", () => {
     const verdict = judgeLocation(
       [mark("근무지", "근무지: 본사", { vague: "본사" })],
@@ -893,6 +905,15 @@ describe("판정 규칙 B: 넘겨받은 값을 읽지 못한 문장", () => {
   it("'성남시 또는 화성시'처럼 여러 곳을 함께 적은 값으로는 ①을 내지 않는다", () => {
     const verdict = judgeLocation(
       [mark("근무지", "근무지: 성남시 또는 화성시", { sigungu: "성남시 또는 화성시" })],
+      [HQ_SEONGNAM],
+    );
+
+    expect(verdict.code).toBe("NO_EVIDENCE");
+  });
+
+  it("'성남시 아니면 화성'처럼 시·군·구 뒤에 다른 말이 붙은 값으로는 ①을 내지 않는다", () => {
+    const verdict = judgeLocation(
+      [mark("근무지", "근무지: 성남시 아니면 화성", { sigungu: "성남시 아니면 화성" })],
       [HQ_SEONGNAM],
     );
 
