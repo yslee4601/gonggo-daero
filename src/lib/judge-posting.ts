@@ -282,7 +282,7 @@ function groupBy(marks: LocationMark[], key: (mark: LocationMark) => string): Lo
  *      ('근무지' 아래에 '- 부산 남구', '- 경남 하동군'. 실제 호출에서 ②가 나오던 모양). acrossLines가 true다.
  *      스스로 근무지라고 말하는 문장('근무지: 서울 강남구', '청주시 사업장에서 근무합니다')끼리만 다를 때는
  *      목록이 아니다. 엔진이 ②로 알린다. 줄바꿈이 아니라 문장이 무엇을 말하는지로 가른다.
- *      곳만 적은 줄이 하나라도 있으면, 같은 칸의 근무지라고 말하는 줄도 그 목록의 줄로 본다
+ *      곳만 적은 줄이 있고 근무지라고 말하는 줄들이 서로 어긋나지 않으면, 그 줄도 목록의 줄로 본다
  *      ('근무지: 부산 남구 (본사)' 아래에 '경남 하동군'을 이어 적은 모양은 목록의 첫 줄에 칸 이름이 붙은 것이다).
  *
  * 기준 공고와 두 번째 게시본, 제목과 근무지 칸은 서로 다른 칸이라 묶지 않는다. 그 사이의 불일치는 엔진이 ②로 알린다.
@@ -300,7 +300,11 @@ function placesListed(
   const rest = marks.filter((mark) => !listed.has(mark));
   for (const field of groupBy(rest, fieldKey)) {
     // 곳만 적은 줄이 없으면(모두 근무지라고 말하는 문장이면) 목록이 아니다.
-    if (field.every((mark) => STATES_WORKPLACE.test(mark.text))) continue;
+    const stating = field.filter((mark) => STATES_WORKPLACE.test(mark.text));
+    if (stating.length === field.length) continue;
+    // 근무지라고 말하는 줄끼리 이미 서로 다르면 목록이 아니라 불일치다. 엔진이 ②로 알린다.
+    // (같은 칸에 상세 주소 줄이 하나 더 있다고 해서 어긋난 두 문장을 ④로 가리지 않는다.)
+    if (pointApart(stating)) continue;
     if (!pointApart(field)) continue;
     field.forEach((mark) => listed.add(mark));
     acrossLines = true;

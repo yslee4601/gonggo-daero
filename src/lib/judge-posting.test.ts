@@ -1186,6 +1186,45 @@ describe("공고 판정 — 근무지 칸에 여러 줄로 적힌 목록 (실제
     expect(verdict.evidence.map((item) => item.text)).toEqual([first, second]);
   });
 
+  it("근무지라고 말하는 두 줄이 어긋나면, 같은 칸에 상세 주소 줄이 하나 더 있어도 ②다 (검토에서 찾음)", async () => {
+    // 곳만 적은 줄이 하나 있다고 칸 전체를 목록으로 묶으면, 분명히 어긋난 두 문장까지 ④로 가려진다.
+    const first = "근무지: 서울 강남구";
+    const second = "근무지: 부산 해운대구";
+    const detail = "상세 주소: 서울 강남구 테헤란로 1";
+
+    const { verdict } = await judgePosting(
+      { posting: [first, detail, "급여: 회사 내규", second].join("\n"), condition: "location", asOf: AS_OF },
+      {
+        ask: fakeAsk([
+          place("posting", "근무지", first, "서울", "강남구"),
+          place("posting", "근무지", detail, "", "강남구"),
+          place("posting", "근무지", second, "부산", "해운대구"),
+        ]),
+      },
+    );
+
+    expect(verdict.code).toBe("CONFLICT");
+  });
+
+  it("본문의 두 문장이 저마다 근무지라고 말하며 어긋나면, 주소만 적은 본문 한 줄이 더 있어도 ②다 (검토에서 찾음)", async () => {
+    const first = "입사 후 경기 화성시 공장에서 근무합니다.";
+    const second = "근무 장소는 충북 청주시 사업장입니다.";
+    const address = "사업장 주소: 충북 청주시 흥덕구 오송읍";
+
+    const { verdict } = await judgePosting(
+      { posting: [first, second, address].join("\n"), condition: "location", asOf: AS_OF },
+      {
+        ask: fakeAsk([
+          place("posting", "본문", first, "경기", "화성시"),
+          place("posting", "본문", second, "충북", "청주시"),
+          place("posting", "본문", address, "충북", "청주시 흥덕구"),
+        ]),
+      },
+    );
+
+    expect(verdict.code).toBe("CONFLICT");
+  });
+
   it("칸 이름과 첫 지역을 한 줄에 적고 아랫줄에 다른 지역을 이어 적은 목록도 ②가 아니라 ④다 (검토에서 찾음)", async () => {
     // '근무지: 부산 남구 (본사)' 아래에 '경남 하동군'을 이어 적은 모양.
     // 첫 줄은 스스로 근무지라고 말하지만, 같은 칸에 곳만 적은 줄이 이어지면 그 목록의 첫 줄이다.
