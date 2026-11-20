@@ -13,7 +13,13 @@ function paid(
   unit: PayUnit,
   amount: number,
   text: string,
-  options: { weeklyHours?: number; sourceName?: string } = {},
+  options: {
+    weeklyHours?: number;
+    sourceName?: string;
+    amountMax?: number;
+    probation?: boolean;
+    includesFixedPay?: boolean;
+  } = {},
 ): PayMark {
   const result: PayMark = {
     where,
@@ -24,6 +30,9 @@ function paid(
     unit,
   };
   if (options.weeklyHours !== undefined) result.weeklyHours = options.weeklyHours;
+  if (options.amountMax !== undefined) result.amountMax = options.amountMax;
+  if (options.probation) result.probation = true;
+  if (options.includesFixedPay) result.includesFixedPay = true;
   return result;
 }
 
@@ -58,14 +67,14 @@ describe("판정 규칙 D: 보수 — 시급", () => {
     expect(verdict.condition).toBe("pay");
     expect(verdict.code).toBe("CONFIRMED");
     expect(verdict.reason).toContain("공고의 급여는 시급 11,000원입니다.");
-    expect(verdict.reason).toContain("2026년 최저임금 시급 10,320원과 같거나 많습니다.");
+    expect(verdict.reason).toContain("2026년 최저임금 시급 10,320원, 2027년 시급 10,700원과 견주어 두 해 모두 같거나 많습니다.");
     expect(verdict.questions).toEqual([]);
   });
 
-  it("시급이 최저임금과 딱 같으면(10,320원) ① 확인이다", () => {
+  it("시급이 올해 최저임금과 딱 같아도(10,320원) 다음 해 값보다 적으면 ③이다", () => {
     const verdict = judgePay([paid("급여", "시급", 10_320, "급여: 시급 10,320원")], [], AS_OF);
 
-    expect(verdict.code).toBe("CONFIRMED");
+    expect(verdict.code).toBe("NOT_COMPARABLE");
   });
 
   it("시급이 최저임금보다 1원이라도 적으면(10,319원) ② 불일치이고 계산에 쓴 가정과 질문을 단다", () => {
@@ -73,7 +82,7 @@ describe("판정 규칙 D: 보수 — 시급", () => {
 
     expect(verdict.code).toBe("CONFLICT");
     expect(verdict.reason).toContain("공고의 급여는 시급 10,319원입니다.");
-    expect(verdict.reason).toContain("2026년 최저임금 시급 10,320원보다 적습니다.");
+    expect(verdict.reason).toContain("2026년 최저임금 시급 10,320원보다 1원 적습니다.");
     expect(verdict.reason).toContain("시간당 급여로 보고");
     expect(verdict.questions).toHaveLength(1);
     expect(verdict.questions[0]).toContain("근무시간");
@@ -85,8 +94,8 @@ describe("판정 규칙 D: 보수 — 월급", () => {
     const verdict = judgePay([paid("급여", "월급", 2_250_000, "급여: 월 2,250,000원"), HOURS_40], [], AS_OF);
 
     expect(verdict.code).toBe("CONFIRMED");
-    expect(verdict.reason).toContain(
-      "공고의 급여는 월 2,250,000원(주 40시간)입니다. 2026년 최저임금 월 환산액 2,156,880원(시급 10,320원, 월 209시간 기준)과 같거나 많습니다.",
+    expect(verdict.reason).toBe(
+      "공고의 급여는 월 2,250,000원(주 40시간)입니다. 2026년 최저임금 월 환산액 2,156,880원, 2027년 월 환산액 2,236,300원과 견주어 두 해 모두 같거나 많습니다(월 209시간 기준). 이 판정은 최저임금 이상인지만 견준 것입니다.",
     );
     expect(verdict.questions).toEqual([]);
   });
@@ -100,17 +109,18 @@ describe("판정 규칙 D: 보수 — 월급", () => {
     }
   });
 
-  it("월급이 월 환산액과 딱 같으면(2,156,880원) ① 확인이다", () => {
+  it("월급이 올해 월 환산액과 딱 같아도(2,156,880원) 다음 해 값보다 적으면 ③이다", () => {
     const verdict = judgePay([paid("급여", "월급", 2_156_880, "급여: 월 2,156,880원"), HOURS_40], [], AS_OF);
 
-    expect(verdict.code).toBe("CONFIRMED");
+    expect(verdict.code).toBe("NOT_COMPARABLE");
+    expect(verdict.reason).toContain("2026년 최저임금 월 환산액 2,156,880원과 같지만,");
   });
 
   it("월급이 월 환산액보다 적으면(2,156,879원) ② 불일치이고 주 40시간·월 209시간 가정을 적는다", () => {
     const verdict = judgePay([paid("급여", "월급", 2_156_879, "급여: 월 2,156,879원"), HOURS_40], [], AS_OF);
 
     expect(verdict.code).toBe("CONFLICT");
-    expect(verdict.reason).toContain("2026년 최저임금 월 환산액 2,156,880원(시급 10,320원, 월 209시간 기준)보다 적습니다.");
+    expect(verdict.reason).toContain("2026년 최저임금 월 환산액 2,156,880원보다 1원 적습니다.");
     expect(verdict.reason).toContain("주 40시간");
     expect(verdict.reason).toContain("월 209시간");
     expect(verdict.questions).toHaveLength(1);
@@ -413,7 +423,7 @@ describe("판정 규칙 D: 보수 — 기준일과 최저임금 값", () => {
     );
 
     expect(verdict.code).toBe("CONFLICT");
-    expect(verdict.reason).toContain("2027년 최저임금 월 환산액 2,236,300원(시급 10,700원, 월 209시간 기준)보다 적습니다.");
+    expect(verdict.reason).toContain("2027년 최저임금 월 환산액 2,236,300원보다 36,300원 적습니다.");
   });
 
   it("최저임금 값이 없는 해(2028년)는 ③이다", () => {
@@ -424,18 +434,18 @@ describe("판정 규칙 D: 보수 — 기준일과 최저임금 값", () => {
     expect(verdict.questions.length).toBeGreaterThan(0);
   });
 
-  it("①이어도 다음 해 1월 1일 최저임금보다 적으면 그 사실을 덧붙이고 질문을 하나 단다", () => {
+  it("올해 최저임금 이상이어도 다음 해 1월 1일 최저임금보다 적으면 ①이 아니라 ③이고 질문 둘을 단다", () => {
     const verdict = judgePay(
       [paid("급여", "월급", 2_200_000, "급여: 월 2,200,000원"), HOURS_40],
       [],
       "2026-11-21",
     );
 
-    expect(verdict.code).toBe("CONFIRMED");
-    expect(verdict.reason.endsWith(
-      "2027년 1월 1일부터는 최저임금이 시급 10,700원(월 2,236,300원)으로 오릅니다. 그때도 일한다면 이 금액은 그보다 적습니다.",
-    )).toBe(true);
-    expect(verdict.questions).toEqual(["2027년에도 일하게 되면 급여는 얼마인가요?"]);
+    expect(verdict.code).toBe("NOT_COMPARABLE");
+    expect(verdict.reason).toBe(
+      "공고의 급여는 월 2,200,000원(주 40시간)입니다. 2026년 최저임금 월 환산액 2,156,880원보다는 많지만, 2027년 1월 1일부터 적용되는 월 환산액 2,236,300원보다 36,300원 적습니다. 일하는 해에 따라 결과가 달라 확정하지 않았습니다.",
+    );
+    expect(verdict.questions).toEqual(["언제부터 일하게 되나요?", "2027년에도 일한다면 그때의 급여는 얼마인가요?"]);
   });
 
   it("다음 해 최저임금보다도 많으면 덧붙이지 않는다", () => {
@@ -458,16 +468,20 @@ describe("판정 규칙 D: 보수 — 기준일과 최저임금 값", () => {
     );
 
     expect(verdict.code).toBe("CONFIRMED");
+    expect(verdict.reason).toContain(
+      "2027년 최저임금 월 환산액 2,236,300원(시급 10,700원, 월 209시간 기준)과 같거나 많습니다.",
+    );
     expect(verdict.reason).not.toContain("2028년");
+    expect(verdict.evidence.filter((item) => item.kind === "official")).toHaveLength(1);
     expect(verdict.questions).toEqual([]);
   });
 });
 
 describe("판정 규칙 D: 보수 — 근거", () => {
-  it("금액 문장, 근무시간 문장, 계산 줄, 최저임금 고시가 근거에 실린다", () => {
+  it("금액 문장, 근무시간 문장, 해마다의 계산 줄, 두 해의 최저임금 고시가 근거에 실린다", () => {
     const verdict = judgePay([paid("급여", "월급", 2_250_000, "급여: 월 2,250,000원"), HOURS_40], [], AS_OF);
 
-    expect(kinds(verdict)).toEqual(["posting", "posting", "calc", "official"]);
+    expect(kinds(verdict)).toEqual(["posting", "posting", "calc", "calc", "official", "official"]);
     expect(verdict.evidence[0]).toEqual({
       kind: "posting",
       text: "급여: 월 2,250,000원",
@@ -475,7 +489,10 @@ describe("판정 규칙 D: 보수 — 근거", () => {
       asOf: AS_OF,
     });
     expect(verdict.evidence[1].text).toBe("근무시간: 주 40시간 (09:00~18:00)");
-    expect(verdict.evidence[3]).toEqual({
+    expect(verdict.evidence[2].text).toBe("월 2,250,000원 ≥ 2,156,880원(2026년 최저임금 월 환산액)");
+    expect(verdict.evidence[3].text).toBe("월 2,250,000원 ≥ 2,236,300원(2027년 최저임금 월 환산액)");
+    expect(verdict.evidence[5].sourceName).toBe("고용노동부고시 제2026-60호");
+    expect(verdict.evidence[4]).toEqual({
       kind: "official",
       text: "2026년 최저임금: 시간급 10,320원, 월 환산액 2,156,880원(월 209시간 기준)",
       sourceName: "고용노동부고시 제2025-47호",
@@ -494,7 +511,7 @@ describe("판정 규칙 D: 보수 — 근거", () => {
     expect(verdict.evidence.filter((item) => item.kind === "posting")).toHaveLength(1);
   });
 
-  it("다음 해 값을 덧붙일 때는 다음 해 고시도 근거에 싣는다", () => {
+  it("두 해와 견주면 두 해의 고시를 모두 근거에 싣는다", () => {
     const verdict = judgePay(
       [paid("급여", "월급", 2_200_000, "급여: 월 2,200,000원"), HOURS_40],
       [],
@@ -550,5 +567,303 @@ describe("판정 규칙 D: 보수 — 공식 자료의 등급", () => {
 
     expect(verdict.code).toBe("NO_EVIDENCE");
     expect(verdict.evidence).toEqual([]);
+  });
+});
+
+describe("판정 규칙 D: 보수 — 올해와 다음 해 최저임금을 함께 견주기 (경계값)", () => {
+  const ON = "2026-11-21";
+  const monthly = (amount: number) =>
+    judgePay([paid("급여", "월급", amount, `급여: 월 ${amount.toLocaleString("en-US")}원`), HOURS_40], [], ON);
+  const hourly = (amount: number) =>
+    judgePay([paid("급여", "시급", amount, `급여: 시급 ${amount.toLocaleString("en-US")}원`)], [], ON);
+
+  it.each([
+    [2_236_300, "CONFIRMED"],
+    [2_236_299, "NOT_COMPARABLE"],
+    [2_156_880, "NOT_COMPARABLE"],
+    [2_156_879, "CONFLICT"],
+  ])("월급 %d원은 %s다", (amount, code) => {
+    expect(monthly(amount).code).toBe(code);
+  });
+
+  it.each([
+    [10_700, "CONFIRMED"],
+    [10_699, "NOT_COMPARABLE"],
+    [10_320, "NOT_COMPARABLE"],
+    [10_319, "CONFLICT"],
+  ])("시급 %d원은 %s다", (amount, code) => {
+    expect(hourly(amount).code).toBe(code);
+  });
+
+  it("시급이 다음 해 값과 같으면(10,700원) 두 해 모두 같거나 많다고 적고 질문이 없다", () => {
+    const verdict = hourly(10_700);
+
+    expect(verdict.reason).toBe(
+      "공고의 급여는 시급 10,700원입니다. 2026년 최저임금 시급 10,320원, 2027년 시급 10,700원과 견주어 두 해 모두 같거나 많습니다. 이 판정은 최저임금 이상인지만 견준 것입니다.",
+    );
+    expect(verdict.questions).toEqual([]);
+  });
+
+  it("시급이 두 해 사이면(10,699원) ③이고 다음 해 값보다 얼마나 적은지 적는다", () => {
+    const verdict = hourly(10_699);
+
+    expect(verdict.reason).toBe(
+      "공고의 급여는 시급 10,699원입니다. 2026년 최저임금 시급 10,320원보다는 많지만, 2027년 1월 1일부터 적용되는 시급 10,700원보다 1원 적습니다. 일하는 해에 따라 결과가 달라 확정하지 않았습니다.",
+    );
+    expect(verdict.questions).toEqual(["언제부터 일하게 되나요?", "2027년에도 일한다면 그때의 급여는 얼마인가요?"]);
+  });
+
+  it("올해 값보다 적으면 ②이고 얼마나 적은지 적는다", () => {
+    const verdict = monthly(2_000_000);
+
+    expect(verdict.code).toBe("CONFLICT");
+    expect(verdict.reason).toContain(
+      "공고의 급여는 월 2,000,000원(주 40시간)입니다. 2026년 최저임금 월 환산액 2,156,880원보다 156,880원 적습니다.",
+    );
+  });
+
+  it("③(두 해 사이)의 근거에는 두 해의 계산 줄과 두 해의 고시가 실린다", () => {
+    const verdict = monthly(2_200_000);
+
+    expect(verdict.evidence.filter((item) => item.kind === "calc").map((item) => item.text)).toEqual([
+      "월 2,200,000원 ≥ 2,156,880원(2026년 최저임금 월 환산액)",
+      "월 2,200,000원 < 2,236,300원(2027년 최저임금 월 환산액)",
+    ]);
+    expect(verdict.evidence.filter((item) => item.kind === "official").map((item) => item.sourceName)).toEqual([
+      "고용노동부고시 제2025-47호",
+      "고용노동부고시 제2026-60호",
+    ]);
+  });
+
+  it("연봉은 12로 나눈 월 금액으로 두 해와 견주고, 연봉 가정을 적는다", () => {
+    const verdict = judgePay([paid("급여", "연봉", 26_400_000, "연봉 2,640만원"), HOURS_40], [], ON);
+
+    expect(verdict.code).toBe("NOT_COMPARABLE");
+    expect(verdict.reason).toContain("2027년 1월 1일부터 적용되는 월 환산액 2,236,300원보다 36,300원 적습니다.");
+    expect(verdict.reason).toContain("연봉을 12로 나눠 월 금액으로 계산했습니다.");
+    expect(verdict.evidence.filter((item) => item.kind === "calc").map((item) => item.text)).toEqual([
+      "연봉 26,400,000원 ÷ 12 = 월 2,200,000원",
+      "월 2,200,000원 ≥ 2,156,880원(2026년 최저임금 월 환산액)",
+      "월 2,200,000원 < 2,236,300원(2027년 최저임금 월 환산액)",
+    ]);
+  });
+
+  it("기준일이 2027년이면 다음 해 값이 없어 올해 값과만 견준다", () => {
+    const verdict = judgePay([paid("급여", "월급", 2_236_300, "급여: 월 2,236,300원"), HOURS_40], [], "2027-11-21");
+
+    expect(verdict.code).toBe("CONFIRMED");
+    expect(verdict.reason).not.toContain("두 해");
+    expect(verdict.evidence.filter((item) => item.kind === "calc")).toHaveLength(1);
+    expect(verdict.evidence.filter((item) => item.kind === "official")).toHaveLength(1);
+  });
+});
+
+describe("판정 규칙 D: 보수 — 수습 기간의 금액", () => {
+  const ON = "2026-11-21";
+  const TEXT = "급여: 수습 3개월간 월 230만원, 이후 월 250만원";
+
+  it("수습 금액과 그 뒤 금액이 함께 있으면 여러 가지로 세지 않고, 그 뒤 금액으로 견주며 수습 금액을 이유에 적는다", () => {
+    const verdict = judgePay(
+      [
+        paid("급여", "월급", 2_300_000, TEXT, { probation: true }),
+        paid("급여", "월급", 2_500_000, TEXT),
+        HOURS_40,
+      ],
+      [],
+      ON,
+    );
+
+    expect(verdict.code).toBe("CONFIRMED");
+    expect(verdict.reason).toContain("공고의 급여는 월 2,500,000원(주 40시간)입니다.");
+    expect(verdict.reason).toContain(" 수습 기간의 급여는 월 2,300,000원으로 따로 적혀 있습니다.");
+    expect(verdict.questions).toEqual([]);
+    expect(verdict.questions.join(" ")).not.toContain("어느");
+  });
+
+  it("수습 금액이 올해 최저임금보다 적으면 판정은 그대로 두고 견주지 않았다고 덧붙이며 질문을 단다", () => {
+    const text = "급여: 수습 3개월간 월 200만원, 이후 월 250만원";
+    const verdict = judgePay(
+      [
+        paid("급여", "월급", 2_000_000, text, { probation: true }),
+        paid("급여", "월급", 2_500_000, text),
+        HOURS_40,
+      ],
+      [],
+      ON,
+    );
+
+    expect(verdict.code).toBe("CONFIRMED");
+    expect(verdict.reason).toContain(
+      " 수습 기간의 급여는 월 2,000,000원으로 따로 적혀 있습니다. 수습 기간의 금액은 최저임금보다 적게 계산됩니다. 수습 기간에는 최저임금을 달리 적용하는 경우가 있어 이 금액은 견주지 않았습니다.",
+    );
+    expect(verdict.questions).toEqual(["수습 기간의 급여는 어떤 기준으로 정해졌나요?"]);
+  });
+
+  it("수습 금액만 있으면 ③이고 수습이 끝난 뒤의 급여를 묻는다", () => {
+    const verdict = judgePay(
+      [paid("급여", "월급", 2_200_000, "급여: 수습 3개월간 월 220만원", { probation: true }), HOURS_40],
+      [],
+      ON,
+    );
+
+    expect(verdict.code).toBe("NOT_COMPARABLE");
+    expect(verdict.reason).toBe(
+      "공고에 수습 기간의 급여(월 2,200,000원)만 적혀 있습니다. 수습이 끝난 뒤의 급여를 알 수 없어 최저임금과 견주지 못했습니다.",
+    );
+    expect(verdict.questions).toEqual(["수습이 끝난 뒤의 급여는 얼마인가요?"]);
+    expect(verdict.evidence.map((item) => item.text)).toContain("급여: 수습 3개월간 월 220만원");
+  });
+
+  it("수습 금액이 있어도 그 밖의 금액이 서로 다른 것으로 둘이면(직급별) 그대로 ④다", () => {
+    const text = "급여: 사원 월 250만원, 주임 월 280만원 (수습 월 230만원)";
+    const verdict = judgePay(
+      [
+        paid("급여", "월급", 2_500_000, text),
+        paid("급여", "월급", 2_800_000, text),
+        paid("급여", "월급", 2_300_000, text, { probation: true }),
+        HOURS_40,
+      ],
+      [],
+      ON,
+    );
+
+    expect(verdict.code).toBe("NO_EVIDENCE");
+    expect(verdict.reason).toContain("월 2,500,000원, 월 2,800,000원");
+    expect(verdict.questions[0]).toContain("어느");
+  });
+
+  it("두 게시본 가운데 한쪽 금액이 수습 금액이면 견주지 않아 ②가 아니다", () => {
+    const verdict = judgePay(
+      [
+        paid("급여", "월급", 2_500_000, "급여: 월 250만원"),
+        paid("두 번째 게시본 급여", "월급", 2_300_000, "급여: 수습 월 230만원", {
+          sourceName: SECOND_SOURCE,
+          probation: true,
+        }),
+        HOURS_40,
+      ],
+      [],
+      ON,
+    );
+
+    expect(verdict.code).toBe("CONFIRMED");
+    expect(verdict.reason).toContain("공고의 급여는 월 2,500,000원(주 40시간)입니다.");
+  });
+});
+
+describe("판정 규칙 D: 보수 — 범위", () => {
+  const ON = "2026-11-21";
+
+  it("범위는 그대로 보여 주고 가장 낮은 금액으로 견준다", () => {
+    const verdict = judgePay(
+      [paid("급여", "월급", 2_500_000, "급여: 월 250~300만원", { amountMax: 3_000_000 }), HOURS_40],
+      [],
+      ON,
+    );
+
+    expect(verdict.code).toBe("CONFIRMED");
+    expect(verdict.reason).toContain("공고의 급여는 월 2,500,000~3,000,000원(주 40시간)입니다.");
+    expect(verdict.reason).toContain(" 범위의 가장 낮은 금액으로 견주었습니다.");
+  });
+
+  it("범위의 높은 금액이 최저임금 이상이어도 낮은 금액이 적으면 ②다", () => {
+    const verdict = judgePay(
+      [paid("급여", "월급", 2_000_000, "급여: 월 200~300만원", { amountMax: 3_000_000 }), HOURS_40],
+      [],
+      ON,
+    );
+
+    expect(verdict.code).toBe("CONFLICT");
+    expect(verdict.reason).toContain("공고의 급여는 월 2,000,000~3,000,000원(주 40시간)입니다.");
+    expect(verdict.reason).toContain("156,880원 적습니다.");
+    expect(verdict.reason).toContain(" 범위의 가장 낮은 금액으로 견주었습니다.");
+    expect(verdict.evidence.some((item) => item.text.includes("3,000,000원 ≥"))).toBe(false);
+  });
+
+  it("두 게시본의 금액이 겹치면(월 250~300만원과 월 300만원) ②가 아니다", () => {
+    const verdict = judgePay(
+      [
+        paid("급여", "월급", 2_500_000, "급여: 월 250~300만원", { amountMax: 3_000_000 }),
+        paid("두 번째 게시본 급여", "월급", 3_000_000, "급여: 월 300만원", { sourceName: SECOND_SOURCE }),
+        HOURS_40,
+      ],
+      [],
+      ON,
+    );
+
+    expect(verdict.code).toBe("CONFIRMED");
+    expect(verdict.reason).toContain("공고의 급여는 월 2,500,000~3,000,000원(주 40시간)입니다.");
+  });
+
+  it("두 게시본의 범위가 겹치지 않으면(월 250~300만원과 월 320만원) ②이고 범위를 그대로 적는다", () => {
+    const verdict = judgePay(
+      [
+        paid("급여", "월급", 2_500_000, "급여: 월 250~300만원", { amountMax: 3_000_000 }),
+        paid("두 번째 게시본 급여", "월급", 3_200_000, "급여: 월 320만원", { sourceName: SECOND_SOURCE }),
+        HOURS_40,
+      ],
+      [],
+      ON,
+    );
+
+    expect(verdict.code).toBe("CONFLICT");
+    expect(verdict.reason).toBe(
+      "급여는 월 2,500,000~3,000,000원, 두 번째 게시본 급여는 월 3,200,000원입니다. 두 게시본의 급여가 서로 다르게 적혀 있습니다.",
+    );
+  });
+
+  it("같은 칸의 같은 범위를 두 번 적은 것은 여러 가지로 세지 않는다", () => {
+    const verdict = judgePay(
+      [
+        paid("제목", "월급", 2_500_000, "회계 담당자 (월 250~300만원)", { amountMax: 3_000_000 }),
+        paid("급여", "월급", 2_500_000, "급여: 월 250만원~300만원", { amountMax: 3_000_000 }),
+        HOURS_40,
+      ],
+      [],
+      ON,
+    );
+
+    expect(verdict.code).toBe("CONFIRMED");
+  });
+
+  it("낮은 금액이 같아도 높은 금액이 다르면 다른 급여로 센다", () => {
+    const verdict = judgePay(
+      [
+        paid("제목", "월급", 2_500_000, "회계 담당자 (월 250만원)"),
+        paid("급여", "월급", 2_500_000, "급여: 월 250~300만원", { amountMax: 3_000_000 }),
+        HOURS_40,
+      ],
+      [],
+      ON,
+    );
+
+    expect(verdict.code).toBe("NO_EVIDENCE");
+    expect(verdict.reason).toContain("월 2,500,000원, 월 2,500,000~3,000,000원");
+  });
+});
+
+describe("판정 규칙 D: 보수 — 고정 수당이 들어 있는 금액", () => {
+  it("고정 연장수당 같은 수당이 들어 있다고 적힌 금액은 기본급을 가려낼 수 없어 ③이다", () => {
+    const verdict = judgePay(
+      [paid("급여", "월급", 2_500_000, "급여: 월 250만원 (고정 연장수당 포함)", { includesFixedPay: true }), HOURS_40],
+      [],
+      "2026-11-21",
+    );
+
+    expect(verdict.code).toBe("NOT_COMPARABLE");
+    expect(verdict.reason).toBe(
+      "공고의 급여는 월 2,500,000원입니다. 이 금액에는 고정 연장수당 같은 수당이 들어 있다고 적혀 있습니다. 최저임금과 견줄 금액(기본급)을 가려낼 수 없어 견주지 못했습니다.",
+    );
+    expect(verdict.questions).toEqual(["기본급과 고정 연장수당은 각각 얼마인가요?"]);
+  });
+
+  it("고정 수당이 들어 있는 금액은 최저임금보다 적어 보여도 ②로 보지 않고 ③이다", () => {
+    const verdict = judgePay(
+      [paid("급여", "월급", 2_000_000, "급여: 포괄임금제 월 200만원", { includesFixedPay: true }), HOURS_40],
+      [],
+      "2026-11-21",
+    );
+
+    expect(verdict.code).toBe("NOT_COMPARABLE");
   });
 });

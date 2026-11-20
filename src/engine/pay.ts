@@ -30,6 +30,10 @@ const HOURS_QUESTION = "주 근무시간은 몇 시간인가요?";
 const BELOW_QUESTION = "실제 근무시간은 몇 시간이고, 급여에 들어가는 항목(기본급·수당 등)은 무엇인가요?";
 const DAILY_QUESTION = "하루 근무시간과 한 달 근무일수는 어떻게 되나요?";
 const OTHER_HOURS_QUESTION = "주 근무시간과, 시간당으로 셈한 급여는 얼마인가요?";
+const PROBATION_AFTER_QUESTION = "수습이 끝난 뒤의 급여는 얼마인가요?";
+const PROBATION_BASIS_QUESTION = "수습 기간의 급여는 어떤 기준으로 정해졌나요?";
+const FIXED_PAY_QUESTION = "기본급과 고정 연장수당은 각각 얼마인가요?";
+const START_QUESTION = "언제부터 일하게 되나요?";
 
 /** 공식 자료의 보수 값 가운데 이 공고의 자리에 주는 금액이 아닌 것과, 그 까닭 */
 const PAY_FACT_NOTES: Record<string, string> = {
@@ -87,23 +91,43 @@ const hasAmount = (mark: PayMark): mark is Paid => mark.amount !== undefined && 
 const hasAmountOnly = (mark: PayMark): mark is PayMark & { amount: number } =>
   mark.amount !== undefined && mark.unit === undefined;
 
+/** 범위의 높은 금액. 범위가 아니면 금액 그대로 */
+const highOf = (mark: Paid): number => mark.amountMax ?? mark.amount;
+
+/** "월 2,500,000원", 범위면 "월 2,500,000~3,000,000원" */
+function moneyOf(mark: Paid): string {
+  return mark.amountMax !== undefined && mark.amountMax !== mark.amount
+    ? `${UNIT_LABELS[mark.unit]} ${won(mark.amount)}~${won(mark.amountMax)}원`
+    : money(mark.unit, mark.amount);
+}
+
 /** 월 금액으로 바꾼 값. 월급과 연봉만 바꿀 수 있다. */
-function monthlyOf(mark: Paid): number | undefined {
-  if (mark.unit === "월급") return mark.amount;
-  if (mark.unit === "연봉") return mark.amount / 12;
+function monthlyOf(unit: PayUnit, amount: number): number | undefined {
+  if (unit === "월급") return amount;
+  if (unit === "연봉") return amount / 12;
   return undefined;
 }
 
+/** 두 월 금액이 0.5% 안에서 같은지 */
+function closeMonthly(a: number | undefined, b: number | undefined): boolean {
+  if (a === undefined || b === undefined) return false;
+  return Math.abs(a - b) <= Math.max(a, b) * 0.005;
+}
+
 /**
- * 같은 급여인지. 단위가 같으면 금액이 같아야 한다.
+ * 같은 급여인지. 단위가 같으면 금액이(범위면 낮은 값과 높은 값이 모두) 같아야 한다.
  * '연봉 3,000만원 (월 250만원)'처럼 같은 급여를 두 단위로 적은 것도 같다고 본다 (월 금액으로 바꿔 0.5% 안).
  */
 function samePay(a: Paid, b: Paid): boolean {
-  if (a.unit === b.unit) return a.amount === b.amount;
-  const [monthlyA, monthlyB] = [monthlyOf(a), monthlyOf(b)];
-  if (monthlyA === undefined || monthlyB === undefined) return false;
-  return Math.abs(monthlyA - monthlyB) <= Math.max(monthlyA, monthlyB) * 0.005;
+  if (a.unit === b.unit) return a.amount === b.amount && highOf(a) === highOf(b);
+  return (
+    closeMonthly(monthlyOf(a.unit, a.amount), monthlyOf(b.unit, b.amount)) &&
+    closeMonthly(monthlyOf(a.unit, highOf(a)), monthlyOf(b.unit, highOf(b)))
+  );
 }
+
+/** 같은 단위의 두 급여가 겹치는지. 범위면 [낮은 값, 높은 값]으로 본다 ('월 250~300만원'과 '월 300만원'은 겹친다). */
+const overlaps = (a: Paid, b: Paid): boolean => a.amount <= highOf(b) && b.amount <= highOf(a);
 
 /** 한 게시본에 적힌 서로 다른 급여 (적힌 순서). 같은 급여를 두 단위로 적었으면 견주기 쉬운 월급 쪽을 남긴다. */
 function distinctPays(marks: Paid[]): Paid[] {
@@ -128,13 +152,15 @@ const fromSecond = (mark: PayMark) => mark.where.startsWith("두 번째 게시�
  *      신입 초임도 ③으로만 둔다.
  *    - 없으면 ④.
  * 2. 금액은 있는데 단위(시급·월급·연봉)를 알 수 없으면 ③. 어느 단위인지 묻는다.
- * 3. 금액과 단위가 적힌 문장이 있을 때
- *    - 한 게시본 안에 서로 다른 급여가 둘 이상이면(직급별 금액, 수습 급여, 제목의 최대 금액 등)
+ * 3. 금액과 단위가 적힌 문장이 있을 때. 게시본마다 수습 기간의 금액과 그 밖의 금액(보통 금액)을 나눈다.
+ *    - 한 게시본 안에 서로 다른 보통 금액이 둘 이상이면(직급별 금액, 제목의 최대 금액 등)
  *      어느 것이 지원하는 자리의 금액인지 알 수 없어 ④. 한 게시본 안의 다른 금액은 ②로 알리지 않는다.
  *      '연봉 3,000만원 (월 250만원)'처럼 같은 급여를 두 단위로 적은 것은 하나로 센다.
- *    - 기준 공고와 두 번째 게시본이 같은 단위로 다른 금액을 적었으면 ②.
- *    - 그 밖에는 그 금액을 그해 최저임금과 견준다. 시급은 바로, 월급·연봉은 주 40시간일 때만 월 환산액과.
- *      같거나 많으면 ①(최저임금 이상이라는 뜻일 뿐이다), 적으면 ②. 견줄 수 없으면 ③.
+ *      수습 금액은 '여러 가지'로 세지 않는다.
+ *    - 기준 공고와 두 번째 게시본이 같은 단위의 보통 금액을 적었고 두 금액(범위면 [낮은 값, 높은 값])이
+ *      겹치지 않으면 ②. 수습 금액끼리나 수습 금액과는 견주지 않는다.
+ *    - 보통 금액이 없고 수습 금액만 있으면 ③. 수습이 끝난 뒤의 급여를 묻는다.
+ *    - 그 밖에는 보통 금액을 최저임금과 견준다 (compareWithMinimumWage). 수습 금액은 이유에 함께 적는다.
  */
 export function judgePay(marks: PayMark[], facts: CompanyFact[], asOf: string): Verdict {
   const amounts = marks.filter(hasAmount);
@@ -143,15 +169,19 @@ export function judgePay(marks: PayMark[], facts: CompanyFact[], asOf: string): 
     return amountOnly.length > 0 ? withoutUnit(amountOnly) : withoutAmount(marks, facts);
   }
 
-  // 게시본마다 서로 다른 급여를 모은다. 기준 공고가 먼저다.
+  // 게시본마다 서로 다른 급여를 수습 금액과 보통 금액으로 나눠 모은다. 기준 공고가 먼저다.
   const sources = [amounts.filter((mark) => !fromSecond(mark)), amounts.filter(fromSecond)]
     .filter((group) => group.length > 0)
-    .map((group) => ({ second: fromSecond(group[0]), pays: distinctPays(group) }));
+    .map((group) => ({
+      second: fromSecond(group[0]),
+      pays: distinctPays(group.filter((mark) => !mark.probation)),
+      probation: distinctPays(group.filter((mark) => mark.probation === true)),
+    }));
 
-  // 한 게시본 안에 서로 다른 급여가 둘 이상: 목록
+  // 한 게시본 안에 서로 다른 보통 금액이 둘 이상: 목록
   const listing = sources.find((source) => source.pays.length >= 2);
   if (listing) {
-    const listed = listing.pays.map((mark) => money(mark.unit, mark.amount));
+    const listed = listing.pays.map(moneyOf);
     const joined = [...listed.slice(0, -1), withDirection(listed[listed.length - 1])].join(", ");
     return {
       condition: "pay",
@@ -163,23 +193,39 @@ export function judgePay(marks: PayMark[], facts: CompanyFact[], asOf: string): 
     };
   }
 
-  // 두 게시본이 같은 단위로 다른 금액을 적었으면 불일치
-  const [a, b] = sources.map((source) => source.pays[0]);
-  if (b && a.unit === b.unit && a.amount !== b.amount) {
-    const pair = `${withTopic(a.where)} ${money(a.unit, a.amount)}, ${withTopic(b.where)} ${money(b.unit, b.amount)}`;
+  // 두 게시본이 같은 단위로 겹치지 않는 보통 금액을 적었으면 불일치
+  const [a, b] = sources.length === 2 ? sources.map((source) => source.pays[0]) : [];
+  if (a && b && a.unit === b.unit && !overlaps(a, b)) {
+    const pair = `${withTopic(a.where)} ${moneyOf(a)}, ${withTopic(b.where)} ${moneyOf(b)}`;
     return {
       condition: "pay",
       code: "CONFLICT",
       reason: `${pair}입니다. 두 게시본의 급여가 서로 다르게 적혀 있습니다.`,
       evidence: postingEvidenceOf(amounts),
       questions: [
-        `${withTopic(a.where)} ${money(a.unit, a.amount)}, ${withTopic(b.where)} ${withDirection(money(b.unit, b.amount))} 되어 있는데, 어느 쪽이 맞나요?`,
+        `${withTopic(a.where)} ${moneyOf(a)}, ${withTopic(b.where)} ${withDirection(moneyOf(b))} 되어 있는데, 어느 쪽이 맞나요?`,
       ],
       aiWritten: [],
     };
   }
 
-  return compareWithMinimumWage(a, marks, asOf);
+  // 견줄 보통 금액. 기준 공고에 없으면 두 번째 게시본의 것
+  const main = sources.find((source) => source.pays.length > 0);
+  const probation = main?.probation[0] ?? sources.find((source) => source.probation.length > 0)?.probation[0];
+  if (!main) return probationOnly(probation as Paid, amounts);
+  return compareWithMinimumWage(main.pays[0], probation, marks, asOf);
+}
+
+/** 보통 금액은 없고 수습 기간의 금액만 적혀 있을 때 */
+function probationOnly(probation: Paid, amounts: Paid[]): Verdict {
+  return {
+    condition: "pay",
+    code: "NOT_COMPARABLE",
+    reason: `공고에 수습 기간의 급여(${moneyOf(probation)})만 적혀 있습니다. 수습이 끝난 뒤의 급여를 알 수 없어 최저임금과 견주지 못했습니다.`,
+    evidence: postingEvidenceOf(amounts),
+    questions: [PROBATION_AFTER_QUESTION],
+    aiWritten: [],
+  };
 }
 
 /** 금액은 문장에서 확인했지만 시급·월급·연봉 가운데 어느 것인지 적혀 있지 않을 때 */
@@ -243,131 +289,184 @@ function weeklyHoursOf(marks: PayMark[]): { hours?: number; differ: boolean } {
   return { differ: values.length > 1 };
 }
 
-function compareWithMinimumWage(
-  mark: PayMark & { amount: number; unit: PayUnit },
-  marks: PayMark[],
-  asOf: string,
-): Verdict {
+/** 최저임금과 견줄 값. 시급은 그대로, 월급·연봉은 주 40시간일 때만 월 금액(연봉은 12로 나누고 원 아래는 버린다). */
+function comparableValue(mark: Paid, hours: number | undefined): number | undefined {
+  if (mark.unit === "시급") return mark.amount;
+  if (hours !== FULL_WEEK_HOURS) return undefined;
+  if (mark.unit === "월급") return mark.amount;
+  if (mark.unit === "연봉") return Math.floor(mark.amount / 12);
+  return undefined;
+}
+
+/** 그해 최저임금 가운데 견줄 기준 (시급은 시간급, 그 밖에는 월 환산액) */
+const thresholdOf = (wage: MinimumWage, unit: PayUnit): number => (unit === "시급" ? wage.hourly : wage.monthly);
+
+/** "2027-01-01" → "2027년 1월 1일" */
+function dateLabel(date: string): string {
+  const [year, month, day] = date.split("-").map(Number);
+  return `${year}년 ${month}월 ${day}일`;
+}
+
+const ANNUAL_NOTE = " 연봉을 12로 나눠 월 금액으로 계산했습니다. 상여금이나 수당이 들어 있는지는 공고만으로 알 수 없습니다.";
+const RANGE_NOTE = " 범위의 가장 낮은 금액으로 견주었습니다.";
+
+/**
+ * 보통 금액을 최저임금과 견준다.
+ * - 고정 연장수당 같은 수당이 들어 있다고 적힌 금액은 기본급을 가려낼 수 없어 견주지 않고 ③.
+ * - 일급, 주 근무시간이 없거나 주 40시간이 아닌 월급·연봉, 그해 값이 없는 기준일은 ③.
+ * - 기준일의 해(올해) 값과, 값이 있으면 다음 해 1월 1일의 값과 함께 견준다.
+ *   올해보다 적으면 ②. 두 해 모두 같거나 많으면(다음 해 값이 없으면 올해만) ①. 그 사이면 ③(일하는 해에 따라 다르다).
+ * - 범위는 가장 낮은 금액으로 견준다.
+ * - 수습 금액이 따로 있으면 이유에 적고, 같은 방식으로 견줘 올해 최저임금보다 적으면 그 사실과 질문을 덧붙인다.
+ *   판정은 바꾸지 않는다 (수습 기간에는 최저임금을 달리 적용하는 경우가 있다).
+ */
+function compareWithMinimumWage(mark: Paid, probation: Paid | undefined, marks: PayMark[], asOf: string): Verdict {
   const { hours, differ } = weeklyHoursOf(marks);
   const hourMarks = marks.filter((other) => other.weeklyHours !== undefined);
-  const posting = postingEvidenceOf([mark, ...hourMarks]);
-  const stated = money(mark.unit, mark.amount);
+  const posting = postingEvidenceOf([mark, ...(probation ? [probation] : []), ...hourMarks]);
+  const stated = moneyOf(mark);
   const statedWithHours = hours !== undefined && mark.unit !== "시급" ? `${stated}(주 ${hours}시간)` : stated;
+  const current = minimumWageOn(asOf);
 
-  const wage = minimumWageOn(asOf);
-  if (!wage) {
-    return {
-      condition: "pay",
-      code: "NOT_COMPARABLE",
-      reason: `공고의 급여는 ${statedWithHours}입니다. 기준일(${asOf})에 적용되는 최저임금 값이 없어 견주지 못했습니다.`,
-      evidence: posting,
-      questions: [BELOW_QUESTION],
-      aiWritten: [],
-    };
+  // 수습 금액을 이유와 질문에 덧붙인다. 판정은 바꾸지 않는다.
+  const withProbation = (verdict: Verdict): Verdict => {
+    if (!probation) return verdict;
+    let note = ` 수습 기간의 급여는 ${moneyOf(probation)}으로 따로 적혀 있습니다.`;
+    const questions = [...verdict.questions];
+    const value = comparableValue(probation, hours);
+    if (current && value !== undefined && value < thresholdOf(current, probation.unit)) {
+      note += " 수습 기간의 금액은 최저임금보다 적게 계산됩니다. 수습 기간에는 최저임금을 달리 적용하는 경우가 있어 이 금액은 견주지 않았습니다.";
+      questions.push(PROBATION_BASIS_QUESTION);
+    }
+    return { ...verdict, reason: verdict.reason + note, questions };
+  };
+  const notComparable = (reason: string, questions: string[], extra: Evidence[] = []): Verdict =>
+    withProbation({ condition: "pay", code: "NOT_COMPARABLE", reason, evidence: [...posting, ...extra], questions, aiWritten: [] });
+
+  if (mark.includesFixedPay) {
+    return notComparable(
+      `공고의 급여는 ${stated}입니다. 이 금액에는 고정 연장수당 같은 수당이 들어 있다고 적혀 있습니다. 최저임금과 견줄 금액(기본급)을 가려낼 수 없어 견주지 못했습니다.`,
+      [FIXED_PAY_QUESTION],
+    );
   }
-  const official = wageEvidence(wage);
-  const notComparable = (reason: string, questions: string[], calc: Evidence[] = []): Verdict => ({
-    condition: "pay",
-    code: "NOT_COMPARABLE",
-    reason,
-    evidence: [...posting, ...calc, official],
-    questions,
-    aiWritten: [],
-  });
-
+  if (!current) {
+    return notComparable(
+      `공고의 급여는 ${statedWithHours}입니다. 기준일(${asOf})에 적용되는 최저임금 값이 없어 견주지 못했습니다.`,
+      [BELOW_QUESTION],
+    );
+  }
+  const official = wageEvidence(current);
   if (mark.unit === "일급") {
     return notComparable(
       `공고의 급여는 ${stated}입니다. 일급은 하루 근무시간과 한 달 근무일수를 알아야 최저임금과 견줄 수 있어 견주지 못했습니다.`,
       [DAILY_QUESTION],
+      [official],
     );
   }
 
-  // 견줄 금액과 기준
-  let value: number;
-  let threshold: number;
-  let standard: string;
-  let assumption: string;
   const calc: Evidence[] = [];
-  if (mark.unit === "시급") {
-    value = mark.amount;
-    threshold = wage.hourly;
-    standard = `${wage.year}년 최저임금 시급 ${won(wage.hourly)}원`;
-    assumption = "공고에 적힌 금액을 시간당 급여로 보고 견주었습니다.";
-  } else {
-    let annualNote = "";
-    if (mark.unit === "연봉") {
-      value = Math.floor(mark.amount / 12);
-      calc.push({
-        kind: "calc",
-        text: `${stated} ÷ 12 = 월 ${won(value)}원`,
-        sourceName: "계산",
-        asOf,
-      });
-      annualNote = " 연봉을 12로 나눠 월 금액으로 계산했습니다. 상여금이나 수당이 들어 있는지는 공고만으로 알 수 없습니다.";
-    } else {
-      value = mark.amount;
-    }
+  const annualNote = mark.unit === "연봉" ? ANNUAL_NOTE : "";
+  if (mark.unit === "연봉") {
+    calc.push({
+      kind: "calc",
+      text: `${money(mark.unit, mark.amount)} ÷ 12 = 월 ${won(Math.floor(mark.amount / 12))}원`,
+      sourceName: "계산",
+      asOf,
+    });
+  }
+  if (mark.unit !== "시급") {
     if (hours === undefined) {
-      const why = differ
-        ? "주 근무시간이 문장마다 다르게 적혀 있어"
-        : "주 근무시간이 공고에 적혀 있지 않아";
+      const why = differ ? "주 근무시간이 문장마다 다르게 적혀 있어" : "주 근무시간이 공고에 적혀 있지 않아";
       return notComparable(
         `공고의 급여는 ${stated}입니다.${annualNote} ${why} 최저임금 월 환산액과 견주지 못했습니다.`,
         [HOURS_QUESTION],
-        calc,
+        [...calc, official],
       );
     }
     if (hours !== FULL_WEEK_HOURS) {
       return notComparable(
         `공고의 급여는 ${statedWithHours}입니다.${annualNote} 최저임금 월 환산액은 주 ${FULL_WEEK_HOURS}시간(월 ${MONTHLY_HOURS}시간) 기준이라, 주 ${hours}시간 근무의 월 급여와는 견주지 못했습니다.`,
         [OTHER_HOURS_QUESTION],
-        calc,
+        [...calc, official],
       );
     }
-    threshold = wage.monthly;
-    standard = `${wage.year}년 최저임금 월 환산액 ${won(wage.monthly)}원(시급 ${won(wage.hourly)}원, 월 ${MONTHLY_HOURS}시간 기준)`;
-    assumption = `${annualNote.trim()} 공고에 적힌 금액을 월 급여로 보고, 주 ${FULL_WEEK_HOURS}시간 근무(주휴를 더한 월 ${MONTHLY_HOURS}시간) 기준으로 견주었습니다.`.trim();
   }
 
-  const unitLabel = mark.unit === "시급" ? "시급" : "월";
-  const enough = value >= threshold;
-  calc.push({
-    kind: "calc",
-    text: `${unitLabel} ${won(value)}원 ${enough ? "≥" : "<"} ${won(threshold)}원(${wage.year}년 최저임금 ${mark.unit === "시급" ? "시급" : "월 환산액"})`,
-    sourceName: "계산",
-    asOf,
-  });
-  const evidence = [...posting, ...calc, official];
-
-  if (!enough) {
+  // 여기서는 시급이거나, 주 40시간의 월급·연봉이다.
+  const value = comparableValue(mark, hours) as number;
+  const hourly = mark.unit === "시급";
+  const unitLabel = hourly ? "시급" : "월";
+  const kindLabel = hourly ? "시급" : "월 환산액";
+  const rangeNote = mark.amountMax !== undefined ? RANGE_NOTE : "";
+  const line = (wage: MinimumWage): Evidence => {
+    const threshold = thresholdOf(wage, mark.unit);
     return {
+      kind: "calc",
+      text: `${unitLabel} ${won(value)}원 ${value >= threshold ? "≥" : "<"} ${won(threshold)}원(${wage.year}년 최저임금 ${kindLabel})`,
+      sourceName: "계산",
+      asOf,
+    };
+  };
+  const currentThreshold = thresholdOf(current, mark.unit);
+
+  // 올해 최저임금보다 적으면 ②
+  if (value < currentThreshold) {
+    const assumption = hourly
+      ? "공고에 적힌 금액을 시간당 급여로 보고 견주었습니다."
+      : `${annualNote.trim()} 공고에 적힌 금액을 월 급여로 보고, 주 ${FULL_WEEK_HOURS}시간 근무(주휴를 더한 월 ${MONTHLY_HOURS}시간) 기준으로 견주었습니다.`.trim();
+    return withProbation({
       condition: "pay",
       code: "CONFLICT",
-      reason: `공고의 급여는 ${statedWithHours}입니다. ${standard}보다 적습니다. ${assumption}`,
-      evidence,
+      reason: `공고의 급여는 ${statedWithHours}입니다. ${current.year}년 최저임금 ${kindLabel} ${won(currentThreshold)}원보다 ${won(currentThreshold - value)}원 적습니다.${rangeNote} ${assumption}`,
+      evidence: [...posting, ...calc, line(current), official],
       questions: [BELOW_QUESTION],
       aiWritten: [],
-    };
+    });
   }
 
-  // 연봉의 가정은 ①에서도 적는다. 시급·월급의 ①에는 가정을 따로 적지 않는다.
-  const annualAssumption =
-    mark.unit === "연봉"
-      ? " 연봉을 12로 나눠 월 금액으로 계산했습니다. 상여금이나 수당이 들어 있는지는 공고만으로 알 수 없습니다."
-      : "";
-  let reason = `공고의 급여는 ${statedWithHours}입니다. ${standard}과 같거나 많습니다.${annualAssumption} 이 판정은 최저임금 이상인지만 견준 것입니다.`;
-  const questions: string[] = [];
+  const next = minimumWageOn(`${current.year + 1}-01-01`);
 
-  // 다음 해 1월 1일의 최저임금보다 적으면 알린다.
-  const next = minimumWageOn(`${wage.year + 1}-01-01`);
-  if (next) {
-    const nextThreshold = mark.unit === "시급" ? next.hourly : next.monthly;
-    if (value < nextThreshold) {
-      reason += ` ${next.year}년 1월 1일부터는 최저임금이 시급 ${won(next.hourly)}원(월 ${won(next.monthly)}원)으로 오릅니다. 그때도 일한다면 이 금액은 그보다 적습니다.`;
-      questions.push(`${next.year}년에도 일하게 되면 급여는 얼마인가요?`);
-      evidence.push(wageEvidence(next));
-    }
+  // 다음 해 값이 없으면 올해 값과만 견준다.
+  if (!next) {
+    const standard = hourly
+      ? `${current.year}년 최저임금 시급 ${won(current.hourly)}원`
+      : `${current.year}년 최저임금 월 환산액 ${won(current.monthly)}원(시급 ${won(current.hourly)}원, 월 ${MONTHLY_HOURS}시간 기준)`;
+    return withProbation({
+      condition: "pay",
+      code: "CONFIRMED",
+      reason: `공고의 급여는 ${statedWithHours}입니다. ${standard}과 같거나 많습니다.${rangeNote}${annualNote} 이 판정은 최저임금 이상인지만 견준 것입니다.`,
+      evidence: [...posting, ...calc, line(current), official],
+      questions: [],
+      aiWritten: [],
+    });
   }
 
-  return { condition: "pay", code: "CONFIRMED", reason, evidence, questions, aiWritten: [] };
+  const nextThreshold = thresholdOf(next, mark.unit);
+  const evidence = [...posting, ...calc, line(current), line(next), official, wageEvidence(next)];
+
+  // 두 해 모두 같거나 많으면 ①
+  if (value >= nextThreshold) {
+    const both = hourly
+      ? `${current.year}년 최저임금 시급 ${won(current.hourly)}원, ${next.year}년 시급 ${won(next.hourly)}원과 견주어 두 해 모두 같거나 많습니다.`
+      : `${current.year}년 최저임금 월 환산액 ${won(current.monthly)}원, ${next.year}년 월 환산액 ${won(next.monthly)}원과 견주어 두 해 모두 같거나 많습니다(월 ${MONTHLY_HOURS}시간 기준).`;
+    return withProbation({
+      condition: "pay",
+      code: "CONFIRMED",
+      reason: `공고의 급여는 ${statedWithHours}입니다. ${both}${rangeNote}${annualNote} 이 판정은 최저임금 이상인지만 견준 것입니다.`,
+      evidence,
+      questions: [],
+      aiWritten: [],
+    });
+  }
+
+  // 올해 값 이상, 다음 해 값 미만: 일하는 해에 따라 결과가 달라 ③
+  const thisYear = value === currentThreshold ? "과 같지만" : "보다는 많지만";
+  return withProbation({
+    condition: "pay",
+    code: "NOT_COMPARABLE",
+    reason: `공고의 급여는 ${statedWithHours}입니다. ${current.year}년 최저임금 ${kindLabel} ${won(currentThreshold)}원${thisYear}, ${dateLabel(next.from)}부터 적용되는 ${kindLabel} ${won(nextThreshold)}원보다 ${won(nextThreshold - value)}원 적습니다. 일하는 해에 따라 결과가 달라 확정하지 않았습니다.${rangeNote}${annualNote}`,
+    evidence,
+    questions: [START_QUESTION, `${next.year}년에도 일한다면 그때의 급여는 얼마인가요?`],
+    aiWritten: [],
+  });
 }
