@@ -3,7 +3,7 @@
 import { useState, type FormEvent } from "react";
 import { DemoPicker, DemoResults } from "./demo-results";
 import { JudgeResult } from "./judge-result";
-import { requestJudgement, type JudgeOutcome } from "@/lib/judge-api";
+import { createLatestOnly, requestJudgement, type JudgeOutcome } from "@/lib/judge-api";
 import type { Condition, VerdictCode } from "@/types";
 import { conditions, demoScenarios, examples, views, type View } from "./posting-options";
 
@@ -239,6 +239,14 @@ export function PostingWorkspace() {
   const [judging, setJudging] = useState(false);
   const [judged, setJudged] = useState<Judged | null>(null);
   const [scenarioId, setScenarioId] = useState<VerdictCode | null>(null);
+  // 판정을 기다리는 동안 입력이나 화면이 바뀌면, 늦게 온 답은 지금 화면의 것이 아니므로 버린다.
+  const [pending] = useState(createLatestOnly);
+
+  /** 기다리던 판정을 버린다. 입력이나 화면이 바뀔 때마다 부른다. */
+  function dropPending() {
+    pending.cancel();
+    setJudging(false);
+  }
 
   const selectedView = views.find((option) => option.id === view) ?? views[0];
   const conditionTitle = conditions.find((option) => option.id === draft.condition)?.title;
@@ -253,6 +261,7 @@ export function PostingWorkspace() {
   const firstStep = guided && step === 1;
 
   function changeView(next: View) {
+    dropPending();
     setView(next);
     setJudged(null);
     setScenarioId(null);
@@ -261,6 +270,7 @@ export function PostingWorkspace() {
   }
 
   function updateText(field: TextField, value: string) {
+    dropPending();
     setDraft((current) => ({ ...current, [field]: value }));
     setIssues((current) => ({
       ...current,
@@ -270,6 +280,7 @@ export function PostingWorkspace() {
   }
 
   function loadExample(example: Example) {
+    dropPending();
     setDraft({ posting: example.posting, comparison: example.comparison ?? "", condition: example.condition });
     setComparisonOpen(Boolean(example.comparison));
     setIssues({});
@@ -314,8 +325,11 @@ export function PostingWorkspace() {
   /** 서버에 판정을 요청한다. 받은 판정은 결과 화면에, 실패 안내는 단추 위에 보여 준다. */
   async function judge(input: { posting: string; comparison: string; condition: Condition }) {
     if (judging) return;
+    const ticket = pending.start();
     setJudging(true);
     const outcome = await requestJudgement(input);
+    // 기다리는 동안 입력이나 화면이 바뀌었으면 이 답(판정이든 실패 안내든)을 쓰지 않는다.
+    if (!pending.isCurrent(ticket)) return;
     setJudging(false);
     if (!outcome.ok) {
       setIssues({ submit: outcome.message });
@@ -326,6 +340,7 @@ export function PostingWorkspace() {
   }
 
   function openDemo(id: VerdictCode) {
+    dropPending();
     setScenarioId(id);
     focusAfterRender("demo-title");
   }
@@ -399,6 +414,7 @@ export function PostingWorkspace() {
               )}
               {(!guided || step === 2) && (
                 <ConditionPicker selected={draft.condition} issue={issues.condition} onChange={(condition) => {
+                  dropPending();
                   setDraft((current) => ({ ...current, condition }));
                   setIssues((current) => ({ ...current, condition: undefined, submit: undefined }));
                 }} />

@@ -8,12 +8,14 @@
  *   없으면 공고 글에 이름이 나오는 회사가 꼭 하나일 때 그 회사다. 둘 이상이면 정하지 않는다.
  *   정한 회사의 사실을 judgePosting에 넘긴다 (확인자가 없거나 2차 출처인 값은 엔진이 쓰지 않는다).
  * - 어느 회사로 대조했는지 company로 알려, 잘못 고른 회사가 화면에서 보이게 한다.
+ * - 같은 곳에서 너무 자주 부르면 AI를 부르지 않고 429로 답한다 (요금이 새지 않게 하는 1차 방어선).
  */
 import type { Company } from "@/types";
 import type { AskModel } from "./ai/client";
 import { findCompanies } from "./company/find";
 import { judgePosting } from "./judge-posting";
 import { parseJudgeRequest } from "./judge-request";
+import { createRateLimiter } from "./rate-limit";
 
 export interface JudgeHandlerDeps {
   ask: AskModel;
@@ -23,6 +25,28 @@ export interface JudgeHandlerDeps {
   log?: (line: string) => void;
   /** 대조에 쓸 수 있는 회사 목록 (사람이 확인한 정식 자료) */
   companies: readonly Company[];
+  /** 이 접속 주소의 요청을 받아도 되는지. 주지 않으면 횟수를 제한하지 않는다 (테스트용). */
+  allow?: (clientKey: string) => boolean;
+}
+
+export const TOO_MANY_MESSAGE = "요청이 너무 많습니다. 1분쯤 뒤에 다시 시도해 주세요.";
+
+const MINUTE_MS = 60_000;
+
+/**
+ * 판정 주소의 요청 횟수 제한을 만든다.
+ * - 접속 주소 하나마다 1분에 20번, 1시간에 200번까지
+ * - 모든 접속을 합쳐 1분에 120번까지
+ * 접속 주소별 한도를 먼저 본다. 한 곳에서 막힌 요청이 전체 한도를 깎아 다른 사람까지 막지 않게 하기 위해서다.
+ * 서버 인스턴스마다 따로 센다 (rate-limit.ts의 한계 참고).
+ */
+export function createJudgeLimiter(): (clientKey: string, now?: number) => boolean {
+  const perClient = createRateLimiter([
+    { limit: 20, windowMs: MINUTE_MS },
+    { limit: 200, windowMs: 60 * MINUTE_MS },
+  ]);
+  const everyone = createRateLimiter([{ limit: 120, windowMs: MINUTE_MS }], { maxKeys: 1 });
+  return (clientKey, now) => perClient.allow(clientKey, now) && everyone.allow("all", now);
 }
 
 /** 어느 회사의 자료로 대조했는지 */
@@ -36,8 +60,16 @@ const HEADERS = {
   "cache-control": "no-store",
 };
 
-function json(status: number, body: unknown): Response {
-  return new Response(JSON.stringify(body), { status, headers: HEADERS });
+function json(status: number, body: unknown, extraHeaders: Record<string, string> = {}): Response {
+  return new Response(JSON.stringify(body), { status, headers: { ...HEADERS, ...extraHeaders } });
+}
+
+/**
+ * 요청을 보낸 곳. Vercel은 x-forwarded-for를 실제 접속 주소로 덮어써서 넘겨준다 (바깥에서 꾸밀 수 없다).
+ * 알 수 없으면 모두 한 묶음("unknown")으로 센다.
+ */
+function clientKeyOf(request: Request): string {
+  return request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
 }
 
 /** 서울 시간 기준 오늘 날짜 (YYYY-MM-DD) */
@@ -91,6 +123,11 @@ export async function handleJudge(request: Request, deps: JudgeHandlerDeps): Pro
     chosen = { company, note: { status: "matched", id: company.id, name: company.name, by: "chosen" } };
   } else {
     chosen = companyFromPosting(input.posting, deps.companies);
+  }
+
+  // 틀린 요청은 위에서 걸렀다. 여기부터는 AI를 부를 수 있는 요청이라 횟수를 센다.
+  if (deps.allow && !deps.allow(clientKeyOf(request))) {
+    return json(429, { message: TOO_MANY_MESSAGE }, { "retry-after": "60" });
   }
 
   const result = await judgePosting(
