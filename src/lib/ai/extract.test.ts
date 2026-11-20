@@ -14,7 +14,7 @@ function itemProperties(request: AskRequest): Record<string, { enum?: string[] }
 }
 
 describe("AI 요청 만들기 — 공통 지시", () => {
-  it.each(["entry", "location", "employment"] as const)("%s 지시문은 원문 그대로 옮기고 지어내지 말라고 한다", (condition) => {
+  it.each(["entry", "location", "employment", "pay"] as const)("%s 지시문은 원문 그대로 옮기고 지어내지 말라고 한다", (condition) => {
     const { system } = buildExtractRequest(condition, { posting: POSTING });
 
     expect(system).toContain("글자 그대로");
@@ -310,5 +310,67 @@ describe("AI 요청 만들기 — 아니라고 적은 지역 (검토에서 찾�
     const { system } = buildExtractRequest("location", { posting: "글" });
 
     expect(system).toContain("아니라고 한 지역은 후보로 만들지 않습니다");
+  });
+});
+
+describe("AI 요청 만들기 — 보수", () => {
+  const pay = () => buildExtractRequest("pay", { posting: "글" });
+
+  it("보수 틀은 모든 값을 반드시 채우게 하고, 없는 값은 빈 글자나 0으로 두게 한다", () => {
+    expect(pay().schema).toEqual({
+      type: "object",
+      properties: {
+        candidates: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              source: { type: "string", enum: ["posting", "comparison"] },
+              where: { type: "string", enum: ["제목", "급여", "근무시간", "본문"] },
+              text: { type: "string", description: "공고에 적힌 글자 그대로의 문장" },
+              unit: { type: "string", enum: ["시급", "일급", "월급", "연봉", ""] },
+              amount: { type: "integer", description: "원 단위 금액. 금액이 없으면 0" },
+              weeklyHours: { type: "number", description: "이 문장에 적힌 주 근무시간. 없으면 0" },
+            },
+            required: ["source", "where", "text", "unit", "amount", "weeklyHours"],
+            additionalProperties: false,
+          },
+        },
+      },
+      required: ["candidates"],
+      additionalProperties: false,
+    });
+  });
+
+  it("보수 요청은 급여와 근무시간 문장을 찾아 달라고 묻는다", () => {
+    expect(pay().user).toContain("위 글에서 급여 문장과 주 근무시간 문장을 찾아 주세요.");
+  });
+
+  it("보수 지시문은 금액 문장, 금액 없는 급여 문장, 주 근무시간 문장을 뽑으라고 한다", () => {
+    const { system } = pay();
+
+    expect(system).toContain("급여 금액을 적은 문장");
+    expect(system).toContain("'회사 내규에 따름', '면접 후 협의', '추후 협의'");
+    expect(system).toContain("주 근무시간을 적은 문장");
+  });
+
+  it("보수 지시문은 식대·상여금 같은 문장과 채용 인원·기간을 뽑지 말라고 한다", () => {
+    const { system } = pay();
+
+    for (const word of ["식대", "교통비", "상여금", "성과급", "복지포인트", "채용 인원"]) {
+      expect(system).toContain(word);
+    }
+  });
+
+  it("보수 지시문은 범위의 가장 낮은 금액을 amount로 적으라고 한다", () => {
+    expect(pay().system).toContain("'250~300만원'");
+    expect(pay().system).toContain("가장 낮은 금액");
+  });
+
+  it("보수 지시문은 급여 칸으로 보는 이름을 알려 주고, 칸 이름만 있는 줄은 뽑지 말라고 한다", () => {
+    const { system } = pay();
+
+    expect(system).toContain('급여(급여수준, 급여조건, 연봉, 보수, 임금) 칸의 문장 → where "급여"');
+    expect(system).toContain("칸 이름만 있는 줄");
   });
 });
