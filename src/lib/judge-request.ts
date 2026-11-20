@@ -4,8 +4,8 @@
  */
 import type { Condition } from "@/types";
 
-/** 지금 판정할 수 있는 조건 */
-export type ReadyCondition = "entry" | "location" | "employment";
+/** 판정할 수 있는 조건. 보수(pay)까지 네 조건이 모두 준비되어 Condition과 같다. */
+export type ReadyCondition = Condition;
 
 export interface JudgeRequestValue {
   posting: string;
@@ -17,7 +17,7 @@ export interface JudgeRequestValue {
 
 export type ParseResult =
   | { ok: true; value: JudgeRequestValue }
-  | { ok: false; status: 400 | 422; message: string };
+  | { ok: false; status: 400; message: string };
 
 /**
  * 한 칸에 받는 최대 글자 수. 일의 양만 묶는다.
@@ -25,17 +25,13 @@ export type ParseResult =
  */
 export const MAX_INPUT_LENGTH = 30_000;
 
-export const NOT_READY_MESSAGE =
-  "이 조건은 아직 준비 중입니다. 지금은 '신입 지원 가능', '실제 근무지', '고용형태·전환'을 볼 수 있습니다.";
-
 const ALL_CONDITIONS: readonly Condition[] = ["entry", "location", "employment", "pay"];
-const READY: readonly string[] = ["entry", "location", "employment"];
 
 /** 회사 id 모양 (schema.ts의 id 규칙과 같다). 길이는 64자까지만 받는다. */
 const COMPANY_ID_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const MAX_COMPANY_ID_LENGTH = 64;
 
-const fail = (status: 400 | 422, message: string): ParseResult => ({ ok: false, status, message });
+const fail = (status: 400, message: string): ParseResult => ({ ok: false, status, message });
 
 export function parseJudgeRequest(body: unknown): ParseResult {
   if (typeof body !== "object" || body === null || Array.isArray(body)) {
@@ -45,9 +41,6 @@ export function parseJudgeRequest(body: unknown): ParseResult {
 
   if (typeof condition !== "string" || !(ALL_CONDITIONS as readonly string[]).includes(condition)) {
     return fail(400, "확인할 조건을 골라 주세요.");
-  }
-  if (!READY.includes(condition)) {
-    return fail(422, NOT_READY_MESSAGE);
   }
   if (typeof posting !== "string") {
     return fail(400, "채용공고 글을 붙여 넣어 주세요.");

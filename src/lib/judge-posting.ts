@@ -12,6 +12,7 @@ import { withDirection } from "@/engine/korean";
 import { judgeLocation } from "@/engine/location";
 import type { LocationMark } from "@/engine/location";
 import { postingEvidence } from "@/engine/marks";
+import { judgePay } from "@/engine/pay";
 import {
   canReadRegion,
   compareRegions,
@@ -24,14 +25,21 @@ import {
 import type { AskModel } from "./ai/client";
 import { extractCandidates } from "./ai/extract";
 import { maskContacts, type MaskCounts } from "./ai/mask";
-import { verifyEmployment, verifyEntry, verifyLocation, type Dropped, type SourceTexts } from "./ai/verify";
+import {
+  verifyEmployment,
+  verifyEntry,
+  verifyLocation,
+  verifyPay,
+  type Dropped,
+  type SourceTexts,
+} from "./ai/verify";
 
 export interface JudgePostingInput {
   posting: string;
   /** 같은 공고의 두 번째 게시본 (있으면) */
   comparison?: string;
-  condition: "entry" | "location" | "employment";
-  /** 회사 사실 (근무지 판정에 쓴다) */
+  condition: "entry" | "location" | "employment" | "pay";
+  /** 회사 사실 (근무지·보수 판정에 쓴다) */
   facts?: CompanyFact[];
   /** 기준일 (YYYY-MM-DD). 공고를 받은 날 */
   asOf: string;
@@ -67,6 +75,9 @@ const TOO_LONG_REASON =
 const UNREAD_PLACE_REASON =
   "근무지 문장 가운데 AI가 지역을 읽어 내지 못한 것이 있어 판정하지 않았습니다. 아래 문장을 직접 확인해 주세요.";
 
+const UNREAD_AMOUNT_REASON =
+  "급여 문장 가운데 AI가 금액을 읽었다고 했지만 문장에서 그 금액이나 급여 단위를 확인하지 못한 것이 있어 판정하지 않았습니다. 아래 문장을 직접 확인해 주세요.";
+
 const AI_FAILED_REASON =
   "AI가 공고를 읽지 못했습니다. 잠시 뒤 다시 시도해 주세요. 공고 문장 없이는 판정할 수 없어 근거 부족으로 두었습니다.";
 
@@ -77,6 +88,7 @@ const FALLBACK_QUESTIONS: Record<JudgePostingInput["condition"], string> = {
   entry: "신입도 지원할 수 있나요?",
   location: "실제로 일하는 곳은 어디인가요?",
   employment: "고용형태는 정규직인가요, 계약직이나 인턴인가요?",
+  pay: "세전 기본급은 얼마이고, 시급·월급·연봉 가운데 어느 단위로 주나요?",
 };
 
 function judge(
@@ -91,6 +103,29 @@ function judge(
   if (input.condition === "employment") {
     const { marks, dropped } = verifyEmployment(candidates, texts, input.asOf);
     return { verdict: judgeEmployment(marks), dropped };
+  }
+  if (input.condition === "pay") {
+    const { marks, dropped } = verifyPay(candidates, texts, input.asOf);
+    // AI가 금액을 답했는데 코드가 문장에서 확인하지 못한 문장이 있으면 엔진을 부르지 않는다.
+    // 엔진은 그 문장을 금액 없는 문장으로 보므로 '금액이 적혀 있지 않다'거나,
+    // 남은 금액만으로 ①·②를 낼 수 있기 때문이다 (근무지의 '지역을 읽지 못함'과 같은 처리).
+    const unreadAmount = dropped.some(
+      (item) => item.reason === "value-not-in-text" && (item.field === "amount" || item.field === "unit"),
+    );
+    if (unreadAmount) {
+      return {
+        verdict: {
+          condition: "pay",
+          code: "NO_EVIDENCE",
+          reason: UNREAD_AMOUNT_REASON,
+          evidence: marks.map(postingEvidence),
+          questions: [FALLBACK_QUESTIONS.pay],
+          aiWritten: [],
+        },
+        dropped,
+      };
+    }
+    return { verdict: judgePay(marks, input.facts ?? [], input.asOf), dropped };
   }
   const { marks, dropped } = verifyLocation(candidates, texts, input.asOf);
   const facts = input.facts ?? [];

@@ -184,7 +184,7 @@ describe("공고 판정 — 엔진에 넘기기", () => {
 });
 
 describe("공고 판정 — AI가 실패할 때", () => {
-  it.each(["entry", "location"] as const)("AI 호출이 실패하면 %s도 ④ 근거 부족이고 AI 실패를 알린다", async (condition) => {
+  it.each(["entry", "location", "employment", "pay"] as const)("AI 호출이 실패하면 %s도 ④ 근거 부족이고 AI 실패를 알린다", async (condition) => {
     const ask = vi.fn<AskModel>(async () => {
       throw new Error("AI API 오류: 529 overloaded_error");
     });
@@ -996,5 +996,111 @@ describe("공고 판정 — '경기, 광주'와 한 곳만 답한 여러 곳 문
     );
 
     expect(verdict.code).toBe("CONFLICT");
+  });
+});
+
+describe("공고 판정 — 보수", () => {
+  // 지어낸 공고 글
+  const PAY_POSTING = [
+    "[판교] 회계 담당자 신입 채용",
+    "급여: 월 2,250,000원",
+    "근무시간: 주 40시간 (09:00~18:00)",
+    "채용담당자 홍길동 (010-0000-0000)",
+  ].join("\n");
+  const pay = (where: string, text: string, unit: string, amount: number, weeklyHours = 0) => ({
+    source: "posting",
+    where,
+    text,
+    unit,
+    amount,
+    weeklyHours,
+  });
+
+  it("월급과 주 40시간이 있고 최저임금 이상이면 ① 확인이고 공고 문장·계산·고시가 근거에 실린다", async () => {
+    const ask = fakeAsk([
+      pay("급여", "급여: 월 2,250,000원", "월급", 2_250_000),
+      pay("근무시간", "근무시간: 주 40시간 (09:00~18:00)", "", 0, 40),
+    ]);
+
+    const result = await judgePosting({ posting: PAY_POSTING, condition: "pay", asOf: AS_OF }, { ask });
+
+    expect(sentRequest(ask).user).toContain("급여 문장과 주 근무시간 문장");
+    expect(result.verdict.condition).toBe("pay");
+    expect(result.verdict.code).toBe("CONFIRMED");
+    expect(result.verdict.evidence.map((item) => item.kind)).toEqual(["posting", "posting", "calc", "official"]);
+    // 2027년 월 환산액(2,236,300원)보다도 많아 덧붙임과 질문이 없다.
+    expect(result.verdict.questions).toEqual([]);
+  });
+
+  it("월급이 최저임금 월 환산액보다 적으면 ② 불일치다", async () => {
+    const posting = "급여: 월 2,000,000원\n근무시간: 주 40시간";
+    const ask = fakeAsk([
+      pay("급여", "급여: 월 2,000,000원", "월급", 2_000_000),
+      pay("근무시간", "근무시간: 주 40시간", "", 0, 40),
+    ]);
+
+    const result = await judgePosting({ posting, condition: "pay", asOf: AS_OF }, { ask });
+
+    expect(result.verdict.code).toBe("CONFLICT");
+    expect(result.verdict.reason).toContain("보다 적습니다");
+  });
+
+  it("월급은 있는데 주 근무시간을 코드가 읽지 못하면(AI가 40이라고 해도) ③ 비교 곤란이다", async () => {
+    const posting = "급여: 월 2,250,000원\n근무시간: 09:00~18:00";
+    const ask = fakeAsk([
+      pay("급여", "급여: 월 2,250,000원", "월급", 2_250_000),
+      pay("근무시간", "근무시간: 09:00~18:00", "", 0, 40),
+    ]);
+
+    const result = await judgePosting({ posting, condition: "pay", asOf: AS_OF }, { ask });
+
+    expect(result.verdict.code).toBe("NOT_COMPARABLE");
+    expect(result.verdict.questions).toEqual(["주 근무시간은 몇 시간인가요?"]);
+  });
+
+  it("금액 없이 회사 내규만 있고 회사 전체 평균 급여가 있으면 ③이다", async () => {
+    const posting = "급여: 회사 내규에 따름";
+    const avg: CompanyFact = { ...HQ, key: "avg_pay", value: "1인 평균 급여 6,200만원" };
+    const ask = fakeAsk([pay("급여", "급여: 회사 내규에 따름", "", 0)]);
+
+    const result = await judgePosting({ posting, condition: "pay", facts: [avg], asOf: AS_OF }, { ask });
+
+    expect(result.verdict.code).toBe("NOT_COMPARABLE");
+    expect(result.verdict.reason).toContain("회사 전체 평균이고 신입 초봉이 아닙니다");
+  });
+
+  it("금액 없이 회사 내규만 있고 공식 자료도 없으면 ④ 근거 부족이다", async () => {
+    const posting = "급여: 회사 내규에 따름";
+    const ask = fakeAsk([pay("급여", "급여: 회사 내규에 따름", "", 0)]);
+
+    const result = await judgePosting({ posting, condition: "pay", asOf: AS_OF }, { ask });
+
+    expect(result.verdict.code).toBe("NO_EVIDENCE");
+    expect(result.verdict.reason).toContain("회사 내규에 따름");
+  });
+
+  it("AI가 답한 금액을 코드가 문장에서 확인하지 못하면, 금액이 없다고 하지 않고 ④로 두어 직접 확인하게 한다", async () => {
+    const posting = "급여: 3,000만원\n근무시간: 주 40시간";
+    const ask = fakeAsk([
+      pay("급여", "급여: 3,000만원", "연봉", 30_000_000),
+      pay("근무시간", "근무시간: 주 40시간", "", 0, 40),
+    ]);
+
+    const result = await judgePosting({ posting, condition: "pay", asOf: AS_OF }, { ask });
+
+    expect(result.verdict.code).toBe("NO_EVIDENCE");
+    expect(result.verdict.reason).not.toContain("금액이 적혀 있지 않습니다");
+    expect(result.verdict.reason).toContain("직접 확인");
+    expect(result.verdict.evidence.map((item) => item.text)).toContain("급여: 3,000만원");
+    expect(result.dropped).toContainEqual({ text: "급여: 3,000만원", reason: "value-not-in-text", field: "unit" });
+  });
+
+  it("AI에 보내는 보수 요청에도 연락처가 가려져 있다", async () => {
+    const ask = fakeAsk([]);
+
+    await judgePosting({ posting: PAY_POSTING, condition: "pay", asOf: AS_OF }, { ask });
+
+    expect(sentRequest(ask).user).not.toContain("010-0000-0000");
+    expect(sentRequest(ask).user).not.toContain("홍길동");
   });
 });
