@@ -34,7 +34,8 @@ export function judgeEntry(marks: EntryMark[]): Verdict {
       condition: "entry",
       code: "NO_EVIDENCE",
       reason: "공고에서 신입·경력 표기를 찾지 못했습니다.",
-      evidence: [],
+      // 표기는 없어도, 어느 문장을 살펴봤는지는 보여 준다.
+      evidence: marks.map(postingEvidence),
       questions: ["신입도 지원할 수 있나요?"],
       aiWritten: [],
     };

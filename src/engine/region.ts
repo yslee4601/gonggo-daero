@@ -18,6 +18,11 @@ export interface Region {
    * 무엇을 가리키는지 확인할 수 없어 비교에는 쓰지 않고, 글로 적을 때만 적힌 대로 쓴다.
    */
   cityWord?: string;
+  /**
+   * 시·도를 "광주"라고만 적어서, 광주광역시인지 경기도 광주시를 줄여 쓴 것인지 알 수 없다.
+   * "광주광역시"라고 분명히 적었거나 뒤에 구가 붙어 있으면 이 표시가 없다.
+   */
+  unsureSido?: true;
 }
 
 interface Sido {
@@ -105,6 +110,8 @@ const CITY_NAME = /^[가-힣]+[시군]$/;
 const GU_NAME = /^[가-힣]+구$/;
 /** "성남시분당구"처럼 시와 구를 붙여 쓴 것 */
 const CITY_AND_GU = /^([가-힣]+시)([가-힣]+구)$/;
+/** "성남시 또는 화성시"처럼 여러 곳을 함께 적을 때 쓰는 말 */
+const ALTERNATIVE = /^(또는|혹은|및|or|OR|[/·,&~])$/;
 
 export type Relation = "same" | "different" | "unknown";
 
@@ -139,50 +146,61 @@ export function isSpecific(region: Region): boolean {
 }
 
 /**
- * 시·군·구 이름 조각들을 지역으로 옮긴다. 읽은 것이 있으면 true.
- * "화성시", "동탄구" → { city: "화성시", gu: "동탄구" }
+ * 붙여 쓴 이름을 나누고, 같은 곳을 다르게 적은 이름을 하나로 맞춘다.
+ * "성남시분당구" → ["성남시", "분당구"], "수원특례시" → ["수원시"]
  */
-function readUnits(rawTokens: string[], region: Region): boolean {
-  // "화성특례시"는 "화성시"와 같은 곳이다.
-  const tokens = rawTokens.map((token) => token.replace(/특례시$/, "시"));
+export function splitUnits(token: string): string[] {
+  const joined = token.match(CITY_AND_GU);
+  const parts = joined ? [joined[1], joined[2]] : [token];
+  return parts.map((part) => part.replace(/특례시$/, "시"));
+}
 
+function isPlaceName(token: string): boolean {
+  return CITY_NAME.test(token) || GU_NAME.test(token);
+}
+
+/**
+ * 시·군·구 이름 조각들을 지역으로 옮긴다. 읽은 조각의 수를 돌려준다. 읽지 못했으면 0.
+ * 조각은 splitUnits로 미리 나눈 것이어야 한다.
+ * ["화성시", "동탄구", "○○로"] → { city: "화성시", gu: "동탄구" }, 2
+ */
+function readUnits(tokens: string[], region: Region): number {
   // "성남 분당구"처럼 시 이름에 '시'가 빠져 있으면 뒤의 구부터 읽는다.
-  const isName = (token: string) => CITY_NAME.test(token) || GU_NAME.test(token);
   const skip =
-    tokens.length >= 2 && !isName(tokens[0]) && GU_NAME.test(tokens[1]) ? 1 : 0;
+    tokens.length >= 2 && !isPlaceName(tokens[0]) && GU_NAME.test(tokens[1]) ? 1 : 0;
   const first = tokens[skip];
   const second = tokens[skip + 1];
-  if (first === undefined) return false;
+  if (first === undefined) return 0;
 
   let city: string | undefined;
   let gu: string | undefined;
-  const joined = first.match(CITY_AND_GU);
-  if (joined) {
-    [, city, gu] = joined;
-  } else if (CITY_NAME.test(first)) {
+  if (CITY_NAME.test(first)) {
     city = first;
     if (first.endsWith("시") && second !== undefined && GU_NAME.test(second)) gu = second;
   } else if (GU_NAME.test(first)) {
     gu = first;
   } else {
-    return false;
+    return 0;
   }
+  const count = skip + (city !== undefined && gu !== undefined ? 2 : 1);
 
-  // 시 자리에 온 이름이 사실은 시·도인 경우.
-  // "서울시강남구"는 서울의 강남구이고, "광주시 광산구"는 광주광역시의 광산구다
-  // (경기도 광주시에는 구가 없다).
-  if (city !== undefined && gu !== undefined && region.sido === undefined) {
-    const sido = city === "광주시" ? "광주" : normalizeSido(city);
-    if (sido) {
-      region.sido = sido;
-      region.gu = gu;
-      return true;
-    }
+  // "광주시 광산구"는 광주광역시의 광산구다 (경기도 광주시에는 구가 없다).
+  if (city === "광주시" && gu !== undefined) {
+    // 시·도 칸에 다른 시·도가 적혀 있으면 어느 쪽인지 알 수 없다.
+    if (region.sido !== undefined && region.sido !== "광주") return 0;
+    region.sido = "광주";
+    region.gu = gu;
+    return count;
   }
   if (city !== undefined) region.city = city;
   if (gu !== undefined) region.gu = gu;
   if (skip === 1) region.cityWord = tokens[0];
-  return true;
+  return count;
+}
+
+/** 읽고 남은 조각이 또 다른 지역을 가리키는지. "성남시 또는 화성시"의 "또는", "화성시" */
+function namesAnotherPlace(token: string): boolean {
+  return ALTERNATIVE.test(token) || isPlaceName(token.replace(/[,./·]+$/, ""));
 }
 
 /**
@@ -200,9 +218,10 @@ function readRegion(sido?: string, sigungu?: string): { region: Region; complete
     else complete = false;
   }
 
-  let tokens = (sigungu ?? "").trim().split(/\s+/).filter(Boolean);
+  let tokens = (sigungu ?? "").trim().split(/\s+/).filter(Boolean).flatMap(splitUnits);
+  const wroteOnlyGwangju = sidoText === "광주" || tokens[0] === "광주";
   if (tokens.length > 0) {
-    // "서울시", "세종시"처럼 시·도를 시·군·구 자리에 적은 경우
+    // "서울시", "세종시"처럼 시·도를 시·군·구 자리에 적은 경우 ("서울시강남구"도 여기로 온다)
     const asSido = normalizeSido(tokens[0]);
     if (asSido) {
       // 시·도 칸과 서로 다른 시·도가 적혀 있으면 어느 쪽인지 알 수 없다.
@@ -210,7 +229,14 @@ function readRegion(sido?: string, sigungu?: string): { region: Region; complete
       region.sido ??= asSido;
       tokens = tokens.slice(1);
     }
-    if (tokens.length > 0 && !readUnits(tokens, region)) complete = false;
+    if (tokens.length > 0) {
+      const count = readUnits(tokens, region);
+      // 읽지 못했거나, 읽고 남은 조각이 또 다른 지역이면 다 읽은 것이 아니다.
+      if (count === 0 || tokens.slice(count).some(namesAnotherPlace)) complete = false;
+    }
+  }
+  if (wroteOnlyGwangju && region.sido === "광주" && !isSpecific(region)) {
+    region.unsureSido = true;
   }
   return { region, complete };
 }
@@ -292,8 +318,10 @@ function sidoCanMatch(a: Region, b: Region): boolean {
  * 이런 표기는 광주광역시일 수도, 경기도 광주시일 수도 있어서 다르다고 단정하지 않는다.
  */
 function mayBeSameGwangju(bare: Region, other: Region): boolean {
-  // "광주" ↔ "(경기) 광주시"
-  if (bare.sido === "광주" && !isSpecific(bare)) return other.city === "광주시";
+  // "광주" ↔ 경기도 광주시 (또는 경기도). "광주광역시"라고 분명히 적은 것은 해당하지 않는다.
+  if (bare.unsureSido) {
+    return other.city === "광주시" || (other.sido === "경기" && !isSpecific(other));
+  }
   // "광주시" ↔ 광주광역시(또는 통합특별시의 옛 광주 땅)
   if (bare.sido === undefined && bare.city === "광주시" && bare.gu === undefined) {
     const area = legacyArea(other);

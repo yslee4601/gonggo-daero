@@ -179,6 +179,29 @@ describe("공고에 적힌 지역 정리", () => {
     expect(regionOf(undefined, "화성특례시")).toEqual({ city: "화성시" });
   });
 
+  it("'수원특례시영통구'처럼 구와 붙여 쓴 특례시도 '○○시'로 읽는다", () => {
+    expect(regionOf(undefined, "수원특례시영통구")).toEqual({
+      city: "수원시",
+      gu: "영통구",
+    });
+  });
+
+  it("시·도 칸과 시·군·구 칸에 같은 시·도가 겹쳐 적혀 있으면 한 번만 읽는다", () => {
+    expect(regionOf("서울", "서울시강남구")).toEqual({ sido: "서울", gu: "강남구" });
+  });
+
+  it("'광주'라고만 적은 시·도에는 어느 광주인지 모른다는 표시를 남긴다", () => {
+    expect(regionOf("광주")).toEqual({ sido: "광주", unsureSido: true });
+  });
+
+  it("'광주광역시'라고 분명히 적었으면 그 표시가 없다", () => {
+    expect(regionOf("광주광역시")).toEqual({ sido: "광주" });
+  });
+
+  it("'광주' 뒤에 구가 있으면 광주광역시가 분명하므로 그 표시가 없다", () => {
+    expect(regionOf("광주", "광산구")).toEqual({ sido: "광주", gu: "광산구" });
+  });
+
   it("'서울시강남구'처럼 시·도와 구를 붙여 쓴 것은 시·도와 구로 나눠 읽는다", () => {
     expect(regionOf(undefined, "서울시강남구")).toEqual({ sido: "서울", gu: "강남구" });
   });
@@ -210,6 +233,8 @@ describe("넘겨받은 값을 빠짐없이 읽었는지", () => {
     ["경기", ""],
     [undefined, undefined],
     [undefined, "화성시 향남읍"],
+    ["서울", "서울시강남구"],
+    ["광주", "광주시 광산구"],
   ])("시·도 %s, 시·군·구 %s → 읽었다", (sido, sigungu) => {
     expect(canReadRegion(sido, sigungu)).toBe(true);
   });
@@ -220,6 +245,12 @@ describe("넘겨받은 값을 빠짐없이 읽었는지", () => {
     [undefined, "화성 동탄"],
     ["판교", "성남시"],
     ["경기", "서울시 강남구"],
+    ["경기", "서울시강남구"],
+    ["경기", "광주시 광산구"],
+    [undefined, "성남시 또는 화성시"],
+    [undefined, "성남시 화성시"],
+    [undefined, "성남시 분당구 또는 수정구"],
+    [undefined, "성남시 및 화성"],
   ])("시·도 %s, 시·군·구 %s → 읽지 못했다", (sido, sigungu) => {
     expect(canReadRegion(sido, sigungu)).toBe(false);
   });
@@ -368,7 +399,15 @@ describe("두 지역이 같은 시·군·구인지 — 어느 광주인지 모�
   });
 
   it("'광주'라고만 적은 것은 경기도 광주시일 수도 있어, 다르다고 하지 않는다", () => {
-    expect(relation({ sido: "광주" }, { sido: "경기", city: "광주시" })).toBe("unknown");
+    expect(relation(regionOf("광주"), regionOf("경기", "광주시"))).toBe("unknown");
+  });
+
+  it("'광주'라고만 적은 것은 경기도와도 다르다고 하지 않는다 (경기도 광주시일 수 있다)", () => {
+    expect(relation(regionOf("광주"), regionOf("경기"))).toBe("unknown");
+  });
+
+  it("'광주광역시'라고 분명히 적은 것은 경기도 광주시와 다르다", () => {
+    expect(relation(regionOf("광주광역시"), regionOf("경기", "광주시"))).toBe("different");
   });
 });
 

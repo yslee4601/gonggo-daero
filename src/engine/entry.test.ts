@@ -110,6 +110,28 @@ describe("판정 규칙 A: 신입 지원 가능", () => {
     expect(verdict.questions).toHaveLength(1);
   });
 
+  it("전부 표기가 없어도, 살펴본 공고 문장은 출처·기준일과 함께 근거에 싣는다", () => {
+    const verdict = judgeEntry([
+      mark("제목", "표기없음", "회계 담당자 채용"),
+      mark("지원자격", "표기없음", "관련 학과 졸업자"),
+    ]);
+
+    expect(verdict.evidence).toEqual([
+      {
+        kind: "posting",
+        text: "회계 담당자 채용",
+        sourceName: "공고 본문(잡코리아 게시본)",
+        asOf: "2026-11-20",
+      },
+      {
+        kind: "posting",
+        text: "관련 학과 졸업자",
+        sourceName: "공고 본문(잡코리아 게시본)",
+        asOf: "2026-11-20",
+      },
+    ]);
+  });
+
   it("뽑힌 문장이 하나도 없으면 ④ 근거 부족이다", () => {
     const verdict = judgeEntry([]);
 

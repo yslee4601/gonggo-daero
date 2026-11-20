@@ -407,7 +407,7 @@ describe("판정 규칙 B: 2026년에 바뀐 행정구역", () => {
       const verdict = judgeLocation(
         [
           mark("제목", "[광주광역시] 생산직", { sido: "광주광역시" }),
-          mark("근무지", "나주시 ○○로", region),
+          mark("근무지", `${region.sido} 나주시 ○○로`, region),
         ],
         [address("hq_address", "전남광주통합특별시 나주시 ○○로 1")],
       );
@@ -693,6 +693,9 @@ describe("판정 규칙 B: 불완전하거나 겹치는 공식 주소", () => {
   it.each([
     ["번지 앞 띄어쓰기", "경기도 성남시 분당구 ○○로1"],
     ["앞에 붙은 우편번호", "(13494) 경기도 성남시 분당구 ○○로 1"],
+    ["괄호 없이 앞에 붙은 우편번호", "13494 경기도 성남시 분당구 ○○로 1"],
+    ["뒤에 괄호로 붙은 동 이름", "경기도 성남시 분당구 ○○로 1 (삼평동)"],
+    ["붙여 쓴 시와 구", "경기도 성남시분당구 ○○로 1"],
   ])("%s만 다른 같은 주소는 한 곳으로 센다", (_name, sameAddress) => {
     const verdict = judgeLocation(
       [mark("근무지", "근무지: 본사", { vague: "본사" })],
@@ -859,6 +862,15 @@ describe("판정 규칙 B: 넘겨받은 값을 읽지 못한 문장", () => {
     expect(verdict.code).toBe("NO_EVIDENCE");
   });
 
+  it("'성남시 또는 화성시'처럼 여러 곳을 함께 적은 값으로는 ①을 내지 않는다", () => {
+    const verdict = judgeLocation(
+      [mark("근무지", "근무지: 성남시 또는 화성시", { sigungu: "성남시 또는 화성시" })],
+      [HQ_SEONGNAM],
+    );
+
+    expect(verdict.code).toBe("NO_EVIDENCE");
+  });
+
   it("읽지 못한 문장이 있어도, 읽은 문장끼리 서로 다르면 ② 불일치다", () => {
     const verdict = judgeLocation(
       [
@@ -942,6 +954,18 @@ describe("판정 규칙 B: 어느 광주인지 모르는 표기", () => {
     expect(verdict.code).toBe("NO_EVIDENCE");
   });
 
+  it("제목에 '광주광역시'라고 분명히 적었는데 근무지가 경기도 광주시면 ② 불일치다", () => {
+    const verdict = judgeLocation(
+      [
+        mark("제목", "[광주광역시] 물류센터 사원", { sido: "광주광역시" }),
+        mark("근무지", "경기도 광주시 ○○읍", { sido: "경기도", sigungu: "광주시" }),
+      ],
+      [HQ_GYEONGGI_GWANGJU],
+    );
+
+    expect(verdict.code).toBe("CONFLICT");
+  });
+
   it("제목에 '광주'라고만 적은 경기도 광주시 공고를 ② 불일치로 보지 않는다", () => {
     const verdict = judgeLocation(
       [
@@ -963,6 +987,27 @@ describe("판정 규칙 B: 흔히 다르게 적는 이름", () => {
         mark("근무지", "경기 화성시 ○○면", { sido: "경기", sigungu: "화성시" }),
       ],
       [SITE_HWASEONG],
+    );
+
+    expect(verdict.code).toBe("CONFIRMED");
+  });
+
+  it("'수원특례시영통구'처럼 붙여 쓴 것과 '수원시 영통구'는 같은 곳이다", () => {
+    const verdict = judgeLocation(
+      [
+        mark("제목", "[수원특례시영통구] 연구직", { sigungu: "수원특례시영통구" }),
+        mark("근무지", "경기 수원시 영통구 ○○로", { sido: "경기", sigungu: "수원시 영통구" }),
+      ],
+      [address("hq_address", "경기도 수원시 영통구 ○○로 1")],
+    );
+
+    expect(verdict.code).toBe("CONFIRMED");
+  });
+
+  it("시·도 칸이 있어도 '서울시강남구'를 서울의 강남구로 읽는다", () => {
+    const verdict = judgeLocation(
+      [mark("근무지", "서울시강남구 ○○로", { sido: "서울", sigungu: "서울시강남구" })],
+      [address("hq_address", "서울특별시 강남구 ○○로 1")],
     );
 
     expect(verdict.code).toBe("CONFIRMED");

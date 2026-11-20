@@ -11,6 +11,7 @@ import {
   normalizeSido,
   regionOf,
   regionOfAddress,
+  splitUnits,
   type Region,
   type Relation,
 } from "./region";
@@ -53,11 +54,19 @@ function isUsable(region: Region): boolean {
 }
 
 /**
- * 같은 주소인지 가리는 열쇠. 앞에 붙은 우편번호, 띄어쓰기,
- * 시·도 표기(경기도/경기, 옛 이름/새 이름)의 차이는 무시한다.
+ * 같은 주소인지 가리는 열쇠. 다음 차이는 무시한다.
+ * - 괄호 안에 적힌 우편번호나 동 이름: "(13494)", "(삼평동)"
+ * - 띄어쓰기와 붙여 쓰기: "성남시분당구", "○○로1"
+ * - 시·도 표기: 경기도/경기, 옛 이름/새 이름
+ * 층이나 호수가 다르면 다른 주소로 센다.
  */
 function addressKey(address: string): string {
-  const tokens = address.trim().split(/[\s,]+/);
+  const tokens = address
+    .replace(/[([][^)\]]*[)\]]/g, " ")
+    .trim()
+    .split(/[\s,]+/)
+    .filter(Boolean)
+    .flatMap(splitUnits);
   while (tokens.length > 0 && !/^[가-힣]/.test(tokens[0])) tokens.shift();
   const sido = tokens[0] === undefined ? undefined : normalizeSido(tokens[0]);
   if (sido) tokens[0] = currentSido(sido);
