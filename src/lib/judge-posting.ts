@@ -7,9 +7,11 @@
  */
 import type { CompanyFact, Evidence, Verdict } from "@/types";
 import { judgeEntry } from "@/engine/entry";
+import { withDirection } from "@/engine/korean";
 import { judgeLocation } from "@/engine/location";
 import type { LocationMark } from "@/engine/location";
 import { postingEvidence } from "@/engine/marks";
+import { canReadRegion, compareRegions, describeRegion, regionOf, type Region } from "@/engine/region";
 import type { AskModel } from "./ai/client";
 import { extractCandidates } from "./ai/extract";
 import { maskContacts, type MaskCounts } from "./ai/mask";
@@ -77,6 +79,23 @@ function judge(
     return { verdict: judgeEntry(marks), dropped };
   }
   const { marks, dropped } = verifyLocation(candidates, texts, input.asOf);
+  // 한 문장에 지역을 여러 곳 적었으면 엔진에 넘기지 않는다. 엔진의 불일치 규칙은 문장마다 한 곳을
+  // 말한다고 보고 서로 견주기 때문에, 그대로 넘기면 한 문장 안의 지역끼리 '서로 다르다'는 틀린 ②가 나온다.
+  const listed = placesListedInOneSentence(marks);
+  if (listed) {
+    const places = [...listed.slice(0, -1), withDirection(listed[listed.length - 1])].join(", ");
+    return {
+      verdict: {
+        condition: "location",
+        code: "NO_EVIDENCE",
+        reason: `공고의 근무지 문장 하나에 지역이 여러 곳 적혀 있습니다(${listed.join(", ")}). 이 가운데 어디에서 일하게 되는지는 공고만으로 알 수 없습니다.`,
+        evidence: marks.map(postingEvidence),
+        questions: [`근무지가 ${places} 적혀 있는데, 제가 지원하는 자리는 어디에서 일하게 되나요?`],
+        aiWritten: [],
+      },
+      dropped,
+    };
+  }
   const engineVerdict = judgeLocation(marks, input.facts ?? []);
   // 지역을 읽어 내지 못한 근무지 문장이 있으면 엔진의 판정을 쓰지 않고 ④로 둔다.
   // - 문장에 없는 지역 값을 지운 경우
@@ -99,6 +118,34 @@ function judge(
     };
   }
   return { verdict: engineVerdict, dropped };
+}
+
+/**
+ * 한 문장에 서로 다른 지역이 둘 이상 적혀 있으면, 그 문장의 지역 이름을 적힌 순서대로 돌려준다.
+ * 그런 문장이 없으면 undefined.
+ *
+ * AI는 '인천, 부산, 강원'처럼 여러 곳을 적은 문장을 지역마다 나눠 답하기도 한다 (실제 호출에서 확인).
+ * 같은 출처의 같은 문장에서 나온 표기만 한 문장으로 묶는다. 기준 공고와 두 번째 게시본은 묶지 않는다.
+ * '경기'와 '경기 성남시 분당구'처럼 어긋나지 않는 표기는 여러 곳으로 세지 않는다.
+ */
+function placesListedInOneSentence(marks: LocationMark[]): string[] | undefined {
+  const sentences = new Map<string, Region[]>();
+  for (const mark of marks) {
+    const hasValue = Boolean(mark.sido?.trim() || mark.sigungu?.trim());
+    // 읽지 못한 값은 여기서 다루지 않는다. 엔진과 아래의 '지역을 읽지 못함' 검사가 ④로 둔다.
+    if (!hasValue || !canReadRegion(mark.sido, mark.sigungu)) continue;
+    const key = JSON.stringify([mark.sourceName, mark.text]);
+    const regions = sentences.get(key) ?? [];
+    regions.push(regionOf(mark.sido, mark.sigungu));
+    sentences.set(key, regions);
+  }
+  for (const regions of sentences.values()) {
+    const differs = regions.some((a, i) =>
+      regions.slice(i + 1).some((b) => compareRegions(a, b).relation === "different"),
+    );
+    if (differs) return [...new Set(regions.map(describeRegion))];
+  }
+  return undefined;
 }
 
 /** 시·도, 시·군·구, 본사·협의가 하나도 없는 근무지 문장 */
