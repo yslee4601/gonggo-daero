@@ -76,8 +76,68 @@ describe("AI 요청 만들기 — 조건별 틀", () => {
     const properties = itemProperties(request);
 
     expect(properties.where.enum).toEqual(["제목", "근무지", "본문"]);
-    expect(properties.vague.enum).toEqual(["본사", "협의"]);
     expect(request.system).toContain("연봉 협의");
+  });
+
+  it("근무지 틀은 모든 값을 반드시 채우게 하고, 없는 값은 빈 글자로 두게 한다", () => {
+    const request = buildExtractRequest("location", { posting: POSTING });
+
+    expect(request.schema).toEqual({
+      type: "object",
+      properties: {
+        candidates: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              source: { type: "string", enum: ["posting", "comparison"] },
+              where: { type: "string", enum: ["제목", "근무지", "본문"] },
+              text: { type: "string", description: "공고에 적힌 글자 그대로의 문장" },
+              sido: { type: "string", description: "문장에 적힌 시·도. 없으면 빈 글자" },
+              sigungu: { type: "string", description: "문장에 적힌 시·군·구. 없으면 빈 글자" },
+              vague: { type: "string", enum: ["본사", "협의", ""] },
+            },
+            required: ["source", "where", "text", "sido", "sigungu", "vague"],
+            additionalProperties: false,
+          },
+        },
+      },
+      required: ["candidates"],
+      additionalProperties: false,
+    });
+    expect(request.system).toContain("없으면 빈 글자로 둡니다");
+  });
+
+  it("신입 지원 가능 틀은 모든 값을 반드시 채우게 한다", () => {
+    const request = buildExtractRequest("entry", { posting: POSTING });
+
+    expect(request.schema).toEqual({
+      type: "object",
+      properties: {
+        candidates: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              source: { type: "string", enum: ["posting", "comparison"] },
+              where: { type: "string", enum: ["제목", "지원자격", "본문"] },
+              text: { type: "string", description: "공고에 적힌 글자 그대로의 문장" },
+              value: { type: "string", enum: ["신입가능", "경력만", "무관", "표기없음"] },
+            },
+            required: ["source", "where", "text", "value"],
+            additionalProperties: false,
+          },
+        },
+      },
+      required: ["candidates"],
+      additionalProperties: false,
+    });
+  });
+
+  it("AI 요청에는 지시문·글·틀만 담는다", () => {
+    const request = buildExtractRequest("entry", { posting: POSTING });
+
+    expect(Object.keys(request).sort()).toEqual(["schema", "system", "user"]);
   });
 });
 

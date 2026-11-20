@@ -259,6 +259,20 @@ describe("원문 일치 검사 — 실제 근무지", () => {
     expect(dropped).toEqual([]);
   });
 
+  it("모든 값이 빈 글자면 지역 없는 근무지 문장으로 남긴다", () => {
+    const { marks, dropped } = verifyLocation(
+      [{ source: "posting", where: "근무지", text: "근무지: 경기 성남시 분당구", sido: "", sigungu: "", vague: "" }],
+      TEXTS,
+      AS_OF,
+    );
+
+    expect(marks).toHaveLength(1);
+    expect(marks[0]).not.toHaveProperty("sido");
+    expect(marks[0]).not.toHaveProperty("sigungu");
+    expect(marks[0]).not.toHaveProperty("vague");
+    expect(dropped).toEqual([]);
+  });
+
   it("원문에 없는 근무지 문장은 버린다", () => {
     const { marks, dropped } = verifyLocation(
       [{ source: "posting", where: "근무지", text: "근무지: 서울 강남구", sido: "서울", sigungu: "강남구" }],

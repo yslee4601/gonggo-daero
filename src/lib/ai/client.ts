@@ -12,10 +12,6 @@
 export interface AskRequest {
   system: string;
   user: string;
-  /** 답 틀의 이름. JSON 틀 방식에서는 API에 보내지 않는다 (처음 정한 틀을 지키려고 남겨 둔다). */
-  toolName: string;
-  /** 답 틀의 설명. JSON 틀 방식에서는 API에 보내지 않는다. */
-  toolDescription: string;
   /** 답의 JSON Schema. AI는 이 틀에 맞춰 답한다. 모든 object에 additionalProperties: false가 있어야 한다. */
   schema: Record<string, unknown>;
 }

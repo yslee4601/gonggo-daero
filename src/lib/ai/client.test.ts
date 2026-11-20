@@ -7,8 +7,6 @@ const FAKE_KEY = "test-key-not-real";
 const REQUEST: AskRequest = {
   system: "시스템 지시",
   user: "공고 글",
-  toolName: "report_sentences",
-  toolDescription: "뽑은 문장을 돌려준다",
   schema: {
     type: "object",
     properties: { candidates: { type: "array" } },

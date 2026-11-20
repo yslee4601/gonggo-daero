@@ -38,6 +38,11 @@ export interface JudgePostingResult {
   aiFailed: boolean;
   /** 글이 너무 길어 AI에 보내지 않았다 */
   tooLong: boolean;
+  /**
+   * aiFailed일 때만: 서버 기록용 실패 까닭. 화면에 내지 않는다.
+   * client.ts의 오류는 상태 코드와 오류 종류만, extract.ts의 오류는 정해진 문장만 담아 공고 글이 없다.
+   */
+  aiError?: string;
 }
 
 /** 가린 공고 본문 + 두 번째 게시본의 최대 글자 수. 넘으면 AI를 부르지 않는다 (요금·시간 한도). */
@@ -48,6 +53,9 @@ const TOO_LONG_REASON =
 
 const AI_FAILED_REASON =
   "AI가 공고를 읽지 못했습니다. 잠시 뒤 다시 시도해 주세요. 공고 문장 없이는 판정할 수 없어 근거 부족으로 두었습니다.";
+
+/** Error가 아닌 값이 던져졌을 때 aiError에 남기는 글 (던진 값은 무엇이 들었는지 몰라 남기지 않는다) */
+const UNKNOWN_ERROR = "알 수 없는 오류";
 
 const FALLBACK_QUESTIONS: Record<JudgePostingInput["condition"], string> = {
   entry: "신입도 지원할 수 있나요?",
@@ -102,9 +110,16 @@ export async function judgePosting(
   let candidates: unknown[];
   try {
     candidates = await extractCandidates(deps.ask, input.condition, texts);
-  } catch {
-    // 오류 내용에는 공고 글이 없지만, 화면에는 쉬운 말만 낸다.
-    return { verdict: noEvidence(AI_FAILED_REASON), masked, dropped: [], aiFailed: true, tooLong: false };
+  } catch (error) {
+    // 화면에는 쉬운 말만 내고, 까닭은 서버 기록용으로 따로 돌려준다.
+    return {
+      verdict: noEvidence(AI_FAILED_REASON),
+      masked,
+      dropped: [],
+      aiFailed: true,
+      tooLong: false,
+      aiError: error instanceof Error ? error.message : UNKNOWN_ERROR,
+    };
   }
 
   return { ...judge(input, candidates, texts), masked, aiFailed: false, tooLong: false };

@@ -10,8 +10,6 @@ import type { SourceTexts } from "./verify";
 
 export type ExtractCondition = "entry" | "location";
 
-const TOOL_NAME = "report_sentences";
-
 const COMMON_RULES = `당신은 채용공고에서 문장을 찾아 옮기는 일만 합니다. 판정이나 평가는 하지 않습니다.
 
 반드시 지킬 것:
@@ -51,9 +49,9 @@ const LOCATION_RULES = `${COMMON_RULES}
 두 번째 게시본이 있으면 같은 항목을 거기서도 찾습니다.
 
 각 문장에 대해:
-- sido: 문장에 적힌 시·도를 적힌 그대로. 예: "경기", "경기도", "서울". 문장에 없으면 비웁니다.
-- sigungu: 문장에 적힌 시·군·구를 적힌 그대로. 예: "성남시", "성남시 분당구", "화성시". 문장에 없으면 비웁니다.
-- vague: 지역 없이 '본사'라고만 적었으면 "본사". 일하는 지역 자체를 협의해서 정한다고 적었으면 "협의". 해당하지 않으면 비웁니다.
+- sido: 문장에 적힌 시·도를 적힌 그대로. 예: "경기", "경기도", "서울". 문장에 없으면 빈 글자로 둡니다.
+- sigungu: 문장에 적힌 시·군·구를 적힌 그대로. 예: "성남시", "성남시 분당구", "화성시". 문장에 없으면 빈 글자로 둡니다.
+- vague: 지역 없이 '본사'라고만 적었으면 "본사". 일하는 지역 자체를 협의해서 정한다고 적었으면 "협의". 해당하지 않으면 빈 글자로 둡니다.
 '연봉 협의', '급여 협의', '입사일 협의'처럼 근무지가 아닌 것의 협의는 "협의"가 아닙니다. 그런 문장은 근무지 문장이 아니므로 옮기지 않습니다.
 값은 문장에 적힌 글자만 씁니다. 주소를 보고 시·도를 짐작해 채우거나, 줄임말을 늘려 쓰지 않습니다.`;
 
@@ -81,6 +79,10 @@ const ENTRY_SCHEMA = {
   additionalProperties: false,
 };
 
+/**
+ * JSON 틀 방식(output_config.format)이 빠진 속성을 받아 주는지 문서에 적혀 있지 않아,
+ * 모든 값을 required로 두고 '없음'은 빈 글자("")로 받는다. verify.ts는 ""를 값 없음으로 본다.
+ */
 const LOCATION_SCHEMA = {
   type: "object",
   properties: {
@@ -92,11 +94,11 @@ const LOCATION_SCHEMA = {
           source: SOURCE_SCHEMA,
           where: { type: "string", enum: ["제목", "근무지", "본문"] },
           text: { type: "string", description: "공고에 적힌 글자 그대로의 문장" },
-          sido: { type: "string", description: "문장에 적힌 시·도. 없으면 넣지 않는다" },
-          sigungu: { type: "string", description: "문장에 적힌 시·군·구. 없으면 넣지 않는다" },
-          vague: { type: "string", enum: ["본사", "협의"] },
+          sido: { type: "string", description: "문장에 적힌 시·도. 없으면 빈 글자" },
+          sigungu: { type: "string", description: "문장에 적힌 시·군·구. 없으면 빈 글자" },
+          vague: { type: "string", enum: ["본사", "협의", ""] },
         },
-        required: ["source", "where", "text"],
+        required: ["source", "where", "text", "sido", "sigungu", "vague"],
         additionalProperties: false,
       },
     },
@@ -107,18 +109,16 @@ const LOCATION_SCHEMA = {
 
 const SETTINGS: Record<
   ExtractCondition,
-  { system: string; schema: Record<string, unknown>; description: string; ask: string }
+  { system: string; schema: Record<string, unknown>; ask: string }
 > = {
   entry: {
     system: ENTRY_RULES,
     schema: ENTRY_SCHEMA,
-    description: "채용공고에서 찾은 신입·경력 표기 문장을 원문 그대로 돌려준다.",
     ask: "위 글에서 신입·경력 표기 문장을 찾아 주세요.",
   },
   location: {
     system: LOCATION_RULES,
     schema: LOCATION_SCHEMA,
-    description: "채용공고에서 찾은 근무지 문장을 원문 그대로 돌려준다.",
     ask: "위 글에서 근무지 문장을 찾아 주세요.",
   },
 };
@@ -145,8 +145,6 @@ export function buildExtractRequest(condition: ExtractCondition, texts: SourceTe
   return {
     system: settings.system,
     user: parts.join("\n\n"),
-    toolName: TOOL_NAME,
-    toolDescription: settings.description,
     schema: settings.schema,
   };
 }

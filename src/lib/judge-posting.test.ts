@@ -201,6 +201,38 @@ describe("공고 판정 — AI가 실패할 때", () => {
     expect(result.dropped).toEqual([]);
   });
 
+  it("AI 실패 까닭을 서버 기록용 aiError에 남기고, 화면 이유는 쉬운 말 그대로다", async () => {
+    const ask = vi.fn<AskModel>(async () => {
+      throw new Error("AI API 오류: 401 authentication_error");
+    });
+
+    const result = await judgePosting({ posting: POSTING, condition: "entry", asOf: AS_OF }, { ask });
+
+    expect(result.aiError).toBe("AI API 오류: 401 authentication_error");
+    expect(result.verdict.reason).not.toContain("401");
+    expect(result.verdict.reason).toContain("AI가 공고를 읽지 못했습니다");
+  });
+
+  it("오류가 아닌 값이 던져지면 정해진 글을 aiError에 남긴다", async () => {
+    const ask = vi.fn<AskModel>(async () => {
+      throw "문자열을 던짐";
+    });
+
+    const result = await judgePosting({ posting: POSTING, condition: "entry", asOf: AS_OF }, { ask });
+
+    expect(result.aiFailed).toBe(true);
+    expect(result.aiError).toBe("알 수 없는 오류");
+  });
+
+  it("AI가 성공하면 aiError가 없다", async () => {
+    const result = await judgePosting(
+      { posting: POSTING, condition: "entry", asOf: AS_OF },
+      { ask: fakeAsk([]) },
+    );
+
+    expect(result).not.toHaveProperty("aiError");
+  });
+
   it("AI 답이 정해진 틀이 아니면 AI 실패로 본다", async () => {
     const ask = vi.fn<AskModel>(async () => ({ sentences: ["신입 가능"] }));
 
