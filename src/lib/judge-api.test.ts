@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Verdict } from "@/types";
-import { requestJudgement, type JudgeDraft } from "./judge-api";
+import { createLatestOnly, requestJudgement, type JudgeDraft } from "./judge-api";
 
 const draft: JudgeDraft = {
   posting: "회계 담당자(신입)\n지원자격: 경력 3년 이상",
@@ -158,5 +158,40 @@ describe("화면에서 판정 요청하기", () => {
       verdict,
       notes: { masked: { phone: 0, email: 0, name: 0 }, discarded: 0, aiFailed: false, tooLong: false },
     });
+  });
+});
+
+describe("가장 마지막 요청만 받기", () => {
+  it("마지막으로 시작한 일은 지금 것이다", () => {
+    const latest = createLatestOnly();
+    const ticket = latest.start();
+
+    expect(latest.isCurrent(ticket)).toBe(true);
+  });
+
+  it("새로 시작하면 앞의 일은 지난 일이 된다", () => {
+    const latest = createLatestOnly();
+    const first = latest.start();
+    const second = latest.start();
+
+    expect(latest.isCurrent(first)).toBe(false);
+    expect(latest.isCurrent(second)).toBe(true);
+  });
+
+  it("그만두면(cancel) 진행 중이던 일은 지난 일이 된다", () => {
+    const latest = createLatestOnly();
+    const ticket = latest.start();
+    latest.cancel();
+
+    expect(latest.isCurrent(ticket)).toBe(false);
+  });
+
+  it("그만둔 뒤에 새로 시작한 일은 지금 것이다", () => {
+    const latest = createLatestOnly();
+    latest.start();
+    latest.cancel();
+    const ticket = latest.start();
+
+    expect(latest.isCurrent(ticket)).toBe(true);
   });
 });

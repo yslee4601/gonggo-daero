@@ -32,6 +32,29 @@ export type JudgeOutcome =
 
 type FetchLike = (url: string, init: RequestInit) => Promise<Response>;
 
+/**
+ * 가장 마지막에 시작한 일만 '지금 것'으로 치는 표시.
+ * 판정을 기다리는 동안 입력이나 화면이 바뀌면 cancel()을 불러, 늦게 온 답을 버리게 한다.
+ */
+export function createLatestOnly() {
+  let current = 0;
+  return {
+    /** 새 일을 시작한다. 돌려받은 번호로 나중에 isCurrent를 묻는다. */
+    start(): number {
+      current += 1;
+      return current;
+    },
+    /** 이 번호의 일이 아직 가장 마지막에 시작한 일인지 */
+    isCurrent(ticket: number): boolean {
+      return ticket === current;
+    },
+    /** 진행 중이던 일을 모두 지난 일로 만든다. */
+    cancel(): void {
+      current += 1;
+    },
+  };
+}
+
 const JUDGE_URL = "/api/judge";
 
 const SEND_FAILED = "판정 요청을 보내지 못했어요. 인터넷 연결을 확인한 뒤 다시 시도해 주세요.";
