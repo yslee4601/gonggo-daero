@@ -304,3 +304,11 @@ describe("AI 요청 만들기 — 고용형태 지시문 (실제 AI 호출에서
     expect(system()).toContain('고용형태 말이 없는 제목이나 문장을 "표기없음"으로 옮기지 않습니다');
   });
 });
+
+describe("AI 요청 만들기 — 아니라고 적은 지역 (검토에서 찾음)", () => {
+  it("근무지 지시문은 '서울이 아니라 부산'의 서울을 후보로 만들지 말라고 한다", () => {
+    const { system } = buildExtractRequest("location", { posting: "글" });
+
+    expect(system).toContain("아니라고 한 지역은 후보로 만들지 않습니다");
+  });
+});

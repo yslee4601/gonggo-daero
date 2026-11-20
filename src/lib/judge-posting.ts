@@ -12,7 +12,15 @@ import { withDirection } from "@/engine/korean";
 import { judgeLocation } from "@/engine/location";
 import type { LocationMark } from "@/engine/location";
 import { postingEvidence } from "@/engine/marks";
-import { canReadRegion, compareRegions, describeRegion, regionOf, type Region } from "@/engine/region";
+import {
+  canReadRegion,
+  compareRegions,
+  currentSido,
+  describeRegion,
+  normalizeSido,
+  regionOf,
+  type Region,
+} from "@/engine/region";
 import type { AskModel } from "./ai/client";
 import { extractCandidates } from "./ai/extract";
 import { maskContacts, type MaskCounts } from "./ai/mask";
@@ -138,35 +146,59 @@ function sentenceKey(mark: LocationMark): string {
 }
 
 /**
+ * 문장에 글자로 적힌 시·도 (적힌 순서, 겹치지 않게). AI가 준 값과 상관없이 코드가 찾는다.
+ * 낱말 하나가 통째로 시·도 이름일 때만 센다. '서울가나다병원'의 '서울', '경기도 광주시'의 '광주시'는 세지 않는다.
+ */
+function sidosWrittenIn(text: string): string[] {
+  const found: string[] = [];
+  for (const word of text.split(/[^가-힣]+/)) {
+    const sido = normalizeSido(word);
+    if (sido === undefined) continue;
+    const current = currentSido(sido);
+    if (!found.includes(current)) found.push(current);
+  }
+  return found;
+}
+
+/**
  * 한 문장에 서로 다른 지역이 둘 이상 적혀 있으면, 그런 문장들(sentences)과
  * 그 가운데 첫 문장의 지역 이름(places, 적힌 순서)을 돌려준다. 그런 문장이 없으면 undefined.
  *
- * AI는 '인천, 부산, 강원'처럼 여러 곳을 적은 문장을 지역마다 나눠 답하기도 한다 (실제 호출에서 확인).
+ * 두 가지로 찾는다.
+ * 1. AI가 한 문장을 지역마다 나눠 답한 경우 ('인천, 부산, 강원' → 후보 셋. 실제 호출에서 확인).
+ *    '경기'와 '경기 성남시 분당구'처럼 어긋나지 않는 표기는 여러 곳으로 세지 않는다.
+ * 2. AI가 첫 지역 하나만 답했거나 값을 비워 둔 경우에도, 문장에 시·도 이름이 둘 이상 적혀 있으면
+ *    여러 곳으로 본다. AI가 지시문을 따르지 않아도 틀린 ①이 나오지 않게 하는 코드 쪽 검사다.
+ *    시·도 없이 시·군·구만 나열한 문장('성남시, 수원시')은 이 검사로는 찾지 못한다.
+ *
  * 같은 출처의 같은 문장에서 나온 표기만 한 문장으로 묶는다. 기준 공고와 두 번째 게시본은 묶지 않는다.
- * '경기'와 '경기 성남시 분당구'처럼 어긋나지 않는 표기는 여러 곳으로 세지 않는다.
  */
 function placesListedInOneSentence(
   marks: LocationMark[],
 ): { places: string[]; sentences: Set<string> } | undefined {
-  const bySentence = new Map<string, Region[]>();
+  const bySentence = new Map<string, { text: string; regions: Region[] }>();
   for (const mark of marks) {
-    const hasValue = Boolean(mark.sido?.trim() || mark.sigungu?.trim());
-    // 읽지 못한 값은 여기서 다루지 않는다. 엔진과 아래의 '지역을 읽지 못함' 검사가 ④로 둔다.
-    if (!hasValue || !canReadRegion(mark.sido, mark.sigungu)) continue;
     const key = sentenceKey(mark);
-    const regions = bySentence.get(key) ?? [];
-    regions.push(regionOf(mark.sido, mark.sigungu));
-    bySentence.set(key, regions);
+    const sentence = bySentence.get(key) ?? { text: mark.text, regions: [] };
+    bySentence.set(key, sentence);
+    const hasValue = Boolean(mark.sido?.trim() || mark.sigungu?.trim());
+    // 읽지 못한 값은 지역으로 세지 않는다. 엔진과 아래의 '지역을 읽지 못함' 검사가 ④로 둔다.
+    if (hasValue && canReadRegion(mark.sido, mark.sigungu)) {
+      sentence.regions.push(regionOf(mark.sido, mark.sigungu));
+    }
   }
   let places: string[] | undefined;
   const sentences = new Set<string>();
-  for (const [key, regions] of bySentence) {
-    const differs = regions.some((a, i) =>
+  for (const [key, { text, regions }] of bySentence) {
+    const answeredApart = regions.some((a, i) =>
       regions.slice(i + 1).some((b) => compareRegions(a, b).relation === "different"),
     );
-    if (!differs) continue;
+    const written = sidosWrittenIn(text);
+    if (!answeredApart && written.length < 2) continue;
     sentences.add(key);
-    places ??= [...new Set(regions.map(describeRegion))];
+    places ??= answeredApart
+      ? [...new Set(regions.map(describeRegion))]
+      : written.map((sido) => describeRegion({ sido }));
   }
   return places ? { places, sentences } : undefined;
 }
