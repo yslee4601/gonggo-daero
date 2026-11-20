@@ -54,9 +54,10 @@ jobs:
   review:
     needs: prepare
     if: needs.prepare.outputs.run == 'true'
-    # Only eligible reviews enter this queue; unrelated comments cannot replace one.
+    # Queue independently per PR so one PR cannot displace another pending review.
+    # Exactly one dedicated runner must use this persistent account login.
     concurrency:
-      group: gonggo-daero-codex-account
+      group: gonggo-daero-codex-pr-${{ needs.prepare.outputs.number }}
       cancel-in-progress: false
     # Register a dedicated runner, then explicitly enable CODEX_ASTRA_ENABLED.
     runs-on: [self-hosted, Windows, X64, gonggo-codex]

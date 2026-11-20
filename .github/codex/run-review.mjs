@@ -1,6 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { assertNoLoginSecrets } from './output-safety.cjs';
 
 const source = fs.realpathSync(process.argv[2]);
 const { REVIEW_HEAD: head, REVIEW_BASE: base, CODEX_HOME: codexHome } = process.env;
@@ -20,7 +21,14 @@ const relativeAuth = path.relative(workspace, authHome);
 if (relativeAuth === '' || (!relativeAuth.startsWith('..' + path.sep) && !path.isAbsolute(relativeAuth))) {
   throw new Error('CODEX_HOME must be outside the repository checkout.');
 }
-const auth = JSON.parse(fs.readFileSync(path.join(authHome, 'auth.json'), 'utf8'));
+function readAuth() {
+  try {
+    return JSON.parse(fs.readFileSync(path.join(authHome, 'auth.json'), 'utf8'));
+  } catch {
+    throw new Error('Cannot verify account authentication; review was not posted.');
+  }
+}
+const auth = readAuth();
 if (auth.auth_mode !== 'chatgpt' || !auth.tokens?.refresh_token) {
   throw new Error('Use codex login with your ChatGPT account in the dedicated CODEX_HOME.');
 }
@@ -83,7 +91,15 @@ try {
   if (result.error || result.status !== 0) {
     throw new Error(`Astra review failed (exit ${result.status}, ${result.error?.code ?? 'no launch error'}). Check runner login, model access, quota, and sandbox setup.`);
   }
-  const findings = JSON.parse(fs.readFileSync(output, 'utf8')).findings;
+  const snapshots = [auth, readAuth()];
+  const raw = fs.readFileSync(output, 'utf8');
+  assertNoLoginSecrets(raw, snapshots);
+  let findings;
+  try {
+    findings = JSON.parse(raw).findings;
+  } catch {
+    throw new Error('The reviewer returned invalid JSON; review was not posted.');
+  }
   if (!Array.isArray(findings)) throw new Error('The reviewer returned invalid findings.');
   const parts = findings.map(finding => {
     if (!changed.has(finding.path) || !Number.isSafeInteger(finding.line) || finding.line < 1 ||
@@ -98,6 +114,7 @@ try {
   const body = `## Codex Astra 리뷰\n\n모델: GPT-6.2 Astra · 추론: high · 인증: ChatGPT 구독\n` +
     `검토 커밋: \`${head}\`\n\n` +
     (parts.length ? parts.join('\n\n') : '이번 검토에서 근거가 명확한 수정 사항을 찾지 못했습니다. 테스트 통과나 사람의 승인을 뜻하지는 않습니다.');
+  assertNoLoginSecrets(body, snapshots);
   if (body.length > 60000) throw new Error('Review is too long to post safely.');
   fs.writeFileSync(reviewFile, JSON.stringify({ body }));
   fs.appendFileSync(process.env.GITHUB_OUTPUT, `review_file=${reviewFile}\n`);
