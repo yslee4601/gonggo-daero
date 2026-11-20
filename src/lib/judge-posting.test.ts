@@ -293,3 +293,65 @@ describe("공고 판정 — AI가 실패할 때", () => {
     expect(result.aiFailed).toBe(false);
   });
 });
+
+describe("공고 판정 — 검토에서 찾은 잘못된 ①", () => {
+  const TWO_PLACES = "[화성] 생산관리 신입\n근무지: 경기 성남시 분당구";
+
+  it("AI가 제목의 지역을 지어내 값이 지워지면 다른 문장으로 ①을 내지 않고 ④로 둔다", async () => {
+    const ask = fakeAsk([
+      // 제목 문장은 원문에 있지만 '경기'·'화성시'는 이 문장에 적혀 있지 않다
+      { source: "posting", where: "제목", text: "[화성] 생산관리 신입", sido: "경기", sigungu: "화성시", vague: "" },
+      { source: "posting", where: "근무지", text: "근무지: 경기 성남시 분당구", sido: "경기", sigungu: "성남시 분당구", vague: "" },
+    ]);
+
+    const result = await judgePosting(
+      { posting: TWO_PLACES, condition: "location", facts: [HQ], asOf: AS_OF },
+      { ask },
+    );
+
+    expect(result.verdict.code).toBe("NO_EVIDENCE");
+    expect(result.verdict.reason).toContain("AI가 근무지 문장의 지역을 정확히 읽지 못해");
+    expect(result.verdict.questions).toEqual(["실제로 일하는 곳은 어디인가요?"]);
+    expect(result.verdict.evidence.map((item) => item.text)).toEqual([
+      "[화성] 생산관리 신입",
+      "근무지: 경기 성남시 분당구",
+    ]);
+    expect(result.verdict.evidence.every((item) => item.kind === "posting")).toBe(true);
+    expect(result.aiFailed).toBe(false);
+    expect(result.dropped.map((item) => item.field)).toEqual(["sido", "sigungu"]);
+  });
+
+  it("값이 모두 문장에 있으면 그대로 엔진이 판정한다", async () => {
+    const ask = fakeAsk([
+      { source: "posting", where: "근무지", text: "근무지: 경기 성남시 분당구", sido: "경기", sigungu: "성남시 분당구", vague: "" },
+    ]);
+
+    const result = await judgePosting(
+      { posting: TWO_PLACES, condition: "location", facts: [HQ], asOf: AS_OF },
+      { ask },
+    );
+
+    expect(result.verdict.code).toBe("CONFIRMED");
+  });
+});
+
+describe("공고 판정 — 신입 지원 가능은 제목과 지원자격만 본다", () => {
+  it("본문의 '팀장급 경력' 문장을 AI가 뽑아도 쓰지 않아 ① 확인이다", async () => {
+    const posting = "회계 신입 채용\n지원자격: 신입 가능\n※ 팀장급(경력 10년 이상) 1명 함께 채용";
+    const ask = fakeAsk([
+      { source: "posting", where: "제목", text: "회계 신입 채용", value: "신입가능" },
+      { source: "posting", where: "지원자격", text: "지원자격: 신입 가능", value: "신입가능" },
+      { source: "posting", where: "본문", text: "※ 팀장급(경력 10년 이상) 1명 함께 채용", value: "경력만" },
+    ]);
+
+    const result = await judgePosting({ posting, condition: "entry", asOf: AS_OF }, { ask });
+
+    expect(result.verdict.code).toBe("CONFIRMED");
+    expect(result.verdict.evidence.map((item) => item.text)).not.toContain(
+      "※ 팀장급(경력 10년 이상) 1명 함께 채용",
+    );
+    expect(result.dropped).toEqual([
+      { text: "※ 팀장급(경력 10년 이상) 1명 함께 채용", reason: "bad-value" },
+    ]);
+  });
+});

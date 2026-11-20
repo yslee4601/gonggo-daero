@@ -128,3 +128,62 @@ describe("연락처 가리기 — 판정에 쓰는 숫자는 그대로 둔다", 
     expect(result.counts).toEqual({ phone: 0, email: 0, name: 0 });
   });
 });
+
+describe("연락처 가리기 — 검토에서 찾은 빈틈", () => {
+  it.each([
+    ["담당: 홍길동", "담당: [이름]"],
+    ["담당 : 인사팀 홍길동 과장", "담당 : 인사팀 [이름] 과장"],
+    ["채용담당: 홍길동", "채용담당: [이름]"],
+    ["인사 담당: 홍길동", "인사 담당: [이름]"],
+  ])("'자' 없는 라벨 '%s'도 콜론이 있으면 이름을 가린다", (text, expected) => {
+    const result = maskContacts(text);
+
+    expect(result.text).toBe(expected);
+    expect(result.counts.name).toBe(1);
+  });
+
+  it.each(["담당 지역: 경기 남부", "담당업무: 마케팅", "담당 홍길동", "담당 업무는 회계입니다."])(
+    "콜론이 바로 붙지 않은 '담당' 문장 '%s'은 바꾸지 않는다",
+    (text) => {
+      expect(maskContacts(text).text).toBe(text);
+    },
+  );
+
+  it("앞줄이 숫자로 끝나도 다음 줄의 번호를 가린다", () => {
+    const result = maskContacts("채용인원 1\n010-0000-0000");
+
+    expect(result.text).toBe("채용인원 1\n[전화번호]");
+    expect(result.counts.phone).toBe(1);
+  });
+
+  it("앞줄이 날짜로 끝나도 다음 줄의 대표번호를 가린다", () => {
+    expect(maskContacts("마감 2026-11-20\n1588-0000").text).toBe("마감 2026-11-20\n[전화번호]");
+  });
+
+  it.each([
+    ["전화: 02)000-0000", "전화: [전화번호]"],
+    ["전화: 031) 000-0000", "전화: [전화번호]"],
+    ["031)000-0000", "[전화번호]"],
+  ])("여는 괄호 없이 지역번호 뒤에 닫는 괄호만 있는 '%s'도 가린다", (text, expected) => {
+    expect(maskContacts(text).text).toBe(expected);
+  });
+
+  it("이름 뒤에 마침표가 와도 가린다", () => {
+    const result = maskContacts("담당자: 홍길동.");
+
+    expect(result.text).toBe("담당자: [이름].");
+    expect(result.counts.name).toBe(1);
+  });
+
+  it.each([
+    "근무 기간: 2026-12-01 ~ 2027-05-31",
+    "모집 2명\n2026.11.20 마감",
+    "경력 3년 이상\n연봉 3,000만원",
+    "1) 회계 결산 2) 세무 신고",
+  ])("줄이 바뀌거나 괄호가 있어도 '%s'의 숫자는 그대로 둔다", (text) => {
+    const result = maskContacts(text);
+
+    expect(result.text).toBe(text);
+    expect(result.counts.phone).toBe(0);
+  });
+});

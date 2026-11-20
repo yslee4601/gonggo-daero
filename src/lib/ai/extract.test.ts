@@ -61,14 +61,22 @@ describe("AI 요청 만들기 — 공통 지시", () => {
 });
 
 describe("AI 요청 만들기 — 조건별 틀", () => {
-  it("신입 지원 가능은 네 가지 값과 세 가지 위치만 허용한다", () => {
+  it("신입 지원 가능은 네 가지 값과 제목·지원자격 두 위치만 허용한다", () => {
     const request = buildExtractRequest("entry", { posting: POSTING });
     const properties = itemProperties(request);
 
     expect(properties.value.enum).toEqual(["신입가능", "경력만", "무관", "표기없음"]);
-    expect(properties.where.enum).toEqual(["제목", "지원자격", "본문"]);
+    expect(properties.where.enum).toEqual(["제목", "지원자격"]);
     expect(properties.source.enum).toEqual(["posting", "comparison"]);
     expect(request.system).toContain("'신입 및 경력'");
+  });
+
+  it("신입 지원 가능 지시문은 본문의 경력 문장을 옮기지 말라고 한다 (기준 문서 4-2 A)", () => {
+    const { system } = buildExtractRequest("entry", { posting: POSTING });
+
+    expect(system).toContain("본문");
+    expect(system).toContain("옮기지 않습니다");
+    expect(system).not.toContain('where "본문"');
   });
 
   it("근무지는 '연봉 협의'를 근무지 협의로 보지 말라고 한다", () => {
@@ -120,7 +128,7 @@ describe("AI 요청 만들기 — 조건별 틀", () => {
             type: "object",
             properties: {
               source: { type: "string", enum: ["posting", "comparison"] },
-              where: { type: "string", enum: ["제목", "지원자격", "본문"] },
+              where: { type: "string", enum: ["제목", "지원자격"] },
               text: { type: "string", description: "공고에 적힌 글자 그대로의 문장" },
               value: { type: "string", enum: ["신입가능", "경력만", "무관", "표기없음"] },
             },

@@ -11,7 +11,8 @@ export type CandidateSource = "posting" | "comparison";
 /** AI가 돌려준 신입 지원 가능 후보 하나 (검사 전) */
 export interface EntryCandidate {
   source: CandidateSource;
-  where: "제목" | "지원자격" | "본문";
+  /** 기준 문서 4-2 A: 제목과 지원자격만 본다. 본문은 보지 않는다. */
+  where: "제목" | "지원자격";
   text: string;
   value: EntryValue;
 }
@@ -63,7 +64,7 @@ export const SOURCE_NAMES: Record<CandidateSource, string> = {
 };
 
 const SOURCES: readonly string[] = ["posting", "comparison"];
-const ENTRY_WHERE: readonly string[] = ["제목", "지원자격", "본문"];
+const ENTRY_WHERE: readonly string[] = ["제목", "지원자격"];
 const ENTRY_VALUES: readonly string[] = ["신입가능", "경력만", "무관", "표기없음"];
 const LOCATION_WHERE: readonly string[] = ["제목", "근무지", "본문"];
 const VAGUE: readonly string[] = ["본사", "협의"];
@@ -156,9 +157,22 @@ export function verifyEntry(
 }
 
 /**
+ * '광주'만으로는 옛 광주광역시인지 통합특별시인지 알 수 없다 (기준 문서 4-2 B).
+ * AI가 '광주'라고 줄여 답했는데 문장에는 더 긴 이름이 적혀 있으면, 적힌 이름을 쓴다. 긴 것부터 본다.
+ */
+const GWANGJU_NAMES = ["전남광주통합특별시", "전남광주특별시", "광주광역시", "광주특별시", "전남광주"];
+
+function writtenSido(sido: string, text: string): string {
+  if (sido !== "광주") return sido;
+  return GWANGJU_NAMES.find((name) => text.includes(name)) ?? sido;
+}
+
+/**
  * 근무지 후보를 검사해 판정 재료로 바꾼다.
- * 시·도, 시·군·구, 막연한 표기는 그 문장에 적혀 있어야 한다. 없으면 그 값만 지우고 문장은 남겨,
- * 엔진이 '지어낸 지역'이 아니라 '읽지 못한 근무지 문장'으로 다루게 한다.
+ * 시·도, 시·군·구, 막연한 표기는 그 문장에 적혀 있어야 한다. 없으면 그 값만 지우고 문장은 남기며,
+ * 지운 값은 dropped에 'value-not-in-text'로 적는다.
+ * 주의: 엔진은 값이 하나도 없는 문장을 판정에서 빼고 본다 (읽지 못한 문장으로 세지 않는다).
+ * 그래서 judge-posting.ts는 값을 지운 문장이 하나라도 있으면 엔진을 부르지 않고 ④로 둔다.
  */
 export function verifyLocation(
   candidates: readonly unknown[],
@@ -187,7 +201,7 @@ export function verifyLocation(
       dropped.push({ text: checked.text, reason: "value-not-in-text", field });
 
     if (sido !== undefined) {
-      if (checked.text.includes(sido)) mark.sido = sido;
+      if (checked.text.includes(sido)) mark.sido = writtenSido(sido, checked.text);
       else removed("sido");
     }
     if (sigungu !== undefined) {

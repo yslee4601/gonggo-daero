@@ -284,3 +284,47 @@ describe("원문 일치 검사 — 실제 근무지", () => {
     expect(dropped).toEqual([{ text: "근무지: 서울 강남구", reason: "not-in-posting" }]);
   });
 });
+
+describe("원문 일치 검사 — 광주 표기", () => {
+  function sidoOf(text: string, sido: string) {
+    const { marks } = verifyLocation(
+      [{ source: "posting", where: "근무지", text, sido, sigungu: "", vague: "" }],
+      { posting: text },
+      AS_OF,
+    );
+    return marks[0].sido;
+  }
+
+  it("문장에 '광주광역시'가 있는데 AI가 '광주'라고 줄이면 적힌 이름 '광주광역시'로 바로잡는다", () => {
+    expect(sidoOf("근무지: 광주광역시 북구", "광주")).toBe("광주광역시");
+  });
+
+  it("문장에 '광주특별시'가 있으면 '광주특별시'로 바로잡는다", () => {
+    expect(sidoOf("근무지: 광주특별시 나주시", "광주")).toBe("광주특별시");
+  });
+
+  it("문장에 '전남광주통합특별시'가 있으면 가장 긴 적힌 이름을 쓴다", () => {
+    expect(sidoOf("근무지: 전남광주통합특별시 나주시", "광주")).toBe("전남광주통합특별시");
+  });
+
+  it("문장에 '광주'만 있으면 '광주' 그대로 둔다", () => {
+    expect(sidoOf("근무지: 광주 북구", "광주")).toBe("광주");
+  });
+
+  it("AI가 처음부터 '광주광역시'라고 답하면 그대로 둔다", () => {
+    expect(sidoOf("근무지: 광주광역시 북구", "광주광역시")).toBe("광주광역시");
+  });
+});
+
+describe("원문 일치 검사 — 신입 지원 가능의 위치", () => {
+  it("신입 지원 가능 후보가 본문에서 왔다고 하면 허용 목록 밖이라 버린다", () => {
+    const { marks, dropped } = verifyEntry(
+      [{ source: "posting", where: "본문", text: "지원자격: 경력 3년 이상", value: "경력만" }],
+      TEXTS,
+      AS_OF,
+    );
+
+    expect(marks).toEqual([]);
+    expect(dropped).toEqual([{ text: "지원자격: 경력 3년 이상", reason: "bad-value" }]);
+  });
+});
