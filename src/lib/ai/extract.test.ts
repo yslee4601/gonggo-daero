@@ -174,3 +174,38 @@ describe("AI로 문장 뽑기", () => {
     await expect(extractCandidates(ask, "entry", { posting: POSTING })).rejects.toThrow();
   });
 });
+
+describe("AI 요청 만들기 — 실제 AI 호출에서 찾은 것", () => {
+  const entry = () => buildExtractRequest("entry", { posting: "글" }).system;
+  const location = () => buildExtractRequest("location", { posting: "글" }).system;
+
+  it("신입 지원 가능 지시문은 '경력사항', '채용구분' 같은 칸의 표기를 지원자격으로 보라고 한다", () => {
+    expect(entry()).toContain("'경력사항'");
+    expect(entry()).toContain("'채용구분'");
+    expect(entry()).toContain('이런 칸에 적힌 신입·경력 표기는 모두 where "지원자격"입니다');
+  });
+
+  it("신입 지원 가능 지시문은 칸 이름만 있는 줄을 옮기지 말라고 한다", () => {
+    expect(entry()).toContain("칸 이름만 있는 줄");
+  });
+
+  it("신입 지원 가능 지시문은 제목이 아닌 줄을 제목이라고 하지 말라고 한다", () => {
+    expect(entry()).toContain("제목은 공고의 첫 줄(공고 이름)입니다");
+  });
+
+  it("근무지 지시문은 지역 이름이 없는 제목을 옮기지 말라고 한다", () => {
+    expect(location()).toContain("지역 이름이 없는 제목은 옮기지 않습니다");
+  });
+
+  it("근무지 지시문은 근무지 칸의 문장은 지역 이름이 없어도 옮기라고 한다", () => {
+    expect(location()).toContain("이 칸의 문장은 지역 이름이 없어도 옮깁니다");
+  });
+
+  it("근무지 지시문은 회사 주소를 알리는 '본사' 칸을 근무지로 옮기지 말라고 한다", () => {
+    expect(location()).toContain("회사가 어디에 있는지를 알리는 칸이나 문장은 근무지 문장이 아닙니다");
+  });
+
+  it("근무지 지시문은 한 문장에 지역이 여러 곳이면 지역마다 후보를 내라고 한다", () => {
+    expect(location()).toContain("지역마다 후보를 하나씩 만들고");
+  });
+});
