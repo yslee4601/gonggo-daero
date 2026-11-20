@@ -1,0 +1,64 @@
+{
+  "id": "kiria",
+  "name": "한국로봇산업진흥원",
+  "aliases": [],
+  "lookalikes": [],
+  "type": "공공기관",
+  "fair": {
+    "booth": true,
+    "interview": false,
+    "online": false
+  },
+  "facts": [
+    {
+      "key": "hq_address",
+      "value": "대구광역시 북구 노원로 77(노원동 3가)",
+      "level": "official",
+      "sourceName": "한국로봇산업진흥원 ALIO 기관별 공시",
+      "sourceUrl": "https://www.alio.go.kr/organ/organDisclosureDtl.do?apbaId=C0450",
+      "asOf": "2026-11-20",
+      "checkedBy": "",
+      "checkedOn": ""
+    },
+    {
+      "key": "founded_on",
+      "value": "2010-06-24",
+      "level": "official",
+      "sourceName": "한국로봇산업진흥원 ALIO 기관별 공시",
+      "sourceUrl": "https://www.alio.go.kr/organ/organDisclosureDtl.do?apbaId=C0450",
+      "asOf": "2026-11-20",
+      "checkedBy": "",
+      "checkedOn": ""
+    },
+    {
+      "key": "new_hire_pay",
+      "value": "2025년 결산 신입사원 초임 44,414,000원/년 (원문 44,414천원; 대졸·사무직·군미필·무경력·대졸 최하위 직급, 1년 환산; 인턴 급여 아님)",
+      "level": "official",
+      "sourceName": "한국로봇산업진흥원 ALIO 직원 평균보수 (2026년 1/4분기)",
+      "sourceUrl": "https://www.alio.go.kr/item/itemReportRight.do?disclosureNo=2026070803206758",
+      "asOf": "2025-12-31",
+      "checkedBy": "",
+      "checkedOn": ""
+    },
+    {
+      "key": "avg_pay",
+      "value": "2025년 결산 일반정규직 1인당 평균 보수액 80,469,000원/년 (원문 80,469천원; 신입 초봉 아님)",
+      "level": "official",
+      "sourceName": "한국로봇산업진흥원 ALIO 직원 평균보수 (2026년 1/4분기)",
+      "sourceUrl": "https://www.alio.go.kr/item/itemReportRight.do?disclosureNo=2026070803206758",
+      "asOf": "2025-12-31",
+      "checkedBy": "",
+      "checkedOn": ""
+    },
+    {
+      "key": "employees",
+      "value": "일반정규직 현원 74명, 무기계약직 현원 43명 (임원·기간제 33명·소속외 인력 제외)",
+      "level": "official",
+      "sourceName": "한국로봇산업진흥원 ALIO 임직원 수 (2026년 3/4분기)",
+      "sourceUrl": "https://www.alio.go.kr/item/itemReportRight.do?disclosureNo=2026101403253286",
+      "asOf": "2026-09-30",
+      "checkedBy": "",
+      "checkedOn": ""
+    }
+  ]
+}
