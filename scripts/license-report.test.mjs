@@ -93,4 +93,36 @@ describe('라이브러리 허가 조건 목록', () => {
     expect(() => withDeclaredLicenses(bom([mit]), root)).toThrow('서로 다릅니다');
     expect(() => withDeclaredLicenses(bom([mit]), installed({}))).toThrow('설치 원본');
   });
+  it('UNKNOWN 선언은 라이선스 정보 누락으로 집계한다', () => {
+    const root = installed({ 'node_modules/example-library': {
+      name: mit.name, version: mit.version, license: 'UNKNOWN',
+    } });
+    const corrected = withDeclaredLicenses(bom([mit]), root);
+    expect(corrected.components[0].licenses).toEqual([]);
+    expect(renderLicenseReport(corrected).unknown).toBe(1);
+  });
+  it('구형 라이선스 배열의 선택 관계를 OR 표현식으로 보존한다', () => {
+    const root = installed({ 'node_modules/example-library': {
+      name: mit.name, version: mit.version,
+      licenses: [{ type: 'MIT' }, { type: 'Apache-2.0' }],
+    } });
+    const corrected = withDeclaredLicenses(bom([mit]), root);
+    expect(corrected.components[0].licenses).toEqual([{ expression: '(MIT OR Apache-2.0)' }]);
+    expect(renderLicenseReport(corrected).markdown).toContain('(MIT OR Apache-2.0)');
+    expect(renderLicenseReport(corrected).needsReview).toBe(1);
+  });
+  it('구형 배열에 라이선스 하나만 있으면 단일 선언을 유지한다', () => {
+    const root = installed({ 'node_modules/example-library': {
+      name: mit.name, version: mit.version, licenses: [{ type: 'MIT' }],
+    } });
+    const corrected = withDeclaredLicenses(bom([mit]), root);
+    expect(corrected.components[0].licenses).toEqual([{ license: { id: 'MIT' } }]);
+    expect(renderLicenseReport(corrected).needsReview).toBe(0);
+  });
+  it('구형 배열 안의 UNKNOWN을 유효한 대안으로 취급하지 않는다', () => {
+    const root = installed({ 'node_modules/example-library': {
+      name: mit.name, version: mit.version, licenses: [{ type: 'MIT' }, { type: ' unknown ' }],
+    } });
+    expect(renderLicenseReport(withDeclaredLicenses(bom([mit]), root)).unknown).toBe(1);
+  });
 });

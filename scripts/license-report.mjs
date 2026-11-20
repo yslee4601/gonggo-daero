@@ -36,8 +36,9 @@ export function withDeclaredLicenses(sbom, root = process.cwd()) {
     }
     const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
     const raw = manifest.license != null ? [manifest.license] : manifest.licenses ?? [];
-    const licenses = raw.map(value => typeof value === 'string' ? value : value?.type)
+    const declared = raw.map(value => typeof value === 'string' ? value : value?.type)
       .filter(value => typeof value === 'string' && value.trim()).map(value => value.trim());
+    const licenses = declared.some(value => value.toUpperCase() === 'UNKNOWN') ? [] : declared;
     const key = JSON.stringify([manifest.name, manifest.version]);
     if (declarations.has(key) && JSON.stringify(declarations.get(key)) !== JSON.stringify(licenses)) {
       throw new Error(`같은 패키지 버전의 허가 조건 선언이 서로 다릅니다: ${manifest.name}`);
@@ -49,7 +50,13 @@ export function withDeclaredLicenses(sbom, root = process.cwd()) {
     if (!declarations.has(key)) {
       throw new Error(`설치 원본을 확인하지 못한 패키지: ${component.name}@${component.version}`);
     }
-    return { ...component, licenses: declarations.get(key).map(declaration => {
+    const choices = declarations.get(key);
+    if (choices.length > 1) {
+      const alternatives = choices.map(declaration => /\b(?:AND|OR)\b/.test(declaration)
+        ? `(${declaration})` : declaration).join(' OR ');
+      return { ...component, licenses: [{ expression: `(${alternatives})` }] };
+    }
+    return { ...component, licenses: choices.map(declaration => {
       if (/\b(?:AND|OR|WITH)\b/.test(declaration)) return { expression: declaration };
       const knownId = component.licenses?.some(item => item.license?.id === declaration);
       return { license: knownId ? { id: declaration } : { name: declaration } };
