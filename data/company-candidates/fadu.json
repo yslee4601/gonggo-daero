@@ -14,16 +14,6 @@
   },
   "facts": [
     {
-      "key": "hq_address",
-      "value": "서울특별시 강남구 학동로 343, 16층, 17층 (논현동, 더피나클강남)",
-      "level": "official",
-      "sourceName": "파두 제11기 사업보고서 (2025년)",
-      "sourceUrl": "https://kind.krx.co.kr/external/2026/03/18/001358/20260318006296/11011.htm",
-      "asOf": "2025-12-31",
-      "checkedBy": "",
-      "checkedOn": ""
-    },
-    {
       "key": "founded_on",
       "value": "2015-06-30",
       "level": "official",

@@ -32,8 +32,15 @@ function judgeWorkplace(id: string, posting: string, text: string, sido: string,
 }
 
 describe("실린 회사 자료 (사람이 원문에서 확인한 값)", () => {
-  it("주소를 확인한 회사 다섯 곳이 실려 있다", () => {
-    expect(COMPANIES.map((company) => company.id).sort()).toEqual(["finemtec", "kiria", "knf", "kospo", "pha"]);
+  it("주소를 확인한 회사 여섯 곳이 실려 있다", () => {
+    expect(COMPANIES.map((company) => company.id).sort()).toEqual([
+      "fadu",
+      "finemtec",
+      "kiria",
+      "knf",
+      "kospo",
+      "pha",
+    ]);
   });
 
   it("지금 실린 사실은 주소뿐이다 (설립일·보수 같은 값은 아직 사람이 확인하지 않았다)", () => {
@@ -63,6 +70,7 @@ describe("실린 회사 자료 (사람이 원문에서 확인한 값)", () => {
   });
 
   it.each([
+    ["fadu", "hq_address", "서울 강남구"],
     ["finemtec", "hq_address", "경기 안양시 만안구"],
     ["finemtec", "site_address", "경기 화성시 만세구"],
     ["pha", "hq_address", "대구 달서구"],
@@ -98,6 +106,18 @@ describe("실린 회사 자료가 판정까지 흘러가는지", () => {
     expect(verdict.code).toBe("CONFIRMED");
     expect(verdict.evidence).toContainEqual(
       expect.objectContaining({ kind: "official", text: addressOf("pha", "hq_address") }),
+    );
+  });
+
+  it("'본사'와 주소를 한 줄에 적은 근무지가 실린 본사 주소와 같은 시·군·구면 ①이다", async () => {
+    // 실제 공고에서 본 모양: '○○ 본사 서울특별시 강남구 …'
+    const text = "근무지: 본사 서울특별시 강남구 테스트로 1";
+
+    const { verdict } = await judgeWorkplace("fadu", `테스트용으로 지어낸 글\n${text}`, text, "서울특별시", "강남구");
+
+    expect(verdict.code).toBe("CONFIRMED");
+    expect(verdict.evidence).toContainEqual(
+      expect.objectContaining({ kind: "official", text: addressOf("fadu", "hq_address") }),
     );
   });
 
