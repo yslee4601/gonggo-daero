@@ -54,6 +54,9 @@ const MERGED = "전남광주";
  * 현준 쪽 Codex 검토(PR #4)가 알려 주었고, Claude Code가 2026-11-20에
  * 국가법령정보센터 화면에서 이 문장을 확인했다. '전남광주특별시'는 법에 있는 이름이
  * 아니라 신문 기사가 쓰는 줄임말이다. 사람이 원문을 한 번 더 확인해야 한다.
+ *
+ * 2025년까지의 시·도 17곳 이름은 KOSIS '행정구역 현황'(통계표 TX_315_2009_H1009,
+ * 2025년, 예소가 2026-11-20에 내려받음)과 맞춰 봤다. 2026년에 바뀐 것은 그 표에 없다.
  */
 const SIDOS: Sido[] = [
   { name: "서울", aliases: ["서울특별시", "서울시", "서울"], hasOwnGu: true },
@@ -85,6 +88,9 @@ const SIDOS: Sido[] = [
 /**
  * 여러 곳에 같은 이름이 있는 시·군·구. 시·도 없이 이 이름만 적혀 있으면 어느 곳인지 알 수 없다.
  * '광주시'는 경기도 광주시일 수도, 광주광역시를 줄여 쓴 것일 수도 있다.
+ *
+ * 앞의 일곱 개는 KOSIS '행정구역 현황'(2025년)의 시·군·구 228곳에서
+ * 여러 시·도에 있는 이름을 뽑은 것과 같다.
  */
 const SHARED_NAMES = ["중구", "동구", "서구", "남구", "북구", "강서구", "고성군", "광주시"];
 
@@ -112,9 +118,10 @@ const GU_NAME = /^[가-힣]+구$/;
 const CITY_AND_GU = /^([가-힣]+시)([가-힣]+구)$/;
 /**
  * 시·군·구 뒤에 와도 되는 조각. 읍·면·동·리·가, 도로 이름, 번지, 층·호수뿐이다.
- * 예: "향남읍", "삼평동", "판교로", "12-3", "3층"
+ * 예: "향남읍", "삼평동", "판교로", "판교로1", "12-3", "3층"
  */
-const ADDRESS_TAIL = /^([가-힣A-Za-z0-9○-]*(읍|면|동|리|가|로|길|번지|번길|층|호)|[0-9-]+)$/;
+const ADDRESS_TAIL =
+  /^([가-힣A-Za-z0-9○-]*(읍|면|동|리|가|로|길|번지|번길|층|호)[0-9-]*|[0-9-]+)$/;
 /** 주소의 뒷부분처럼 끝나지만 여러 곳을 함께 적을 때 쓰는 말 */
 const ALTERNATIVE = /^(또는|혹은|및|아니면)$/;
 
@@ -126,8 +133,9 @@ export interface RegionComparison {
    * 알 수 없는 까닭.
    * - no-sido: 여러 곳에 있는 이름인데 한쪽에 시·도가 없다
    * - renamed: 행정구역 개편으로 이름이 바뀐 곳일 수 있다
+   * - merged: "광주"라고만 적어서, 옛 광주광역시인지 전남광주통합특별시 전체인지 알 수 없다
    */
-  why?: "no-sido" | "renamed";
+  why?: "no-sido" | "renamed" | "merged";
 }
 
 function findSido(name: string | undefined): Sido | undefined {
@@ -154,7 +162,10 @@ function isPlaceName(token: string): boolean {
   return CITY_NAME.test(token) || GU_NAME.test(token);
 }
 
-/** 시·도 이름으로 시작하지만 그 자체가 시·군·구 이름인 것. 나누면 안 된다. */
+/**
+ * 시·도 이름으로 시작하지만 그 자체가 시·군·구 이름인 것. 나누면 안 된다.
+ * KOSIS '행정구역 현황'(2025년)의 시·군·구 이름 가운데 여기에 해당하는 것은 부산진구뿐이다.
+ */
 const NOT_SIDO_PLUS_NAME = ["부산진구"];
 /** 긴 이름부터 맞춰 본다. "경기도화성시"를 "경기" + "도화성시"로 나누지 않으려는 것이다. */
 const SIDO_ALIASES = SIDOS.flatMap((sido) => sido.aliases).sort((a, b) => b.length - a.length);
@@ -342,20 +353,26 @@ function sidoCanMatch(a: Region, b: Region): boolean {
 }
 
 /**
- * '광주'·'광주시'라고만 적은 표기(bare)가 other와 같은 곳일 수도 있는지.
- * 이런 표기는 광주광역시일 수도, 경기도 광주시일 수도 있어서 다르다고 단정하지 않는다.
+ * '광주'·'광주시'라고만 적은 표기(bare)가 other와 같은 곳일 수도 있으면 "알 수 없다"를 돌려준다.
+ * 이런 표기는 옛 광주광역시일 수도, 전남광주통합특별시(약칭 광주특별시) 전체일 수도,
+ * 경기도 광주시일 수도 있어서 다르다고 단정하지 않는다 (두 사람이 정함, PR #4).
  */
-function mayBeSameGwangju(bare: Region, other: Region): boolean {
-  // "광주" ↔ 경기도 광주시 (또는 경기도). "광주광역시"라고 분명히 적은 것은 해당하지 않는다.
+function gwangjuDoubt(bare: Region, other: Region): RegionComparison | undefined {
+  // "광주광역시"라고 분명히 적은 것은 해당하지 않는다.
   if (bare.unsureSido) {
-    return other.city === "광주시" || (other.sido === "경기" && !isSpecific(other));
+    // "광주" ↔ 경기도 광주시 (또는 경기도)
+    if (other.city === "광주시" || (other.sido === "경기" && !isSpecific(other))) {
+      return { relation: "unknown" };
+    }
+    // "광주" ↔ 통합특별시의 옛 전남 땅. "광주"가 통합특별시를 줄여 쓴 것이면 같은 곳일 수 있다.
+    if (legacyArea(other) === "전남") return { relation: "unknown", why: "merged" };
   }
   // "광주시" ↔ 광주광역시(또는 통합특별시의 옛 광주 땅)
   if (bare.sido === undefined && bare.city === "광주시" && bare.gu === undefined) {
     const area = legacyArea(other);
-    return area === "광주" || area === "either";
+    if (area === "광주" || area === "either") return { relation: "unknown" };
   }
-  return false;
+  return undefined;
 }
 
 /** 구가 그 자체로 시·군·구인지(광역시의 자치구) */
@@ -381,7 +398,8 @@ function compareCityWithGu(withCity: Region, guOnly: Region): RegionComparison {
  * 확인할 수 없으면 "unknown"이다. 같다고도 다르다고도 단정하지 않는다.
  */
 export function compareRegions(a: Region, b: Region): RegionComparison {
-  if (mayBeSameGwangju(a, b) || mayBeSameGwangju(b, a)) return { relation: "unknown" };
+  const doubt = gwangjuDoubt(a, b) ?? gwangjuDoubt(b, a);
+  if (doubt) return doubt;
   if (!sidoCanMatch(a, b)) return { relation: "different" };
 
   if (!isSpecific(a) || !isSpecific(b)) {

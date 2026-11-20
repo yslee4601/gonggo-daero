@@ -256,6 +256,8 @@ describe("넘겨받은 값을 빠짐없이 읽었는지", () => {
     [undefined, "성남시 분당구 삼평동"],
     [undefined, "성남시 분당구 판교로 1"],
     [undefined, "화성시 향남읍 발안로 12-3"],
+    [undefined, "성남시 분당구 판교로1"],
+    [undefined, "화성시 향남읍 발안로12-3"],
   ])("시·도 %s, 시·군·구 %s → 읽었다", (sido, sigungu) => {
     expect(canReadRegion(sido, sigungu)).toBe(true);
   });
@@ -407,6 +409,30 @@ describe("두 지역이 같은 시·군·구인지 — 2026년 통합특별시",
 
   it.each(["광주", "전남"])("옛 %s만 적은 쪽과 통합특별시만 적은 쪽은 알 수 없다", (old) => {
     expect(relation({ sido: old }, { sido: "전남광주" })).toBe("unknown");
+  });
+
+  it.each([
+    ["옛 표기로 적은 시", regionOf("전남", "나주시")],
+    ["새 표기로 적은 시", regionOf("전남광주통합특별시", "나주시")],
+    ["옛 전라남도", regionOf("전라남도")],
+  ])(
+    "'광주'라고만 적은 것은 통합특별시를 줄여 쓴 것일 수 있어, %s와 다르다고 하지 않는다",
+    (_name, other) => {
+      const result = compareRegions(regionOf("광주"), other);
+
+      expect(result.relation).toBe("unknown");
+      expect(result.why).toBe("merged");
+    },
+  );
+
+  it("'광주광역시'라고 분명히 적은 것은 옛 전남의 시와 다르다", () => {
+    expect(relation(regionOf("광주광역시"), regionOf("전남", "나주시"))).toBe("different");
+  });
+
+  it("'광주'라고만 적었어도 옛 광주광역시의 구와는 까닭 없이 알 수 없다 (어느 쪽으로 읽어도 그 안에 있다)", () => {
+    const result = compareRegions(regionOf("광주"), regionOf("광주광역시", "광산구"));
+
+    expect(result).toEqual({ relation: "unknown" });
   });
 
   it("통합특별시만 적은 쪽과 옛 전남의 시는 알 수 없다 (다르다고 하지 않는다)", () => {

@@ -13,7 +13,7 @@ import {
   regionOfAddress,
   splitUnits,
   type Region,
-  type Relation,
+  type RegionComparison,
 } from "./region";
 
 /** 공고에서 뽑은 근무지 문장 하나와, 그 문장에서 정리한 지역. */
@@ -22,7 +22,11 @@ export interface LocationMark extends PostingMark {
   sido?: string;
   /** 문장에 적힌 시·군·구. 예: "화성시", "동탄구", "성남시 분당구" */
   sigungu?: string;
-  /** 지역 없이 이렇게만 적힌 경우 */
+  /**
+   * 지역 없이 이렇게만 적힌 경우.
+   * "협의"는 일할 지역을 협의해서 정한다고 적힌 경우다. "연봉 협의"처럼 근무지가 아닌 것의
+   * 협의는 해당하지 않는다 (두 사람이 정함, 기준 문서 4-2 B).
+   */
   vague?: "본사" | "협의";
 }
 
@@ -55,7 +59,7 @@ function isUsable(region: Region): boolean {
 
 /**
  * 같은 주소인지 가리는 열쇠. 다음 차이는 무시한다.
- * - 괄호 안에 적힌 우편번호나 동 이름: "(13494)", "(삼평동)"
+ * - 괄호 안에 적힌 우편번호, 동 이름, 건물 이름: "(13494)", "(삼평동)", "(본관)"
  * - 띄어쓰기와 붙여 쓰기: "성남시분당구", "○○로1"
  * - 시·도 표기: 경기도/경기, 옛 이름/새 이름
  * 층이나 호수가 다르면 다른 주소로 센다. 그래서 "(3층)", "(301호)"처럼
@@ -131,10 +135,23 @@ function listPlaces(sites: Site[]): string {
 }
 
 /** 지역이 사업장들 가운데 어느 하나와 같은지, 모두와 다른지, 알 수 없는지 */
-function relationToAny(region: Region, sites: Site[]): Relation {
-  const relations = sites.map((site) => compareRegions(region, site.region).relation);
-  if (relations.includes("same")) return "same";
-  return relations.every((relation) => relation === "different") ? "different" : "unknown";
+function relationToAny(region: Region, sites: Site[]): RegionComparison {
+  const comparisons = sites.map((site) => compareRegions(region, site.region));
+  if (comparisons.some((item) => item.relation === "same")) return { relation: "same" };
+  if (comparisons.every((item) => item.relation === "different")) return { relation: "different" };
+  return comparisons.find((item) => item.why !== undefined) ?? { relation: "unknown" };
+}
+
+/**
+ * 공고 문장이 사업장과 같은 곳인지 확인되지 않아서 ①을 막는지.
+ * 시·도만 적은 문장은 어긋나지만 않으면 막지 않는다. 다만 '광주'라고만 적은 문장은
+ * 통합특별시를 뜻하는지 알 수 없으므로 막는다.
+ */
+function blocksConfirm(entry: Stated, comparison: RegionComparison): boolean {
+  return (
+    comparison.relation === "unknown" &&
+    (isSpecific(entry.region) || comparison.why === "merged")
+  );
 }
 
 /** 가장 자세히 적은 문장. 시·군, 구, 시·도 순으로 따지고, 같으면 먼저 나온 것. */
@@ -353,7 +370,7 @@ export function judgeLocation(marks: LocationMark[], facts: CompanyFact[]): Verd
 
     const hqPlace = listPlaces(hqSites);
     const toHq = stated.map((entry) => relationToAny(entry.region, hqSites));
-    const differing = stated.find((_, index) => toHq[index] === "different");
+    const differing = stated.find((_, index) => toHq[index].relation === "different");
     if (differing) {
       return verdict(
         "CONFLICT",
@@ -362,9 +379,7 @@ export function judgeLocation(marks: LocationMark[], facts: CompanyFact[]): Verd
         [askWhichPlace(inOrder(differing, hqMark))],
       );
     }
-    const unconfirmed = stated.find(
-      (entry, index) => toHq[index] === "unknown" && isSpecific(entry.region),
-    );
+    const unconfirmed = stated.find((entry, index) => blocksConfirm(entry, toHq[index]));
     if (unconfirmed) {
       return verdict(
         "NO_EVIDENCE",
@@ -391,15 +406,16 @@ export function judgeLocation(marks: LocationMark[], facts: CompanyFact[]): Verd
 
   // 사업장마다, 공고의 문장들이 그 사업장과 어떤 사이인지 본다.
   const analysis = sites.map((site) => {
-    const relations = stated.map((entry) => compareRegions(entry.region, site.region).relation);
+    const comparisons = stated.map((entry) => compareRegions(entry.region, site.region));
+    const relations = comparisons.map((item) => item.relation);
+    // 이 사업장과 같은 곳인지 확인되지 않아 ①을 막는 문장
+    const unconfirmed = comparisons.findIndex((item, index) => blocksConfirm(stated[index], item));
     return {
       site,
       same: relations.indexOf("same"),
       different: relations.indexOf("different"),
-      // 시·군·구까지 적었는데 이 사업장과 같은 곳인지 확인되지 않은 문장
-      unconfirmed: relations.findIndex(
-        (relation, index) => relation === "unknown" && isSpecific(stated[index].region),
-      ),
+      unconfirmed,
+      unconfirmedWhy: comparisons[unconfirmed]?.why,
     };
   });
 
@@ -448,6 +464,17 @@ export function judgeLocation(marks: LocationMark[], facts: CompanyFact[]): Verd
 
   // 7-1. 한 문장은 공식 사업장과 같은 곳인데, 다른 문장이 같은 곳인지는 확인되지 않는다.
   const blocked = analysis.find((item) => item.same !== -1 && item.unconfirmed !== -1);
+  if (blocked?.unconfirmedWhy === "merged") {
+    // 근무지는 공식 주소와 맞지만, '광주'라고만 적은 다른 문장이 무엇을 뜻하는지 알 수 없다.
+    const confirmed = stated[blocked.same];
+    const unsure = stated[blocked.unconfirmed];
+    return verdict(
+      "NO_EVIDENCE",
+      `${confirmed.mark.where} 표기(${confirmed.label})는 공식 주소와 같은 시·군·구입니다. ${unsure.mark.where}의 '${unsure.label}'가 전남광주통합특별시를 뜻하는지는 확인이 필요합니다.`,
+      [...posting, ...officialEvidence(blocked.site)],
+      [askWhichPlace(inOrder(confirmed, unsure))],
+    );
+  }
   if (blocked) {
     return verdict(
       "NO_EVIDENCE",

@@ -380,9 +380,83 @@ describe("판정 규칙 B: 2026년에 바뀐 행정구역", () => {
     expect(verdict.code).toBe("CONFIRMED");
   });
 
-  it("'광주'까지만 적은 공고는 통합특별시의 시(옛 전남 땅)에 있는 사업장과 같은 곳으로 보지 않는다", () => {
+  it("'광주'까지만 적은 공고는 통합특별시 전체를 뜻할 수도 있어 ①도 ④(목록에 없음)도 아닌 ③ 비교 곤란이다", () => {
     const verdict = judgeLocation(
       [mark("근무지", "근무지: 광주", { sido: "광주" })],
+      [address("hq_address", "전남광주통합특별시 나주시 ○○로 1")],
+    );
+
+    expect(verdict.code).toBe("NOT_COMPARABLE");
+  });
+
+  it("'광주광역시'까지만 적은 공고는 통합특별시의 시(옛 전남 땅)에 있는 사업장을 목록에서 찾지 못한다", () => {
+    const verdict = judgeLocation(
+      [mark("근무지", "근무지: 광주광역시", { sido: "광주광역시" })],
+      [address("hq_address", "전남광주통합특별시 나주시 ○○로 1")],
+    );
+
+    expect(verdict.code).toBe("NO_EVIDENCE");
+  });
+
+  it.each([
+    ["새 표기", { sido: "전남광주통합특별시", sigungu: "나주시" }, "전남광주통합특별시 나주시"],
+    ["옛 표기", { sido: "전라남도", sigungu: "나주시" }, "전남 나주시"],
+  ])(
+    "제목은 '광주'뿐이고 근무지는 나주시면(%s) ②로 단정하지 않고 ④로 두며, 무엇이 확인됐고 무엇을 확인해야 하는지 알린다",
+    (_name, region, label) => {
+      const verdict = judgeLocation(
+        [
+          mark("제목", "[광주] 생산직", { sido: "광주" }),
+          mark("근무지", `${region.sido} 나주시 ○○로`, region),
+        ],
+        [address("hq_address", "전남광주통합특별시 나주시 ○○로 1")],
+      );
+
+      expect(verdict.code).toBe("NO_EVIDENCE");
+      expect(verdict.reason).toBe(
+        `근무지 표기(${label})는 공식 주소와 같은 시·군·구입니다. 제목의 '광주'가 전남광주통합특별시를 뜻하는지는 확인이 필요합니다.`,
+      );
+      expect(verdict.questions).toEqual([
+        `제목은 광주, 근무지는 ${label}로 되어 있는데, 실제로 일하는 곳은 어디인가요?`,
+      ]);
+      expect(verdict.evidence.map((evidence) => evidence.kind)).toEqual([
+        "posting",
+        "posting",
+        "official",
+      ]);
+    },
+  );
+
+  it("제목은 '광주특별시', 근무지는 나주시고 공식 주소도 나주시면 ① 확인이다", () => {
+    const verdict = judgeLocation(
+      [
+        mark("제목", "[광주특별시] 생산직", { sido: "광주특별시" }),
+        mark("근무지", "전남 나주시 ○○로", { sido: "전남", sigungu: "나주시" }),
+      ],
+      [address("hq_address", "전남광주통합특별시 나주시 ○○로 1")],
+    );
+
+    expect(verdict.code).toBe("CONFIRMED");
+  });
+
+  it("제목은 '광주', 근무지는 광주광역시의 구면 ① 확인이다 (어느 쪽으로 읽어도 그 안에 있다)", () => {
+    const verdict = judgeLocation(
+      [
+        mark("제목", "[광주] 생산직", { sido: "광주" }),
+        mark("근무지", "광주광역시 광산구 ○○로", { sido: "광주광역시", sigungu: "광산구" }),
+      ],
+      [address("hq_address", "광주광역시 광산구 ○○로 1")],
+    );
+
+    expect(verdict.code).toBe("CONFIRMED");
+  });
+
+  it("제목은 '광주', 근무지는 '본사'인데 공식 본사가 나주시면 ①을 내지 않는다", () => {
+    const verdict = judgeLocation(
+      [
+        mark("제목", "[광주] 생산직", { sido: "광주" }),
+        mark("근무지", "근무지: 본사", { vague: "본사" }),
+      ],
       [address("hq_address", "전남광주통합특별시 나주시 ○○로 1")],
     );
 
@@ -1125,7 +1199,7 @@ describe("판정 규칙 B: 문장이 셋 이상이거나 순서가 다른 공고
       [address("hq_address", "전라남도 순천시 ○○로 1")],
     );
 
-    expect(verdict.code).toBe("NO_EVIDENCE");
+    expect(verdict.code).toBe("NOT_COMPARABLE");
   });
 });
 
