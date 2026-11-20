@@ -1046,6 +1046,27 @@ describe("공고 판정 — 근무지 칸에 여러 줄로 적힌 목록 (실제
     expect(verdict.code).toBe("CONFIRMED");
   });
 
+  it("본문의 두 문장이 서로 다른 곳을 적은 경우도 지금은 목록으로 보아 ④다 (두 사람이 정할 것)", async () => {
+    // '본문'은 칸 하나가 아니라 제목과 근무지 칸 밖의 나머지 전부다.
+    // 그래서 본문 문장끼리 정말로 어긋난 공고도 ④가 된다. 본문에 줄마다 적은 목록(②를 내면 틀린 경보)과
+    // 글자만으로 가를 수 없어, 틀린 ②를 내지 않는 쪽을 골랐다. 본문을 한 칸으로 볼지는 사람이 정한다.
+    const first = "입사 후 경기 화성시 공장에서 근무합니다.";
+    const second = "근무 장소는 충북 청주시 사업장입니다.";
+
+    const { verdict } = await judgePosting(
+      { posting: [first, "복리후생: 4대 보험", second].join("\n"), condition: "location", asOf: AS_OF },
+      {
+        ask: fakeAsk([
+          place("posting", "본문", first, "경기", "화성시"),
+          place("posting", "본문", second, "충북", "청주시"),
+        ]),
+      },
+    );
+
+    expect(verdict.code).toBe("NO_EVIDENCE");
+    expect(verdict.evidence.map((item) => item.text)).toEqual([first, second]);
+  });
+
   it("한 문장에 여러 곳을 적은 경우의 이유 글은 그대로다", async () => {
     const text = "근무지: 인천, 부산";
 
