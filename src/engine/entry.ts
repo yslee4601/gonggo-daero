@@ -25,6 +25,7 @@ const LABELS: Record<EntryValue, string> = {
  * - '신입'과 '경력 무관'은 둘 다 신입이 지원할 수 있다는 뜻이라 서로 맞는 것으로 본다.
  * - 신입이 지원할 수 있다는 표기와 '경력'이 섞여 있으면 ② 불일치.
  * - 표기가 하나도 없으면 ④ 근거 부족.
+ * - ①의 이유에는 공고 안의 표기끼리 비교했다는 것(한 곳뿐이면 그 한 곳만 봤다는 것)을 적는다.
  */
 export function judgeEntry(marks: EntryMark[]): Verdict {
   const marked = marks.filter((mark) => mark.value !== "표기없음");
@@ -65,12 +66,20 @@ export function judgeEntry(marks: EntryMark[]): Verdict {
     };
   }
 
+  // 이 조건의 ①은 공고 안의 표기끼리 맞는다는 뜻이다.
+  // '공식 자료로 확인했다'로 읽히지 않게, 무엇끼리 비교했는지 이유에 적는다.
+  const conclusion = firstCareerOnly
+    ? "신입은 지원 대상이 아닙니다."
+    : "신입이 지원할 수 있습니다.";
+  const basis =
+    marked.length === 1
+      ? "공고에서 표기를 찾은 곳은 이 한 곳뿐이고, 공식 자료와 대조한 것은 아닙니다."
+      : "공고 안의 표기끼리 비교한 결과이고, 공식 자료와 대조한 것은 아닙니다.";
+
   return {
     condition: "entry",
     code: "CONFIRMED",
-    reason: firstCareerOnly
-      ? `${summary}입니다. 신입은 지원 대상이 아닙니다.`
-      : `${summary}입니다. 신입이 지원할 수 있습니다.`,
+    reason: `${summary}입니다. ${conclusion} ${basis}`,
     evidence,
     questions: [],
     aiWritten: [],
