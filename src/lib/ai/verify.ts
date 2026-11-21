@@ -116,6 +116,9 @@ const CONDITION_BEFORE =
 
 /** 낱말에 붙여 쓴 '시' ('불량시', '판정시', '미이수시'). 뒤에 '에'·'에는'·'는'이 붙을 수 있다. */
 const ATTACHED_TIME = /[가-힣]{2,}시(?:에는|에|는)?(?=[\s,]|$)/g;
+/** 바로 뒤의 '○○시'를 도시 이름으로 읽게 하는 말: 근무지를 알리는 말이나 시·도 이름 */
+const PLACE_BEFORE =
+  /(?:근무지|근무\s*장소|근무처|근무\s*지역|소재지|주소|위치|서울|부산|대구|인천|광주|대전|울산|세종|경기|강원|충북|충남|전북|전남|경북|경남|제주|[가-힣]{2}도)\s*[:：]?\s*$/;
 /** '시'로 끝나지만 '~할 때'라는 뜻이 아닌 낱말 */
 const NOT_A_CONDITION: ReadonlySet<string> = new Set([
   "즉시", "수시", "상시", "임시", "당시", "동시", "일시", "다시", "역시", "혹시", "반드시",
@@ -129,9 +132,12 @@ const NOT_A_CONDITION: ReadonlySet<string> = new Set([
  */
 function hasCondition(clause: string): boolean {
   if (CONDITION_BEFORE.test(clause)) return true;
-  for (const [word] of clause.matchAll(ATTACHED_TIME)) {
-    const bare = word.replace(/(?:에는|에|는)$/, "");
-    if (!NOT_A_CONDITION.has(bare) && !/(?:특별|광역|자치)시$/.test(bare)) return true;
+  for (const match of clause.matchAll(ATTACHED_TIME)) {
+    const bare = match[0].replace(/(?:에는|에|는)$/, "");
+    if (NOT_A_CONDITION.has(bare) || /(?:특별|광역|자치)시$/.test(bare)) continue;
+    // 도시 이름이다: '근무지 나주시', '경기 화성시'.
+    if (PLACE_BEFORE.test(clause.slice(0, match.index))) continue;
+    return true;
   }
   return false;
 }
@@ -145,7 +151,9 @@ const ENDS_WITH_CONNECTOR = /(?:시|경우|면|때)(?:에는|에도|에|는|만)
  * '11개월 이하'는 전환의 조건이 아니다.
  */
 function clauseBefore(prefix: string): string {
-  const parts = (prefix.split(/[.;\n()]/).pop() ?? "").split(",");
+  // 닫힌 괄호('평가 미달 시(70점 미만)')는 덧붙인 말이라 빼고 본다. 열린 채로 남은 괄호는 마디의 시작이다.
+  const flat = prefix.replace(/\([^()]*\)/g, " ");
+  const parts = (flat.split(/[.;\n()]/).pop() ?? "").split(",");
   let clause = parts.pop() ?? "";
   while (parts.length > 0 && ENDS_WITH_CONNECTOR.test(parts[parts.length - 1])) clause = `${parts.pop()},${clause}`;
   return clause;
