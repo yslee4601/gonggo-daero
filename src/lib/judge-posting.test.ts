@@ -969,6 +969,33 @@ describe("공고 판정 — 근무지 칸에 여러 줄로 적힌 목록 (실제
     expect(verdict.code).toBe("CONFLICT");
   });
 
+  it.each([
+    ["모집분야: 개발\n[근무조건]", "[서울] 개발자 채용", "서울", "CONFLICT"],
+    ["모집분야: 개발\n[모집요강]", "[경기] 개발자 채용", "경기", "CONFIRMED"],
+    ["직무: 백엔드 개발\n모집분야: 신입 공채", "[서울] 개발자 채용", "서울", "CONFLICT"],
+    ["모집분야: 신입 공채\n직무: 백엔드 개발", "[서울] 개발자 채용", "서울", "CONFLICT"],
+  ])("직무와 함께 적힌 표제나 속성은 별도 자리가 아니다 (%s)", async (fields, title, sido, code) => {
+    const detail = "근무지: 경기 성남시 분당구";
+    const { verdict } = await judgePosting(
+      { posting: [title, fields, detail].join("\n"), condition: "location", asOf: AS_OF, facts: [HQ] },
+      { ask: fakeAsk([place("posting", "제목", title, sido, ""), place("posting", "근무지", detail, "경기", "성남시 분당구")]) },
+    );
+    expect(verdict.code).toBe(code);
+  });
+
+  it.each([
+    ["모집분야: 개발\n", "", "CONFLICT"],
+    ["", "모집분야: 개발", "NO_EVIDENCE"],
+  ])("상세 두 줄은 같은 게시본에 적힌 직무에만 귀속한다 (%s, %s)", async (heading, comparison, code) => {
+    const first = "근무지: 서울 강남구";
+    const second = "부산 해운대구 공장에서 근무합니다.";
+    const { verdict } = await judgePosting(
+      { posting: `${heading}${first}\n담당업무: 장비 점검\n${second}`, comparison, condition: "location", asOf: AS_OF },
+      { ask: fakeAsk([place("posting", "근무지", first, "서울", "강남구"), place("posting", "본문", second, "부산", "해운대구")]) },
+    );
+    expect(verdict.code).toBe(code);
+  });
+
   it("근무조건 표제가 하나이면 일반 본문과 상세 근무지를 공식 본사와 함께 대조한다", async () => {
     const detail = "근무지: 경기 성남시 분당구";
     const sentence = "경기 본사에서 근무합니다.";
