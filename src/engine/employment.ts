@@ -63,10 +63,11 @@ type Relation = "agree" | "clash" | "stage";
 /**
  * 두 표기의 관계를 정한다.
  * - '무기계약직'과 '비정규직'은 서로 다른 형태다. 서로 다른 문장에 적혀 있으면 어긋난다고 알린다 (11-21 두 사람이 정함).
- * - '무기계약직'과 '정규직'은 어긋나지 않는다. 무기계약직은 기간을 정하지 않은 계약이고, 공공기관 공시도 정규직을
- *   일반정규직과 무기계약직으로 나눠 적는다. 더 구체적인 '무기계약직'으로 보여 준다.
- * - '무기계약직'과 '계약직'·'인턴'은 어긋난다고도 맞는다고도 하지 않는다. 계약직이나 인턴으로 일한 뒤에
- *   무기계약직이 되는 자리일 수 있어, 같은 시점의 형태인지 공고만으로 알 수 없다.
+ * - '무기계약직'과 '정규직'은 어긋난다고 보지 않고, 더 구체적인 '무기계약직'으로 보여 준다 (11-22 두 사람이 정함).
+ *   이 ①이 확인하는 것은 공고에 고용형태가 '무기계약직'이라고 적혀 있다는 것까지다.
+ * - '무기계약직'과 '계약직'·'인턴'은 어긋난다고도 맞는다고도 하지 않는다 (11-22 두 사람이 정함). 계약직이나 인턴으로
+ *   일한 뒤에 무기계약직이 되는 자리일 수 있어, 같은 시점의 형태인지 공고만으로 알 수 없다. 입사할 때의 형태를 묻는다.
+ *   ('계약기간 1년'처럼 형태 말이 없는 문장을 읽어 ②를 내는 것은 이번 제출에 넣지 않는다.)
  * - '그 밖의 형태'는 '비정규직'과도 '무기계약직'과도 어긋난다고 보지 않는다. '그 밖의 형태'에는 파견·단시간처럼
  *   비정규직에 드는 형태와, 무기계약직을 달리 부르는 말(공무직)이 섞여 있어, 어긋난다고 단정하면 틀린 경보가 된다.
  */
@@ -94,8 +95,7 @@ function firstPair(stated: EmploymentMark[], relation: Relation): [EmploymentMar
 
 /** '무기계약직'과 '계약직'·'인턴'이 따로 적혔을 때의 첫 줄 (judge-posting.ts가 이 판정을 알아보는 데도 쓴다) */
 export const STAGE_HEADLINE = "입사할 때의 고용형태를 확인해야 해요";
-const STAGE_QUESTION = "입사할 때의 고용형태는 무엇이고, 무기계약직은 언제부터인가요?";
-const INDEFINITE_QUESTION = "무기계약직의 보수와 승진 기준은 일반 정규직과 같은가요?";
+const STAGE_QUESTION = "입사할 때 적용되는 고용형태는 무엇인가요?";
 
 /** 이유에 형태를 적는 순서 (공고에 적힌 순서와 상관없이 늘 같은 순서로 적는다) */
 const SHOWN_ORDER: readonly EmploymentValue[] = ["정규직", "무기계약직", "인턴", "계약직", "비정규직", "기타"];
@@ -219,7 +219,7 @@ export function judgeEmployment(marks: EmploymentMark[]): Verdict {
   const indefinite =
     stated.some((mark) => mark.value === "정규직") && stated.some((mark) => mark.value === "무기계약직");
   const formSentence = indefinite
-    ? "무기계약직은 기간을 정하지 않은 계약이어서 정규직으로도 적습니다. 두 표기가 서로 어긋난다고 보지 않았고, 고용형태는 더 구체적으로 적힌 무기계약직입니다."
+    ? "두 표기를 서로 어긋난다고 보지 않았고, 고용형태는 더 구체적으로 적힌 무기계약직입니다. 이 판정이 확인한 것은 공고에 고용형태가 무기계약직이라고 적혀 있다는 것까지입니다."
     : shown.length > 1
       ? `이 공고에는 ${together} 함께 적혀 있습니다. 한 공고 안에서 같은 자리를 설명하는 표기로 보고, 서로 어긋난다고 보지 않았습니다.`
       : `고용형태는 ${LABELS[first.value]}입니다.`;
@@ -249,8 +249,6 @@ export function judgeEmployment(marks: EmploymentMark[]): Verdict {
   }
   // 첫 줄: 형태(서로 맞는 표기가 여러 가지 함께 적혔으면 모두)와 전환
   const formHeadline = indefinite ? LABELS.무기계약직 : shown.length > 1 ? shown.join("·") : LABELS[first.value];
-  // 무기계약직은 일반 정규직과 보수·승진 기준이 다를 수 있다. 단정하지 않고 물어볼 질문으로 준다.
-  if (indefinite) questions = [INDEFINITE_QUESTION, ...questions];
   const headline = conversionHeadline ? `${formHeadline} · ${conversionHeadline}` : formHeadline;
 
   // 근거: 형태가 적힌 문장과, 형태는 없지만 전환을 말하는 문장. 공고 순서대로.

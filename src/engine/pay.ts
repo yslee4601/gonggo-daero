@@ -1,5 +1,5 @@
 import type { CompanyFact, Evidence, Verdict } from "@/types";
-import { withDirection, withObject, withSubject, withTopic } from "./korean";
+import { withDirection, withTopic } from "./korean";
 import { postingEvidence, type PostingMark } from "./marks";
 import { MONTHLY_HOURS, minimumWageOn, type MinimumWage } from "./minimum-wage";
 
@@ -21,10 +21,11 @@ export interface PayMark extends PostingMark {
   /** 문장이 이 금액에 고정 연장수당 같은 수당이 들어 있다고 적었으면 true ('포괄임금', '고정OT 포함') */
   includesFixedPay?: boolean;
   /**
-   * 문장이 이 금액에 상여금·성과급·퇴직금이 들어 있다고 적었으면 그 이름 ('상여금 포함' → "상여금").
-   * 매월 주지 않는 상여금과 퇴직금은 최저임금과 견줄 때 빼고 셈한다. 얼마가 빠지는지는 공고에 없다.
+   * 문장이 이 금액에 상여금이 들어 있다고 적었을 때 (11-22 두 사람이 정함). 매월 정기로 준다고 적힌 상여금은 넣지 않는다.
+   * - "방식모름": 상여금의 액수와 지급 주기가 적혀 있지 않다 ('연봉 3,000만 원(상여금 포함)')
+   * - "방식적힘": 비율·금액·주기가 적혀 있다 ('상여금 600% 포함'). 상여금을 뺀 금액은 이 서비스가 계산하지 않는다
    */
-  includesBonus?: string;
+  includesBonus?: "방식모름" | "방식적힘";
 }
 
 /** 월급·연봉을 월 환산액과 견줄 수 있는 주 근무시간. 월 209시간은 주 40시간 + 주휴 8시간 기준이다. */
@@ -38,6 +39,7 @@ const OTHER_HOURS_QUESTION = "주 근무시간과, 시간당으로 셈한 급여
 const PROBATION_AFTER_QUESTION = "수습이 끝난 뒤의 급여는 얼마인가요?";
 const PROBATION_BASIS_QUESTION = "수습 기간의 급여는 어떤 기준으로 정해졌나요?";
 const FIXED_PAY_QUESTION = "기본급과 고정 연장수당은 각각 얼마인가요?";
+const BONUS_QUESTION = "상여금은 언제 얼마씩 지급되며, 월 기본급은 얼마인가요?";
 const START_QUESTION = "언제부터 일하게 되나요?";
 
 /** 공식 자료의 보수 값 가운데 이 공고의 자리에 주는 금액이 아닌 것과, 그 까닭 */
@@ -471,12 +473,12 @@ function compareWithMinimumWage(
   }
 
   const calc: Evidence[] = [];
-  // 공고가 상여금 등이 들어 있다고 적었으면 '들어 있는지 알 수 없다'고 하지 않는다. 적게 계산될 때(②) 빼면 더 적다고 적는다.
+  // 공고가 상여금이 들어 있다고 적었으면 '들어 있는지 알 수 없다'고 하지 않는다. 적게 계산될 때(②) 빼면 더 적다고 적는다.
   const annualNote =
     mark.unit !== "연봉"
       ? ""
       : mark.includesBonus
-        ? ` 연봉을 12로 나눠 월 금액으로 계산했습니다. 이 금액에는 ${withSubject(mark.includesBonus)} 들어 있다고 적혀 있어, ${withObject(mark.includesBonus)} 빼면 더 적습니다.`
+        ? " 연봉을 12로 나눠 월 금액으로 계산했습니다. 이 금액에는 상여금이 포함돼 있어, 상여금을 빼면 더 적습니다."
         : ANNUAL_NOTE;
   if (mark.unit === "연봉") {
     calc.push({
@@ -541,15 +543,18 @@ function compareWithMinimumWage(
     });
   }
 
-  // 그대로 계산하면 올해 최저임금 이상이지만, 이 금액에 상여금·성과급·퇴직금이 들어 있다고 적혀 있으면 견주지 않는다(③).
-  // 매월 주지 않는 상여금과 퇴직금은 최저임금과 견줄 때 빼고 셈하는데, 얼마가 빠지는지 공고에 없다.
-  // (이미 적게 계산되는 금액은 빼도 적으므로 위에서 ②로 나갔다.)
+  // 그대로 계산하면 올해 최저임금 이상이지만, 이 금액에 상여금이 들어 있다고 적혀 있으면 견주지 않는다(③. 11-22 두 사람이 정함).
+  // 확인할 것은 상여금이 들어 있는지가 아니라 얼마를 어떤 주기로 주는지다. 매월 정기로 주는 상여금만 최저임금 비교에 넣는다.
+  // (상여금을 모두 넣어 계산해도 올해 기준보다 적은 금액은 빼도 적으므로 위에서 ②로 나갔다.)
   if (mark.includesBonus) {
-    const word = mark.includesBonus;
+    const why =
+      mark.includesBonus === "방식모름"
+        ? "상여금 액수와 지급 주기가 적혀 있지 않아 매월 받는 금액을 최저임금과 비교하기 어렵습니다."
+        : "상여금을 뺀 매월 급여는 이 서비스가 계산하지 않아, 매월 받는 금액을 최저임금과 비교하기 어렵습니다.";
     return notComparable(
-      `${opening(statedWithHours)} 이 금액에는 ${withSubject(word)} 들어 있다고 적혀 있습니다. 매월 정해져 나오는 급여가 얼마인지 알 수 없어 최저임금과 견주지 못했습니다.`,
-      [`${withTopic(word)} 언제 얼마씩 지급되며, ${withObject(word)} 뺀 월 기본급은 얼마인가요?`],
-      `${word} 포함 금액이라 최저임금과 견주지 못했어요`,
+      `${opening(statedWithHours)} 이 금액에는 상여금이 포함돼 있습니다. ${why}`,
+      [BONUS_QUESTION],
+      "상여금 포함 금액이라 최저임금과 비교하지 못했어요",
     );
   }
 

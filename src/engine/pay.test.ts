@@ -19,7 +19,7 @@ function paid(
     amountMax?: number;
     probation?: boolean;
     includesFixedPay?: boolean;
-    includesBonus?: string;
+    includesBonus?: "방식모름" | "방식적힘";
   } = {},
 ): PayMark {
   const result: PayMark = {
@@ -1258,25 +1258,40 @@ describe("판정 규칙 D: 보수 — 첫 줄", () => {
   });
 });
 
-describe("판정 규칙 D: 보수 — 상여금·성과급·퇴직금이 들어 있다고 적힌 금액 (두 사람이 정하면 넣는 규칙. 11-22)", () => {
-  // 매월 주지 않는 상여금과 퇴직금은 최저임금과 견줄 때 빼고 셈한다. 얼마가 빠지는지 공고에 없으면
-  // '그대로 계산하면 최저임금 이상'이라는 것만으로 ①을 낼 수 없다. 이미 적게 계산되면 빼도 적으므로 ② 그대로다.
+describe("판정 규칙 D: 보수 — 상여금이 들어 있다고 적힌 금액 (11-22 두 사람이 정함)", () => {
+  // 그대로 계산하면 최저임금 이상(①)이고 상여금을 어떻게 주는지 알 수 없을 때만 ③으로 둔다.
+  // 확인할 것은 상여금이 들어 있는지가 아니라 얼마를 어떤 주기로 주는지다. 매월 정기로 주는 상여금은 최저임금 비교에 넣는다.
+  // 상여금을 모두 넣어 계산해도 올해 기준보다 적으면 빼도 적으므로 ② 그대로다.
   it("연봉 3,000만원(상여금 포함), 주 40시간은 ①이 아니라 ③이고 상여금과 기본급을 묻는다", () => {
     const text = "급여: 연봉 3,000만 원(상여금 포함)";
-    const verdict = judgePay([paid("급여", "연봉", 30_000_000, text, { includesBonus: "상여금" }), HOURS_40], [], AS_OF);
+    const verdict = judgePay([paid("급여", "연봉", 30_000_000, text, { includesBonus: "방식모름" }), HOURS_40], [], AS_OF);
 
     expect(verdict.code).toBe("NOT_COMPARABLE");
     expect(verdict.reason).toBe(
-      "공고의 급여는 연봉 30,000,000원(주 40시간)입니다. 이 금액에는 상여금이 들어 있다고 적혀 있습니다. 매월 정해져 나오는 급여가 얼마인지 알 수 없어 최저임금과 견주지 못했습니다.",
+      "공고의 급여는 연봉 30,000,000원(주 40시간)입니다. 이 금액에는 상여금이 포함돼 있습니다. 상여금 액수와 지급 주기가 적혀 있지 않아 매월 받는 금액을 최저임금과 비교하기 어렵습니다.",
     );
-    expect(verdict.questions).toEqual(["상여금은 언제 얼마씩 지급되며, 상여금을 뺀 월 기본급은 얼마인가요?"]);
-    expect(verdict.headline).toBe("연봉 30,000,000원 · 상여금 포함 금액이라 최저임금과 견주지 못했어요");
+    expect(verdict.questions).toEqual(["상여금은 언제 얼마씩 지급되며, 월 기본급은 얼마인가요?"]);
+    expect(verdict.headline).toBe("연봉 30,000,000원 · 상여금 포함 금액이라 최저임금과 비교하지 못했어요");
     expect(verdict.evidence.map((item) => item.text)).toContain(text);
   });
 
-  it("연봉 2,400만원(상여금 포함)은 그대로 계산해도 최저임금보다 적으므로 전과 같이 ②다", () => {
+  it("상여금의 비율이나 주기가 적혀 있으면 '적혀 있지 않다'고 하지 않는다 (그래도 ③이다. 상여금을 뺀 금액은 계산하지 않는다)", () => {
     const verdict = judgePay(
-      [paid("급여", "연봉", 24_000_000, "급여: 연봉 2,400만 원(상여금 포함)", { includesBonus: "상여금" }), HOURS_40],
+      [paid("급여", "연봉", 30_000_000, "급여: 연봉 3,000만원 (분기 상여금 150만원 포함)", { includesBonus: "방식적힘" }), HOURS_40],
+      [],
+      AS_OF,
+    );
+
+    expect(verdict.code).toBe("NOT_COMPARABLE");
+    expect(verdict.reason).toBe(
+      "공고의 급여는 연봉 30,000,000원(주 40시간)입니다. 이 금액에는 상여금이 포함돼 있습니다. 상여금을 뺀 매월 급여는 이 서비스가 계산하지 않아, 매월 받는 금액을 최저임금과 비교하기 어렵습니다.",
+    );
+    expect(verdict.questions).toEqual(["상여금은 언제 얼마씩 지급되며, 월 기본급은 얼마인가요?"]);
+  });
+
+  it("연봉 2,400만원(상여금 포함)은 상여금을 모두 넣어 계산해도 최저임금보다 적으므로 전과 같이 ②다", () => {
+    const verdict = judgePay(
+      [paid("급여", "연봉", 24_000_000, "급여: 연봉 2,400만 원(상여금 포함)", { includesBonus: "방식모름" }), HOURS_40],
       [],
       AS_OF,
     );
@@ -1284,26 +1299,14 @@ describe("판정 규칙 D: 보수 — 상여금·성과급·퇴직금이 들어 
     expect(verdict.code).toBe("CONFLICT");
     // 공고에 '상여금 포함'이라고 적혀 있다. '들어 있는지 알 수 없다'고 하지 않는다.
     expect(verdict.reason).not.toContain("상여금이나 수당이 들어 있는지는 공고만으로 알 수 없습니다");
-    expect(verdict.reason).toContain("이 금액에는 상여금이 들어 있다고 적혀 있어, 상여금을 빼면 더 적습니다.");
-  });
-
-  it("퇴직금이 들어 있다고 적힌 연봉도 ③이고 퇴직금을 뺀 금액을 묻는다", () => {
-    const verdict = judgePay(
-      [paid("급여", "연봉", 32_000_000, "급여: 연봉 3,200만원 (퇴직금 포함)", { includesBonus: "퇴직금" }), HOURS_40],
-      [],
-      AS_OF,
-    );
-
-    expect(verdict.code).toBe("NOT_COMPARABLE");
-    expect(verdict.reason).toContain("이 금액에는 퇴직금이 들어 있다고 적혀 있습니다.");
-    expect(verdict.questions).toEqual(["퇴직금은 언제 얼마씩 지급되며, 퇴직금을 뺀 월 기본급은 얼마인가요?"]);
+    expect(verdict.reason).toContain("이 금액에는 상여금이 포함돼 있어, 상여금을 빼면 더 적습니다.");
   });
 
   it("같은 급여를 적은 두 문장 가운데 한쪽만 '상여금 포함'이라고 적어도 ③이고, 그 문장을 근거에 싣는다", () => {
     const plain = "급여: 연봉 3,000만원";
     const withBonus = "연봉 3,000만원 (상여금 포함)";
     const verdict = judgePay(
-      [paid("급여", "연봉", 30_000_000, plain), paid("본문", "연봉", 30_000_000, withBonus, { includesBonus: "상여금" }), HOURS_40],
+      [paid("급여", "연봉", 30_000_000, plain), paid("본문", "연봉", 30_000_000, withBonus, { includesBonus: "방식모름" }), HOURS_40],
       [],
       AS_OF,
     );
@@ -1315,7 +1318,7 @@ describe("판정 규칙 D: 보수 — 상여금·성과급·퇴직금이 들어 
   it("고정 연장수당과 상여금이 함께 들어 있다고 적혀 있으면 전과 같이 수당 쪽 이유로 ③이다", () => {
     const verdict = judgePay(
       [
-        paid("급여", "월급", 2_800_000, "급여: 월 280만원 (고정OT·상여금 포함)", { includesFixedPay: true, includesBonus: "상여금" }),
+        paid("급여", "월급", 2_800_000, "급여: 월 280만원 (고정OT·상여금 포함)", { includesFixedPay: true, includesBonus: "방식모름" }),
         HOURS_40,
       ],
       [],

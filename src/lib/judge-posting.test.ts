@@ -3167,140 +3167,7 @@ describe("공고 판정 — 근무지 칸의 '전남광주' (실제 공고 30건
   });
 });
 
-describe("공고 판정 — 신입 조건의 모집단위 (두 사람이 정하면 넣는 규칙. 11-22)", () => {
-  // 모집분야마다 경력 요건이 다른 정상 공고가 '신입이 지원할 수 있는지가 서로 다르게 적혀 있습니다'(②)로 나왔다
-  // (모집분야 6곳·16곳인 긴 공고를 실제 AI로 돌려 찾음). 근무지·고용형태의 모집단위 원칙을 신입 조건에도 쓴다.
-  const UNITS_REASON =
-    "신입이 지원할 수 있는지가 모집단위마다 다르게 적혀 있습니다. 지원할 모집단위의 지원자격을 확인해 주세요.";
-  const UNITS_QUESTION = "제가 지원하는 모집단위는 신입도 지원할 수 있나요?";
-  const entry = (where: string, text: string, value: string, source = "posting") => ({ source, where, text, value });
-  const judgeEntryOf = async (lines: string[], candidates: unknown[]) =>
-    (await judgePosting({ posting: lines.join("\n"), condition: "entry", asOf: AS_OF }, { ask: fakeAsk(candidates) })).verdict;
-
-  it("모집분야마다 경력 요건이 다르면 ②가 아니라 ④이고, 지원할 모집단위의 요건을 묻는다", async () => {
-    const verdict = await judgeEntryOf(
-      ["2026년 하반기 직원 공개채용", "모집분야: 영업", "지원자격: 신입 지원 가능", "모집분야: 물류", "지원자격: 관련 경력 2년 이상"],
-      [entry("지원자격", "지원자격: 신입 지원 가능", "신입가능"), entry("지원자격", "지원자격: 관련 경력 2년 이상", "경력만")],
-    );
-
-    expect(verdict.code).toBe("NO_EVIDENCE");
-    expect(verdict.reason).toBe(UNITS_REASON);
-    expect(verdict.questions).toEqual([UNITS_QUESTION]);
-    expect(verdict.headline).toBe("지원할 모집단위의 신입 지원 여부를 확인해야 해요");
-    expect(verdict.evidence.map((item) => item.text)).toEqual(["지원자격: 신입 지원 가능", "지원자격: 관련 경력 2년 이상"]);
-  });
-
-  it.each([
-    [["[영업]", "지원자격: 신입 지원 가능", "[물류]", "지원자격: 관련 경력 2년 이상"]],
-    [["[모집분야] 영업", "[지원자격] 신입 지원 가능", "[모집분야] 물류", "[지원자격] 관련 경력 2년 이상"]],
-    [["모집분야\t지원자격", "영업\t신입 지원 가능", "물류\t관련 경력 2년 이상"]],
-  ])("대괄호 표제나 표의 행으로 나눈 모집단위도 같다 (④): %j", async (lines) => {
-    const verdict = await judgeEntryOf(
-      ["2026년 하반기 직원 공개채용", ...lines],
-      [entry("지원자격", "신입 지원 가능", "신입가능"), entry("지원자격", "관련 경력 2년 이상", "경력만")],
-    );
-
-    expect(verdict.code).toBe("NO_EVIDENCE");
-    expect(verdict.reason).toBe(UNITS_REASON);
-  });
-
-  it("여러 모집단위에 똑같이 적힌 '신입 지원 가능'과 한 모집단위의 '경력 3년 이상'도 ④다", async () => {
-    const verdict = await judgeEntryOf(
-      [
-        "직원 공개채용",
-        ...["영업", "사무", "고객지원"].flatMap((role) => [`모집분야: ${role}`, "지원자격: 신입 지원 가능"]),
-        "모집분야: 연구",
-        "지원자격: 관련 경력 3년 이상",
-      ],
-      [entry("지원자격", "지원자격: 신입 지원 가능", "신입가능"), entry("지원자격", "지원자격: 관련 경력 3년 이상", "경력만")],
-    );
-
-    expect(verdict.code).toBe("NO_EVIDENCE");
-    expect(verdict.reason).toBe(UNITS_REASON);
-  });
-
-  it("제목은 '신입'인데 모든 모집단위가 경력만 받으면 ②다 (어느 모집단위에 지원해도 어긋난다)", async () => {
-    const title = "2026년 신입사원 공개채용";
-    const verdict = await judgeEntryOf(
-      [title, "모집분야: 영업", "지원자격: 경력 3년 이상 (영업)", "모집분야: 물류", "지원자격: 경력 2년 이상 (물류)"],
-      [
-        entry("제목", title, "신입가능"),
-        entry("지원자격", "지원자격: 경력 3년 이상 (영업)", "경력만"),
-        entry("지원자격", "지원자격: 경력 2년 이상 (물류)", "경력만"),
-      ],
-    );
-
-    expect(verdict.code).toBe("CONFLICT");
-  });
-
-  it("제목은 '신입'이고 모집단위 한 곳만 경력을 요구하면 ④다 (제목이 모든 모집단위와 어긋나지는 않는다)", async () => {
-    const title = "2026년 신입사원 공개채용";
-    const verdict = await judgeEntryOf(
-      [title, "모집분야: 영업", "지원자격: 신입 지원 가능", "모집분야: 연구", "지원자격: 관련 경력 3년 이상"],
-      [
-        entry("제목", title, "신입가능"),
-        entry("지원자격", "지원자격: 신입 지원 가능", "신입가능"),
-        entry("지원자격", "지원자격: 관련 경력 3년 이상", "경력만"),
-      ],
-    );
-
-    expect(verdict.code).toBe("NO_EVIDENCE");
-    expect(verdict.reason).toBe(UNITS_REASON);
-  });
-
-  it("한 모집단위 안의 두 줄이 어긋나면 그 두 줄을 근거로 ②다", async () => {
-    const verdict = await judgeEntryOf(
-      ["직원 채용", "모집분야: 영업", "지원자격: 신입 지원 가능", "지원자격: 영업 경력 3년 이상 필수", "모집분야: 물류", "지원자격: 경력 무관"],
-      [
-        entry("지원자격", "지원자격: 신입 지원 가능", "신입가능"),
-        entry("지원자격", "지원자격: 영업 경력 3년 이상 필수", "경력만"),
-        entry("지원자격", "지원자격: 경력 무관", "무관"),
-      ],
-    );
-
-    expect(verdict.code).toBe("CONFLICT");
-    expect(verdict.evidence.map((item) => item.text)).toEqual(["지원자격: 신입 지원 가능", "지원자격: 영업 경력 3년 이상 필수"]);
-  });
-
-  it("모집단위가 하나뿐이거나 없으면 전과 같이 ②다 (제목은 신입, 지원자격은 경력)", async () => {
-    const title = "회계 담당자 신입 채용";
-    const one = await judgeEntryOf(
-      [title, "모집분야: 회계", "지원자격: 경력 3년 이상"],
-      [entry("제목", title, "신입가능"), entry("지원자격", "지원자격: 경력 3년 이상", "경력만")],
-    );
-    const none = await judgeEntryOf(
-      [title, "지원자격: 경력 3년 이상"],
-      [entry("제목", title, "신입가능"), entry("지원자격", "지원자격: 경력 3년 이상", "경력만")],
-    );
-
-    expect(one.code).toBe("CONFLICT");
-    expect(none.code).toBe("CONFLICT");
-  });
-
-  it("직급마다 경력을 요구하는 줄이 모집단위 표제 없이 적혀 있으면 전과 같이 ②다 (실제 공고 05번의 모양)", async () => {
-    const verdict = await judgeEntryOf(
-      ["연구직 채용", "채용구분: 신입+경력", "응시자격", "선임연구원: 박사학위 취득 후 2년 이상 경력이 있는 자", "연구원: 석사학위 취득 후 2년 이상 경력이 있는 자"],
-      [
-        entry("지원자격", "채용구분: 신입+경력", "신입가능"),
-        entry("지원자격", "선임연구원: 박사학위 취득 후 2년 이상 경력이 있는 자", "경력만"),
-        entry("지원자격", "연구원: 석사학위 취득 후 2년 이상 경력이 있는 자", "경력만"),
-      ],
-    );
-
-    expect(verdict.code).toBe("CONFLICT");
-  });
-
-  it("모든 모집단위가 경력만 받으면 전과 같이 ①이다", async () => {
-    const verdict = await judgeEntryOf(
-      ["경력직 채용", "모집분야: 영업", "지원자격: 경력 3년 이상 (영업)", "모집분야: 물류", "지원자격: 경력 3년 이상 (물류)"],
-      [entry("지원자격", "지원자격: 경력 3년 이상 (영업)", "경력만"), entry("지원자격", "지원자격: 경력 3년 이상 (물류)", "경력만")],
-    );
-
-    expect(verdict.code).toBe("CONFIRMED");
-  });
-});
-
-describe("공고 판정 — '무기계약직'과 '계약직'·'인턴'이 따로 적힌 공고의 모집단위 (두 사람이 정하면 넣는 규칙. 11-22)", () => {
+describe("공고 판정 — '무기계약직'과 '계약직'·'인턴'이 따로 적힌 공고의 모집단위 (11-22 두 사람이 정함)", () => {
   const UNITS_REASON =
     "고용형태가 모집단위마다 다르게 적혀 있습니다. 어느 형태가 지원할 모집단위에 적용되는지 공고만으로 확인할 수 없습니다.";
   const STAGE_HEADLINE = "입사할 때의 고용형태를 확인해야 해요";
@@ -3367,7 +3234,7 @@ describe("공고 판정 — '무기계약직'과 '계약직'·'인턴'이 따로
   });
 });
 
-describe("공고 판정 — 보수: 상여금이 들어 있다고 적힌 금액 (두 사람이 정하면 넣는 규칙. 11-22)", () => {
+describe("공고 판정 — 보수: 상여금이 들어 있다고 적힌 금액 (11-22 두 사람이 정함)", () => {
   const pay = (where: string, text: string, unit: string, amount: number, weeklyHours = 0) => ({ source: "posting", where, text, unit, amount, weeklyHours });
   const HOURS = "근무시간: 주 40시간";
   const judgePayOf = async (line: string, unit: string, amount: number) =>
@@ -3382,8 +3249,16 @@ describe("공고 판정 — 보수: 상여금이 들어 있다고 적힌 금액 
     const verdict = await judgePayOf("급여: 연봉 3,000만 원(상여금 포함)", "연봉", 30_000_000);
 
     expect(verdict.code).toBe("NOT_COMPARABLE");
-    expect(verdict.reason).toContain("이 금액에는 상여금이 들어 있다고 적혀 있습니다.");
+    expect(verdict.reason).toContain("이 금액에는 상여금이 포함돼 있습니다. 상여금 액수와 지급 주기가 적혀 있지 않아");
     expect(verdict.reason).not.toContain("상여금이나 수당이 들어 있는지는 공고만으로 알 수 없습니다");
+  });
+
+  it("'연봉 3,200만 원(퇴직금 포함)'은 읽지 않는다. 정한 것은 상여금까지다 (전과 같이 ①)", async () => {
+    expect((await judgePayOf("급여: 연봉 3,200만 원(퇴직금 포함)", "연봉", 32_000_000)).code).toBe("CONFIRMED");
+  });
+
+  it("'연봉 3,000만 원(매월 지급하는 상여금 포함)'은 최저임금 비교에 넣는 상여금이라 전과 같이 ①이다", async () => {
+    expect((await judgePayOf("급여: 연봉 3,000만 원(매월 지급하는 상여금 포함)", "연봉", 30_000_000)).code).toBe("CONFIRMED");
   });
 
   it("'연봉 3,000만 원(상여금 별도)'은 전과 같이 ①이다", async () => {
