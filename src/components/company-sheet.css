@@ -20,6 +20,7 @@
 .company-choice button:has(small) { flex-direction: column; align-items: flex-start; text-align: left; }
 .company-choice small { color: var(--muted); font-weight: 500; overflow-wrap: anywhere; }
 @media (max-width: 34rem) { .sheet-findings { grid-template-columns: 1fr; } }
+@media screen { .company-sheet[data-expanded="false"] { display: none; } }
 @page { size: A4 portrait; margin: 14mm; }
 @media print {
   body:has(.company-sheet) { background: white; font-size: 10pt; line-height: 1.4; }
