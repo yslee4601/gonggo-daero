@@ -118,7 +118,7 @@ function candidatesFromPosting(posting: string, companies: readonly Company[]): 
         const fact = facts.find((item) => item.key === key);
         return fact ? [`${key === "hq_address" ? "본사" : "업종"} · ${fact.value} (${fact.asOf})`] : [];
       });
-      for (const other of company.lookalikes) detail.push(`${other.name}와 구분 · ${other.howToTell}`);
+      if (company.lookalikes.length) detail.push(`닮은 이름 · ${company.lookalikes.map((other) => other.name).join(", ")}`);
       return { id: company.id, name: company.name, ...(detail.length ? { detail: detail.join(" / ") } : {}) };
     }),
   };

@@ -5,7 +5,7 @@ import type { Condition, Verdict } from "@/types";
 import { DemoResults } from "./demo-results";
 import { CompanySheet } from "./company-sheet";
 
-/** 회사의 공식 자료(사실)와 대조하는 조건. 지금은 근무지뿐이다. 조건을 더하면 여기서 바꾼다. */
+/** 근무지는 공식 주소, 보수는 E3 연결 후 공시 보수와 대조할 수 있어 회사 선택을 제공한다. */
 const USES_COMPANY_FACTS: Record<Condition, boolean> = {
   entry: false,
   location: true,
