@@ -1,5 +1,6 @@
 import type { Condition, Verdict, VerdictCode } from "@/types";
 import { conditions } from "./posting-options";
+import type { PostingSample } from "../../data/samples/postings";
 import "./company-sheet.css";
 
 const sections: Record<VerdictCode, string> = {
@@ -21,7 +22,9 @@ function excerpt(text: string, limit: number) {
   return chars.length > limit ? chars.slice(0, limit).join("") + "…" : text;
 }
 
-export function CompanySheet({ verdict, title }: { verdict: Verdict; title: string }) {
+export function CompanySheet({ verdict, title, source, postingDateLabel = "판정일" }: {
+  verdict: Verdict; title: string; source?: PostingSample; postingDateLabel?: string;
+}) {
   const condition = conditions.find((item) => item.id === verdict.condition)?.title;
   const questions = [...new Set([...verdict.questions, followUp[verdict.condition],
     "공고에 적힌 조건은 어느 시점에 최종 확정되나요?",
@@ -40,6 +43,7 @@ export function CompanySheet({ verdict, title }: { verdict: Verdict; title: stri
         <button type="button" className="secondary-button" onClick={() => window.print()}>인쇄 · PDF 저장</button>
       </header>
       <p className="sheet-condition">확인한 조건 · {condition}</p>
+      {source && <p className="sheet-source"><a href={source.url} target="_blank" rel="noreferrer">기준 공고 원문</a> · 부분 발췌 · 수집일 {source.collectedOn} · {source.status}</p>}
       <dl className="sheet-findings">
         {Object.entries(sections).map(([code, label]) => (
           <div key={code} data-current={verdict.code === code}>
@@ -54,8 +58,8 @@ export function CompanySheet({ verdict, title }: { verdict: Verdict; title: stri
       {evidence.length ? <ul className="sheet-evidence">{evidence.map((item, i) => <li key={i}>
         <blockquote>{verdict.code === "CONFLICT" ? item.text : excerpt(item.text, 110)}</blockquote>
         <p>{item.sourceUrl && /^https?:\/\//i.test(item.sourceUrl)
-          ? <a href={item.sourceUrl}>{excerpt(item.sourceName, 65)}</a>
-          : excerpt(item.sourceName, 65)} · 기준일 {item.asOf}</p>
+          ? <a href={item.sourceUrl} target="_blank" rel="noreferrer">{excerpt(item.sourceName, 65)}</a>
+          : excerpt(item.sourceName, 65)} · {item.kind === "posting" ? postingDateLabel : "자료 기준일"} {item.asOf}</p>
       </li>)}</ul> : <p>이 조건에 쓸 수 있는 근거를 찾지 못했어요.</p>}
       <h3>부스에서 물어볼 질문</h3>
       {verdict.aiWritten.includes("questions") && <small>AI가 만든 설명 포함</small>}

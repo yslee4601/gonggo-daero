@@ -4,6 +4,7 @@ import type { CompanyCandidate, CompanyNote, JudgeNotes } from "@/lib/judge-api"
 import type { Condition, Verdict } from "@/types";
 import { DemoResults } from "./demo-results";
 import { CompanySheet } from "./company-sheet";
+import type { PostingSample } from "../../data/samples/postings";
 
 /** 현재 공식 자료를 판정에 쓰는 조건에만 회사 선택을 제공한다. */
 const USES_COMPANY_FACTS: Record<Condition, boolean> = {
@@ -118,10 +119,11 @@ function CompanyChoice({
  * error: 다시 받지 못했을 때의 안내.
  */
 export function JudgeResult({
-  verdict, notes, onChooseCompany, busy = false, error,
+  verdict, notes, sample, onChooseCompany, busy = false, error,
 }: {
   verdict: Verdict;
   notes: JudgeNotes;
+  sample?: PostingSample;
   onChooseCompany?: ChooseCompany;
   busy?: boolean;
   error?: string;
@@ -133,7 +135,7 @@ export function JudgeResult({
 
   return (
     <section className="demo-results" aria-labelledby="result-title">
-      <DemoResults verdict={verdict} />
+      <DemoResults verdict={verdict} postingDateLabel="판정일" />
       {error && <p className="field-error" role="alert">{error}</p>}
       {company?.status === "candidates" && (
         <CompanyChoice candidates={company.candidates} onChoose={onChooseCompany} busy={busy} />
@@ -162,7 +164,7 @@ export function JudgeResult({
         </div>
       )}
       {!notes.aiFailed && !notes.tooLong && <CompanySheet verdict={verdict}
-        title={company?.status === "matched" ? company.name : "현재 공고 요약"} />}
+        source={sample} title={company?.status === "matched" ? company.name : sample?.title ?? "현재 공고 요약"} />}
     </section>
   );
 }
