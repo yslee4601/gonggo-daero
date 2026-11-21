@@ -1,0 +1,56 @@
+{
+  "id": "meritz-capital",
+  "name": "메리츠캐피탈",
+  "aliases": [
+    "메리츠캐피탈(주)"
+  ],
+  "lookalikes": [],
+  "type": "비상장",
+  "fair": {
+    "booth": true,
+    "interview": false,
+    "online": false
+  },
+  "facts": [
+    {
+      "key": "hq_address",
+      "value": "서울특별시 영등포구 국제금융로 10 Three IFC 23층",
+      "level": "official",
+      "sourceName": "메리츠캐피탈 찾아오시는 길 · 찾아오시는길 · 주소",
+      "sourceUrl": "https://www.meritzcapital.co.kr/cy/cy01010107V",
+      "asOf": "2026-11-21",
+      "checkedBy": "",
+      "checkedOn": ""
+    },
+    {
+      "key": "site_address",
+      "value": "부산광역시 연제구 경기장로 15, 211호(사직오토랜드)",
+      "level": "official",
+      "sourceName": "메리츠캐피탈 지점안내 · 부산지점",
+      "sourceUrl": "https://www.meritzcapital.co.kr/cs/cs01010102V",
+      "asOf": "2026-11-21",
+      "checkedBy": "",
+      "checkedOn": ""
+    },
+    {
+      "key": "site_address",
+      "value": "대전광역시 유성구 유성대로 510, 253호(복용동자동차매매센타)",
+      "level": "official",
+      "sourceName": "메리츠캐피탈 지점안내 · 대전영업소",
+      "sourceUrl": "https://www.meritzcapital.co.kr/cs/cs01010102V",
+      "asOf": "2026-11-21",
+      "checkedBy": "",
+      "checkedOn": ""
+    },
+    {
+      "key": "founded_on",
+      "value": "2012-03-20",
+      "level": "official",
+      "sourceName": "DART 메리츠캐피탈 기업개황 · 설립일",
+      "sourceUrl": "https://dart.fss.or.kr/dsae001/selectPopup.ax?selectKey=00933504",
+      "asOf": "2026-11-21",
+      "checkedBy": "",
+      "checkedOn": ""
+    }
+  ]
+}

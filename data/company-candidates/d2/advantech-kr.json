@@ -1,0 +1,37 @@
+{
+  "id": "advantech-kr",
+  "name": "어드밴텍케이알",
+  "aliases": [
+    "어드밴텍케이알(주)",
+    "ADVANTECH KR CO.,LTD."
+  ],
+  "lookalikes": [],
+  "type": "비상장",
+  "fair": {
+    "booth": true,
+    "interview": false,
+    "online": true
+  },
+  "facts": [
+    {
+      "key": "site_address",
+      "value": "서울시 강서구 강서로 463 새싹타워 4층",
+      "level": "official",
+      "sourceName": "어드밴텍 한국법인 엔지니어 채용 안내 · Working Location",
+      "sourceUrl": "https://www.advantech.com/ko-kr/careers/job-search/4707eb5c-abe2-486d-b1f0-5c85d0827cd9",
+      "asOf": "2026-11-21",
+      "checkedBy": "",
+      "checkedOn": ""
+    },
+    {
+      "key": "founded_on",
+      "value": "2009-02-06",
+      "level": "official",
+      "sourceName": "DART 어드밴텍케이알 기업개황 · 설립일",
+      "sourceUrl": "https://dart.fss.or.kr/dsae001/selectPopup.ax?selectKey=00919841",
+      "asOf": "2026-11-21",
+      "checkedBy": "",
+      "checkedOn": ""
+    }
+  ]
+}

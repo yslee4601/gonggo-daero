@@ -1,0 +1,46 @@
+{
+  "id": "unitech3dp",
+  "name": "유니테크쓰리디피",
+  "aliases": [
+    "(주)유니테크쓰리디피"
+  ],
+  "lookalikes": [],
+  "type": "비상장",
+  "fair": {
+    "booth": true,
+    "interview": true,
+    "online": false
+  },
+  "facts": [
+    {
+      "key": "site_address",
+      "value": "대전시 유성구 문지로 193, KAIST 문지캠퍼스 창조관 2221,2222호",
+      "level": "official",
+      "sourceName": "유니테크쓰리디피 회사 홈페이지 · 하단 사무실",
+      "sourceUrl": "https://www.unitech3dp.com/",
+      "asOf": "2026-11-21",
+      "checkedBy": "",
+      "checkedOn": ""
+    },
+    {
+      "key": "site_address",
+      "value": "대전시 유성구 문지로 193, KAIST 문지캠퍼스 부속 2동 101,102호",
+      "level": "official",
+      "sourceName": "유니테크쓰리디피 회사 홈페이지 · 하단 연구개발부서 & 제조 센터 · 부속 2동",
+      "sourceUrl": "https://www.unitech3dp.com/",
+      "asOf": "2026-11-21",
+      "checkedBy": "",
+      "checkedOn": ""
+    },
+    {
+      "key": "site_address",
+      "value": "대전시 유성구 문지로 193, KAIST 문지캠퍼스 부속 1동 105, 106호",
+      "level": "official",
+      "sourceName": "유니테크쓰리디피 회사 홈페이지 · 하단 연구개발부서 & 제조 센터 · 부속 1동",
+      "sourceUrl": "https://www.unitech3dp.com/",
+      "asOf": "2026-11-21",
+      "checkedBy": "",
+      "checkedOn": ""
+    }
+  ]
+}

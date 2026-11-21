@@ -1,0 +1,36 @@
+{
+  "id": "seigakusha-korea",
+  "name": "세이가쿠샤코리아",
+  "aliases": [
+    "세이가쿠샤코리아(주)"
+  ],
+  "lookalikes": [],
+  "type": "비상장",
+  "fair": {
+    "booth": true,
+    "interview": true,
+    "online": false
+  },
+  "facts": [
+    {
+      "key": "contact_address",
+      "value": "서울시 강남구 논현로85길 23 영원빌딩 502호",
+      "level": "official",
+      "sourceName": "세이가쿠샤코리아 문의 · 문의 · 주소",
+      "sourceUrl": "https://gangnamjapan.com/contact-us/",
+      "asOf": "2026-11-21",
+      "checkedBy": "",
+      "checkedOn": ""
+    },
+    {
+      "key": "founded_on",
+      "value": "2018년 11월 (일자 미기재)",
+      "level": "official",
+      "sourceName": "세이가쿠샤코리아 회사 소개 · 회사 연혁 · 2018년 11월",
+      "sourceUrl": "https://gangnamjapan.com/about-us/",
+      "asOf": "2026-11-21",
+      "checkedBy": "",
+      "checkedOn": ""
+    }
+  ]
+}

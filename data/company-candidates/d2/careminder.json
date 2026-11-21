@@ -1,0 +1,26 @@
+{
+  "id": "careminder",
+  "name": "케어마인더",
+  "aliases": [
+    "주식회사 케어마인더"
+  ],
+  "lookalikes": [],
+  "type": "비상장",
+  "fair": {
+    "booth": true,
+    "interview": false,
+    "online": false
+  },
+  "facts": [
+    {
+      "key": "contact_address",
+      "value": "경기도 수원시 장안구 서부로2066 23101호",
+      "level": "official",
+      "sourceName": "케어마인더 공식 홈페이지 · 하단 주식회사 케어마인더 주소",
+      "sourceUrl": "https://careminder.biz/ko",
+      "asOf": "2026-11-21",
+      "checkedBy": "",
+      "checkedOn": ""
+    }
+  ]
+}

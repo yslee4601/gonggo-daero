@@ -1,0 +1,76 @@
+{
+  "id": "hanmi-science",
+  "name": "한미사이언스",
+  "aliases": [
+    "한미사이언스 주식회사"
+  ],
+  "lookalikes": [],
+  "type": "상장",
+  "fair": {
+    "booth": true,
+    "interview": false,
+    "online": false
+  },
+  "facts": [
+    {
+      "key": "site_address",
+      "value": "서울특별시 송파구 위례성대로 14",
+      "level": "official",
+      "sourceName": "한미사이언스 찾아오시는길 · 한미사이언스 본사 (회사 길 안내)",
+      "sourceUrl": "https://hanmiscience.co.kr/science/handler/Company-Map",
+      "asOf": "2026-11-21",
+      "checkedBy": "",
+      "checkedOn": ""
+    },
+    {
+      "key": "site_address",
+      "value": "경기도 평택시 산단로 106",
+      "level": "official",
+      "sourceName": "한미사이언스 찾아오시는길 · 한미사이언스 송탄공장",
+      "sourceUrl": "https://hanmiscience.co.kr/science/handler/Company-Map",
+      "asOf": "2026-11-21",
+      "checkedBy": "",
+      "checkedOn": ""
+    },
+    {
+      "key": "founded_on",
+      "value": "1973-06-15",
+      "level": "official",
+      "sourceName": "KIND 한미사이언스 제53기 사업보고서 · I. 회사의 개요 · 설립일자",
+      "sourceUrl": "https://kind.krx.co.kr/external/2026/03/20/001590/20260320005666/11011.htm",
+      "asOf": "2025-12-31",
+      "checkedBy": "",
+      "checkedOn": ""
+    },
+    {
+      "key": "listed_market",
+      "value": "유가증권시장 (1988-06-20 상장, 인적분할 후 2010-07-30 재상장)",
+      "level": "official",
+      "sourceName": "KIND 한미사이언스 제53기 사업보고서 · I. 주권상장 현황과 표 아래 주석",
+      "sourceUrl": "https://kind.krx.co.kr/external/2026/03/20/001590/20260320005666/11011.htm",
+      "asOf": "2025-12-31",
+      "checkedBy": "",
+      "checkedOn": ""
+    },
+    {
+      "key": "employees",
+      "value": "직원 489명 (기간의 정함이 없는 근로자 477명, 기간제 12명)",
+      "level": "official",
+      "sourceName": "KIND 한미사이언스 제53기 사업보고서 · VIII. 직원 등 현황 · 합계",
+      "sourceUrl": "https://kind.krx.co.kr/external/2026/03/20/001590/20260320005666/11011.htm",
+      "asOf": "2025-12-31",
+      "checkedBy": "",
+      "checkedOn": ""
+    },
+    {
+      "key": "avg_pay",
+      "value": "2025년 직원 1인 평균 급여액 73,000,000원 (73백만원)",
+      "level": "official",
+      "sourceName": "KIND 한미사이언스 제53기 사업보고서 · VIII. 직원 등 현황 · 1인평균 급여액 합계",
+      "sourceUrl": "https://kind.krx.co.kr/external/2026/03/20/001590/20260320005666/11011.htm",
+      "asOf": "2025-12-31",
+      "checkedBy": "",
+      "checkedOn": ""
+    }
+  ]
+}

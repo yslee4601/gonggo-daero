@@ -1,0 +1,36 @@
+{
+  "id": "ssangyong-enc",
+  "name": "쌍용건설",
+  "aliases": [
+    "쌍용건설(주)"
+  ],
+  "lookalikes": [],
+  "type": "비상장",
+  "fair": {
+    "booth": true,
+    "interview": false,
+    "online": false
+  },
+  "facts": [
+    {
+      "key": "hq_address",
+      "value": "서울 송파구 올림픽로 299(신천동)",
+      "level": "official",
+      "sourceName": "쌍용건설 찾아오시는 길 · 찾아오시는 길 · 쌍용건설 주소",
+      "sourceUrl": "https://www.ssyenc.com/kr/footer/locate",
+      "asOf": "2026-11-21",
+      "checkedBy": "",
+      "checkedOn": ""
+    },
+    {
+      "key": "founded_on",
+      "value": "1977-10-18",
+      "level": "official",
+      "sourceName": "쌍용건설 연혁 · 1977.10 · 쌍용종합건설 창립",
+      "sourceUrl": "https://www.ssyenc.com/kr/company/history",
+      "asOf": "2026-11-21",
+      "checkedBy": "",
+      "checkedOn": ""
+    }
+  ]
+}
