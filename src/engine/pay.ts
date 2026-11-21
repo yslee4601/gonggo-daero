@@ -1,5 +1,5 @@
 import type { CompanyFact, Evidence, Verdict } from "@/types";
-import { withDirection, withTopic } from "./korean";
+import { withDirection, withObject, withSubject, withTopic } from "./korean";
 import { postingEvidence, type PostingMark } from "./marks";
 import { MONTHLY_HOURS, minimumWageOn, type MinimumWage } from "./minimum-wage";
 
@@ -20,6 +20,11 @@ export interface PayMark extends PostingMark {
   probation?: boolean;
   /** 문장이 이 금액에 고정 연장수당 같은 수당이 들어 있다고 적었으면 true ('포괄임금', '고정OT 포함') */
   includesFixedPay?: boolean;
+  /**
+   * 문장이 이 금액에 상여금·성과급·퇴직금이 들어 있다고 적었으면 그 이름 ('상여금 포함' → "상여금").
+   * 매월 주지 않는 상여금과 퇴직금은 최저임금과 견줄 때 빼고 셈한다. 얼마가 빠지는지는 공고에 없다.
+   */
+  includesBonus?: string;
 }
 
 /** 월급·연봉을 월 환산액과 견줄 수 있는 주 근무시간. 월 209시간은 주 40시간 + 주휴 8시간 기준이다. */
@@ -87,6 +92,8 @@ type Paid = PayMark & {
   unit: PayUnit;
   /** 같은 급여로 합친 다른 문장이 고정 수당이 들어 있다고 적었으면 그 문장 (근거에 싣는다) */
   fixedPayFrom?: PayMark;
+  /** 같은 급여로 합친 다른 문장이 상여금 등이 들어 있다고 적었으면 그 문장 (근거에 싣는다) */
+  bonusFrom?: PayMark;
 };
 
 /** 금액과 단위가 모두 확인된 문장 */
@@ -172,8 +179,15 @@ function merged(kept: Paid, mark: Paid): Paid {
   const order = KEEP_ORDER.indexOf(mark.unit) - KEEP_ORDER.indexOf(kept.unit);
   const takeNew = order < 0 || (order === 0 && mark.includesFixedPay === true && !kept.includesFixedPay);
   const [chosen, other] = takeNew ? [mark, kept] : [kept, mark];
-  if (chosen.includesFixedPay || !other.includesFixedPay) return chosen;
-  return { ...chosen, includesFixedPay: true, fixedPayFrom: other.fixedPayFrom ?? other };
+  let result = chosen;
+  if (!chosen.includesFixedPay && other.includesFixedPay) {
+    result = { ...result, includesFixedPay: true, fixedPayFrom: other.fixedPayFrom ?? other };
+  }
+  // 상여금 등이 들어 있다는 말도 같은 방법으로 옮긴다.
+  if (!chosen.includesBonus && other.includesBonus) {
+    result = { ...result, includesBonus: other.includesBonus, bonusFrom: other.bonusFrom ?? other };
+  }
+  return result;
 }
 
 /** 두 번째 게시본에서 뽑은 문장인지 (verify.ts가 where 앞에 '두 번째 게시본'을 붙인다) */
@@ -396,6 +410,7 @@ function compareWithMinimumWage(
     ...(higherBase ? [higherBase] : []),
     mark,
     ...(mark.fixedPayFrom ? [mark.fixedPayFrom] : []),
+    ...(mark.bonusFrom ? [mark.bonusFrom] : []),
     ...(probation ? [probation] : []),
     ...hourMarks,
   ]);
@@ -518,6 +533,18 @@ function compareWithMinimumWage(
       aiWritten: [],
       headline: `${stated} · ${lowest}${current.year}년 최저임금 ${kindLabel}보다 ${won(currentThreshold - value)}원 적어요`,
     });
+  }
+
+  // 그대로 계산하면 올해 최저임금 이상이지만, 이 금액에 상여금·성과급·퇴직금이 들어 있다고 적혀 있으면 견주지 않는다(③).
+  // 매월 주지 않는 상여금과 퇴직금은 최저임금과 견줄 때 빼고 셈하는데, 얼마가 빠지는지 공고에 없다.
+  // (이미 적게 계산되는 금액은 빼도 적으므로 위에서 ②로 나갔다.)
+  if (mark.includesBonus) {
+    const word = mark.includesBonus;
+    return notComparable(
+      `${opening(statedWithHours)} 이 금액에는 ${withSubject(word)} 들어 있다고 적혀 있습니다. 매월 정해져 나오는 급여가 얼마인지 알 수 없어 최저임금과 견주지 못했습니다.`,
+      [`${withTopic(word)} 언제 얼마씩 지급되며, ${withObject(word)} 뺀 월 기본급은 얼마인가요?`],
+      `${word} 포함 금액이라 최저임금과 견주지 못했어요`,
+    );
   }
 
   const next = minimumWageOn(`${current.year + 1}-01-01`);

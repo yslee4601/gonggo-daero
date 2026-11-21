@@ -3311,3 +3311,31 @@ describe("공고 판정 — '무기계약직'과 '계약직'·'인턴'이 따로
     expect(verdict.reason).toBe(UNITS_REASON);
   });
 });
+
+describe("공고 판정 — 보수: 상여금이 들어 있다고 적힌 금액 (두 사람이 정하면 넣는 규칙. 11-22)", () => {
+  const pay = (where: string, text: string, unit: string, amount: number, weeklyHours = 0) => ({ source: "posting", where, text, unit, amount, weeklyHours });
+  const HOURS = "근무시간: 주 40시간";
+  const judgePayOf = async (line: string, unit: string, amount: number) =>
+    (
+      await judgePosting(
+        { posting: ["사무직 채용", line, HOURS].join("\n"), condition: "pay", asOf: AS_OF },
+        { ask: fakeAsk([pay("급여", line, unit, amount), pay("근무시간", HOURS, "", 0, 40)]) },
+      )
+    ).verdict;
+
+  it("'연봉 3,000만 원(상여금 포함)'은 코드가 문장에서 '상여금 포함'을 읽어 ③으로 둔다", async () => {
+    const verdict = await judgePayOf("급여: 연봉 3,000만 원(상여금 포함)", "연봉", 30_000_000);
+
+    expect(verdict.code).toBe("NOT_COMPARABLE");
+    expect(verdict.reason).toContain("이 금액에는 상여금이 들어 있다고 적혀 있습니다.");
+    expect(verdict.reason).not.toContain("상여금이나 수당이 들어 있는지는 공고만으로 알 수 없습니다");
+  });
+
+  it("'연봉 3,000만 원(상여금 별도)'은 전과 같이 ①이다", async () => {
+    expect((await judgePayOf("급여: 연봉 3,000만 원(상여금 별도)", "연봉", 30_000_000)).code).toBe("CONFIRMED");
+  });
+
+  it("'연봉 2,400만 원(상여금 포함)'은 전과 같이 ②다", async () => {
+    expect((await judgePayOf("급여: 연봉 2,400만 원(상여금 포함)", "연봉", 24_000_000)).code).toBe("CONFLICT");
+  });
+});

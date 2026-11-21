@@ -8,7 +8,7 @@ import type { EntryMark, EntryValue } from "@/engine/entry";
 import type { LocationMark } from "@/engine/location";
 import type { PayMark, PayUnit } from "@/engine/pay";
 import { normalizeSido } from "@/engine/region";
-import { amountSpansIn, isProbationSpan, statesFixedPay, unitWrittenAt, weeklyHoursIn } from "./money";
+import { amountSpansIn, bonusIncludedIn, isProbationSpan, statesFixedPay, unitWrittenAt, weeklyHoursIn } from "./money";
 
 export type CandidateSource = "posting" | "comparison";
 
@@ -659,6 +659,9 @@ export function verifyPay(candidates: readonly unknown[], texts: SourceTexts, as
         else if (unit !== "") removed("unit");
         if (isProbationSpan(checked.text, spans, index)) mark.probation = true;
         if (statesFixedPay(checked.text)) mark.includesFixedPay = true;
+        // 상여금·성과급·퇴직금이 들어 있다고 적었는지도 코드가 문장에서 읽는다.
+        const bonus = bonusIncludedIn(checked.text);
+        if (bonus !== undefined) mark.includesBonus = bonus;
       }
     }
 

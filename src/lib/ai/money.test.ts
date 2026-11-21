@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PayUnit } from "@/engine/pay";
-import { amountSpansIn, amountsIn, statesFixedPay, unitWritten, unitWrittenAt, weeklyHoursIn } from "./money";
+import { amountSpansIn, amountsIn, bonusIncludedIn, statesFixedPay, unitWritten, unitWrittenAt, weeklyHoursIn } from "./money";
 
 // 공고 문장은 모두 지어낸 것이다.
 
@@ -362,5 +362,31 @@ describe("급여 단위 — 금액 바로 뒤에 다른 단위가 붙어 있으�
 
   it("뒤에 단위가 붙지 않은 '사원 월 230만원, 대리 250만원'의 250만원은 전과 같이 월급이다", () => {
     expect(at("월급", "사원 월 230만원, 대리 250만원", 1)).toBe(true);
+  });
+});
+
+describe("금액에 상여금·성과급·퇴직금이 들어 있다고 적은 말 (두 사람이 정하면 넣는 규칙. 11-22)", () => {
+  it.each([
+    ["급여: 연봉 3,000만 원(상여금 포함)", "상여금"],
+    ["연봉 3,000만원 (상여금 600% 포함)", "상여금"],
+    ["연봉 3,000만원 (명절 상여 포함)", "상여금"],
+    ["연봉 3,200만원 (퇴직금 포함)", "퇴직금"],
+    ["연봉 4,000만원, 성과급 포함", "성과급"],
+    ["연봉 4,000만원 (인센티브를 포함)", "인센티브"],
+    ["연봉 3,000만원 (상여금(연 400%) 포함)", "상여금"],
+  ])("'%s'에서 '%s'을 읽는다", (text, word) => {
+    expect(bonusIncludedIn(text)).toBe(word);
+  });
+
+  it.each([
+    "연봉 3,000만원 (상여금 별도)",
+    "연봉 3,000만원 (상여금 미포함)",
+    "연봉 3,000만원 (퇴직금 별도)",
+    "월 250만원, 성과급 별도 지급",
+    "연봉 3,000만원 (상여금 제외)",
+    "연봉 3,000만원",
+    "월 250만원 (식대 포함)",
+  ])("'%s'는 들어 있다는 말이 아니다", (text) => {
+    expect(bonusIncludedIn(text)).toBeUndefined();
   });
 });

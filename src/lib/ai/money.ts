@@ -159,6 +159,18 @@ const FIXED_PAY = new RegExp(
   "i",
 );
 
+/**
+ * 금액에 매월 정해져 나오지 않는 돈이 들어 있다고 적은 말: '상여금 포함', '상여금 600% 포함', '상여금(연 400%) 포함',
+ * '성과급 포함', '인센티브를 포함', '퇴직금 포함'. '상여금 별도', '상여금 미포함', '퇴직금 별도'는 아니다.
+ */
+const BONUS_INCLUDED = /(상여금|상여|성과급|인센티브|퇴직금)\s*(?:\([^)]*\)\s*|(?:연\s*)?\d+\s*%\s*)?(?:[을를이가]\s*)?포함/;
+
+/** 문장이 금액에 상여금·성과급·퇴직금이 들어 있다고 적었으면 그 이름('상여'는 '상여금'으로)을 돌려준다 */
+export function bonusIncludedIn(text: string): string | undefined {
+  const word = BONUS_INCLUDED.exec(text)?.[1];
+  return word === "상여" ? "상여금" : word;
+}
+
 /** 문장이 급여에 고정 연장수당 같은 수당이 들어 있다고 적었는지 */
 export function statesFixedPay(text: string): boolean {
   return FIXED_PAY.test(text);
