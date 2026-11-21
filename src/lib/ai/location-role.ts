@@ -109,6 +109,8 @@ export function locationRoleLookup(source: string, quotedWorkplaces: ReadonlySet
     const row = matches.length === 1 ? matches[0] : undefined;
     return {
       role: roles.size > 1 ? "ambiguous" : roles.values().next().value ?? "",
+      /** 이 문장이 적힌 자리 모두. 같은 줄이 여러 모집단위에 똑같이 적혀 있으면 둘 이상이다 (고용형태 판정에서 쓴다). */
+      roles: [...roles],
       sourceLine: row?.line ?? quote,
       inWorkplaceCell: Boolean(row?.workplaceCell && (row.workplaceCell.includes(quote) || quote.includes(row.workplaceCell))),
     };

@@ -216,17 +216,17 @@ const SECTION_LABEL = new RegExp(
 );
 
 /**
- * 공고 글에서 대괄호 표제로 나눈 모집단위를 읽는다. 돌려주는 함수는 문장(quote)이 적힌 모집단위를 준다(없으면 "").
+ * 공고 글에서 대괄호 표제로 나눈 모집단위를 읽는다. 돌려주는 함수는 문장(quote)이 적힌 모집단위들을 준다(없으면 빈 목록).
  * - '[영업]' 줄부터 다음 모집단위 표제 전까지가 그 모집단위다. 표제와 같은 줄에 적힌 글('[영업] 정규직')도 그 모집단위다.
  * - '[모집분야] 영업'은 '모집분야: 영업'과 같다. 대괄호 뒤(없으면 다음 줄)의 '영업'이 모집단위 이름이다.
  * - '[고용형태]', '[근무조건]' 같은 칸 이름은 모집단위를 바꾸지 않는다. 그 줄은 위의 모집단위에 딸린다
  *   (모든 칸을 대괄호로 적는 양식: '[모집분야] 영업', '[고용형태] 정규직'). 근무지의 '모집분야: …' 읽기와 같다.
  *   모집단위들 뒤에 붙은 공통 칸은 마지막 모집단위에 붙어 읽힌다.
- * - 같은 문장이 여러 모집단위에 똑같이 적혀 있으면 어느 쪽인지 정하지 않는다.
+ * - 같은 문장이 여러 모집단위에 똑같이 적혀 있으면 그 모집단위를 모두 돌려준다.
  * 모집단위 이름인지 칸 이름인지는 SECTION_LABEL의 낱말로 가른다. 목록에 없는 칸 이름은 모집단위로 읽힌다.
  * 그때는 두 칸의 형태가 어긋나도 ②가 아니라 ④가 된다(놓치는 ②). 틀린 ②보다 낫다고 보았다.
  */
-function bracketUnitLookup(source: string): (quote: string) => string {
+function bracketUnitLookup(source: string): (quote: string) => string[] {
   let unit = "";
   let nameOnNextLine = false; // '[모집분야]'만 적힌 줄 다음 줄이 모집단위 이름이다
   const rows = source.split(/\r?\n/).map((raw) => {
@@ -250,8 +250,7 @@ function bracketUnitLookup(source: string): (quote: string) => string {
   });
   return (quote) => {
     const units = new Set(rows.filter((row) => row.line.includes(quote)).map((row) => row.unit));
-    const [only] = units;
-    return units.size === 1 && only ? `bracket:${only}` : "";
+    return [...units].filter((unit) => unit !== "").map((unit) => `bracket:${unit}`);
   };
 }
 
@@ -269,8 +268,10 @@ const EMPLOYMENT_UNITS_QUESTION = "제가 지원하는 모집단위의 고용형
  * - 제목처럼 모집단위 밖에 적힌 표기가 모든 모집단위와 어긋나면 엔진의 ②를 그대로 낸다.
  * - 이름이 붙은 모집단위가 없거나 하나뿐이면, 또는 모든 모집단위에 함께 적힌 형태가 있으면 엔진의 ①을 그대로 둔다.
  * 모집단위는 근무지와 같은 방법으로 읽는다('모집단위·모집분야·직무: …' 표제). 그런 표제가 없는 문장은
- * 대괄호 표제('[영업]', '[개발] 계약직')로 나눈 자리를 읽는다. 같은 문장이 여러 모집단위에 있으면
- * 어느 쪽인지 정하지 않고(모호), 그런 표기는 모집단위가 없는 것으로 센다. 표의 행은 아직 읽지 못한다.
+ * 대괄호 표제('[영업]', '[개발] 계약직')로 나눈 자리를 읽는다. 표의 행은 아직 읽지 못한다.
+ * 같은 줄('고용형태: 정규직')이 여러 모집단위에 똑같이 적혀 있으면 그 줄은 그것이 적힌 모집단위 모두의 표기다.
+ * 모집단위 밖의 표기로 세지 않는다. 그렇게 세면 여섯 자리 가운데 네 자리가 정규직인 공고에서
+ * '정규직이 나머지 모든 모집단위와 어긋난다'는 틀린 ②가 나온다 (실제 AI 호출에서 찾음. 11-22).
  */
 function employmentWithinUnits(marks: EmploymentMark[], texts: SourceTexts, verdict: Verdict): Verdict {
   const lookups = new Map([
@@ -282,15 +283,21 @@ function employmentWithinUnits(marks: EmploymentMark[], texts: SourceTexts, verd
     [SOURCE_NAMES.comparison, bracketUnitLookup(texts.comparison ?? "")],
   ]);
   const stated = marks.filter((mark) => mark.value !== "표기없음");
-  const unitOf = (mark: EmploymentMark): string => {
-    if (mark.where.endsWith("제목")) return "";
-    const role = lookups.get(mark.sourceName)?.contextFor(mark.text).role ?? "";
-    if (role.startsWith("role:")) return role;
-    return brackets.get(mark.sourceName)?.(mark.text) || role;
+  /** 이 표기가 적힌 모집단위들. 제목과 모집단위 밖의 문장은 빈 목록이다. */
+  const unitsOf = (mark: EmploymentMark): string[] => {
+    if (mark.where.endsWith("제목")) return [];
+    const roles = lookups.get(mark.sourceName)?.contextFor(mark.text).roles ?? [];
+    const named = roles.filter((role) => role.startsWith("role:"));
+    return named.length > 0 ? named : (brackets.get(mark.sourceName)?.(mark.text) ?? []);
   };
-  const isUnit = (unit: string) => unit.startsWith("role:") || unit.startsWith("bracket:");
-  const byUnit = groupBy(stated, unitOf);
-  const named = [...byUnit.keys()].filter(isUnit);
+  const byUnit = new Map<string, EmploymentMark[]>();
+  const outside: EmploymentMark[] = [];
+  for (const mark of stated) {
+    const units = unitsOf(mark);
+    if (units.length === 0) outside.push(mark);
+    for (const unit of units) byUnit.set(unit, [...(byUnit.get(unit) ?? []), mark]);
+  }
+  const named = [...byUnit.keys()];
   if (named.length < 2) return verdict;
   if (verdict.code === "CONFLICT") {
     for (const unit of named) {
@@ -299,7 +306,6 @@ function employmentWithinUnits(marks: EmploymentMark[], texts: SourceTexts, verd
     }
     // 제목처럼 모집단위 밖에 적힌 표기가 모든 모집단위의 표기와 어긋나면, 어느 모집단위에 지원해도 어긋난다.
     // 엔진의 ②를 그대로 낸다 (근무지의 '제목의 지역이 근무지 목록 어디와도 다르면 ②'와 같다).
-    const outside = stated.filter((mark) => !isUnit(unitOf(mark)));
     if (
       outside.length > 0 &&
       named.every((unit) => judgeEmployment([...outside, ...(byUnit.get(unit) ?? [])]).code === "CONFLICT")

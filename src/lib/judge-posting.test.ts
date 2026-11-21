@@ -941,6 +941,89 @@ describe("공고 판정 — 고용형태·전환", () => {
     expect(verdict.code).toBe("CONFIRMED");
   });
 
+  describe("같은 고용형태 줄이 여러 모집단위에 똑같이 적힌 공고 (실제 AI 호출에서 찾음. 11-22)", () => {
+    // 모집분야 여섯 곳 가운데 네 곳이 '고용형태: 정규직', 한 곳이 계약직, 한 곳이 인턴인 공고에서 ②가 나왔다.
+    // 똑같은 줄이 여러 모집단위에 있으면 어느 모집단위의 것인지 정하지 못해 '모집단위 밖의 표기'로 셌고,
+    // 그 표기가 남은 모집단위들과 모두 어긋난다고 보았기 때문이다. 그 줄은 그것이 적힌 모집단위 모두의 표기다.
+    const UNITS_REASON =
+      "고용형태가 모집단위마다 다르게 적혀 있습니다. 어느 형태가 지원할 모집단위에 적용되는지 공고만으로 확인할 수 없습니다.";
+    const judgeEmploymentOf = async (lines: string[], candidates: unknown[]) =>
+      (await judgePosting({ posting: lines.join("\n"), condition: "employment", asOf: AS_OF }, { ask: fakeAsk(candidates) })).verdict;
+    const THREE_FORMS = [
+      candidate("고용형태", "고용형태: 정규직", "정규직"),
+      candidate("고용형태", "고용형태: 계약직", "계약직"),
+      candidate("고용형태", "고용형태: 인턴", "인턴"),
+    ];
+
+    it("모집분야 네 곳은 정규직, 한 곳은 계약직, 한 곳은 인턴이면 ②가 아니라 ④다", async () => {
+      const verdict = await judgeEmploymentOf(
+        [
+          "2026년 하반기 직원 공개채용",
+          ...["영업관리", "물류운영", "품질관리", "생산기술"].flatMap((role) => [`모집분야: ${role}`, "고용형태: 정규직"]),
+          "모집분야: 재무회계",
+          "고용형태: 계약직",
+          "모집분야: 고객지원",
+          "고용형태: 인턴",
+        ],
+        THREE_FORMS,
+      );
+
+      expect(verdict.code).toBe("NO_EVIDENCE");
+      expect(verdict.reason).toBe(UNITS_REASON);
+      expect(verdict.questions).toEqual(["제가 지원하는 모집단위의 고용형태는 무엇인가요?"]);
+    });
+
+    it("대괄호 표제 두 곳은 정규직, 한 곳은 계약직이어도 ④다", async () => {
+      const verdict = await judgeEmploymentOf(
+        ["직원 채용", "[영업]", "고용형태: 정규직", "[물류]", "고용형태: 정규직", "[회계]", "고용형태: 계약직"],
+        THREE_FORMS.slice(0, 2),
+      );
+
+      expect(verdict.code).toBe("NO_EVIDENCE");
+      expect(verdict.reason).toBe(UNITS_REASON);
+    });
+
+    it("모든 모집단위에 똑같은 줄만 적혀 있으면 ①이다", async () => {
+      const verdict = await judgeEmploymentOf(
+        ["직원 채용", "모집분야: 영업", "고용형태: 정규직", "모집분야: 개발", "고용형태: 정규직"],
+        THREE_FORMS.slice(0, 1),
+      );
+
+      expect(verdict.code).toBe("CONFIRMED");
+    });
+
+    it("제목은 '정규직'인데 모든 모집단위에 똑같이 '고용형태: 계약직'이 적혀 있으면 ②다", async () => {
+      const title = "정규직 직원 채용";
+      const verdict = await judgeEmploymentOf(
+        [title, "모집분야: 영업", "고용형태: 계약직", "모집분야: 개발", "고용형태: 계약직"],
+        [candidate("제목", title, "정규직"), THREE_FORMS[1]],
+      );
+
+      expect(verdict.code).toBe("CONFLICT");
+    });
+
+    it("제목은 '정규직'이고 모집단위 두 곳은 정규직, 한 곳은 계약직이면 ④다 (제목이 모든 모집단위와 어긋나지는 않는다)", async () => {
+      const title = "정규직 직원 채용";
+      const verdict = await judgeEmploymentOf(
+        [title, "모집분야: 영업", "고용형태: 정규직", "모집분야: 물류", "고용형태: 정규직", "모집분야: 회계", "고용형태: 계약직"],
+        [candidate("제목", title, "정규직"), ...THREE_FORMS.slice(0, 2)],
+      );
+
+      expect(verdict.code).toBe("NO_EVIDENCE");
+      expect(verdict.reason).toBe(UNITS_REASON);
+    });
+
+    it("똑같은 줄이 적힌 두 모집단위 가운데 한 곳에만 어긋나는 줄이 더 있으면 그 모집단위의 두 줄을 근거로 ②다", async () => {
+      const verdict = await judgeEmploymentOf(
+        ["직원 채용", "모집분야: 영업", "고용형태: 정규직", "모집분야: 개발", "고용형태: 정규직", "근무조건: 1년 계약직으로 근무"],
+        [THREE_FORMS[0], candidate("본문", "근무조건: 1년 계약직으로 근무", "계약직")],
+      );
+
+      expect(verdict.code).toBe("CONFLICT");
+      expect(verdict.evidence.map((item) => item.text)).toEqual(["고용형태: 정규직", "근무조건: 1년 계약직으로 근무"]);
+    });
+  });
+
   describe("대괄호 표제로 나눈 모집단위 ('[영업]', '[개발]')", () => {
     // 표제를 '모집분야: 영업'으로 적으면 ④인데 '[영업]'으로 적으면 ②가 나왔다 (Codex가 찾음. 11-22).
     // 정상적인 공고를 보고 회사가 말을 바꿨다고 읽히면 안 된다.
