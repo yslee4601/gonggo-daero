@@ -464,7 +464,15 @@ function employmentWithinUnits(marks: EmploymentMark[], texts: SourceTexts, verd
     if (within) return within;
     // 제목처럼 모집단위 밖에 적힌 표기가 모든 모집단위의 표기와 어긋나면, 어느 모집단위에 지원해도 어긋난다.
     // 엔진의 ②를 그대로 낸다 (근무지의 '제목의 지역이 근무지 목록 어디와도 다르면 ②'와 같다).
-    if (outside.length > 0 && named.every((unit) => apart(judgeEmployment([...outside, ...(byUnit.get(unit) ?? [])])))) {
+    // 모든 모집단위에서 엔진과 같은 종류의 판정(모두 ②, 또는 모두 '입사할 때의 형태를 모름')이 나올 때만 엔진의 판정을 낸다.
+    // 한 모집단위와는 ②, 다른 모집단위와는 ④로 섞이면 '어느 모집단위에 지원해도 어긋난다'가 아니다. 아래의 ④로 보낸다.
+    if (
+      outside.length > 0 &&
+      named.every((unit) => {
+        const joined = judgeEmployment([...outside, ...(byUnit.get(unit) ?? [])]);
+        return apart(joined) && joined.code === verdict.code;
+      })
+    ) {
       return verdict;
     }
   } else {

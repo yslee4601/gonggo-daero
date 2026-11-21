@@ -3310,6 +3310,18 @@ describe("공고 판정 — '무기계약직'과 '계약직'·'인턴'이 따로
     expect(verdict.headline).toBe(STAGE_HEADLINE);
   });
 
+  it("제목은 '인턴', 한 모집단위는 무기계약직, 다른 모집단위는 정규직이면 ②가 아니라 ④다 (#35 검토에서 찾음)", async () => {
+    // 사무에 지원하면 '입사할 때의 형태를 모름'(④), 연구에 지원하면 불일치(②)다. 어느 모집단위에 지원해도 어긋나는 것이 아니다.
+    const title = "청년인턴 채용 공고";
+    const verdict = await judgeForms(
+      [title, "모집분야: 사무", "고용형태: 무기계약직", "모집분야: 연구", "고용형태: 정규직"],
+      [form("제목", title, "인턴"), form("고용형태", "고용형태: 무기계약직", "무기계약직"), form("고용형태", "고용형태: 정규직", "정규직")],
+    );
+
+    expect(verdict.code).toBe("NO_EVIDENCE");
+    expect(verdict.reason).toBe(UNITS_REASON);
+  });
+
   it("모집단위가 없으면 엔진의 판정 그대로다: 제목 '정규직' + 고용형태 '무기계약직'은 ①, 첫 줄은 '무기계약직'", async () => {
     const title = "정규직 직원 채용 공고";
     const verdict = await judgeForms([title, "고용형태: 무기계약직"], [form("제목", title, "정규직"), form("고용형태", "고용형태: 무기계약직", "무기계약직")]);
