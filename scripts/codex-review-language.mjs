@@ -9,8 +9,7 @@ export function hasEnglishFinding(body) {
     .replace(/!\[[^\]]*\]\([^)]*\)|<\/?[^>]+>|https?:\/\/\S+/g, "");
   return prose.split(/\n+/).some((line) => {
     const words = line.match(/\b[a-zA-Z]{2,}\b/g) ?? [];
-    const korean = line.match(/[가-힣]+/g) ?? [];
-    return words.length >= 2 && words.length > korean.length;
+    return words.length >= 2 && !/\p{Script=Hangul}/u.test(line);
   });
 }
 
