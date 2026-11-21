@@ -174,10 +174,12 @@ const BONUS_TERMS = /상여금?\s*\(?\s*(?:연|분기|반기|격월|\d)|(?:분�
  * 문장이 금액에 상여금이 들어 있다고 적었는지 (11-22 두 사람이 정함).
  * - "방식모름": 들어 있다고만 적고 액수와 지급 주기를 적지 않았다 ('연봉 3,000만 원(상여금 포함)').
  * - "방식적힘": 비율·금액·주기가 적혀 있다 ('상여금 600% 포함', '분기 상여금 150만원 포함'). 상여금을 뺀 금액은 계산하지 않는다.
- * - undefined: 그런 말이 없거나, 매월 준다고 적힌 상여금이다 (최저임금 비교에 넣는 돈이라 전과 같이 견준다).
+ * - "매월": 매월 준다고 적힌 상여금이다. 최저임금 비교에 넣는 돈이라 전과 같이 견준다 (이유에만 그렇게 적는다).
+ * - undefined: 그런 말이 없다.
  */
-export function bonusIncludedIn(text: string): "방식모름" | "방식적힘" | undefined {
-  if (!BONUS_INCLUDED.test(text) || MONTHLY_BONUS.test(text)) return undefined;
+export function bonusIncludedIn(text: string): "방식모름" | "방식적힘" | "매월" | undefined {
+  if (!BONUS_INCLUDED.test(text)) return undefined;
+  if (MONTHLY_BONUS.test(text)) return "매월";
   return BONUS_TERMS.test(text) ? "방식적힘" : "방식모름";
 }
 

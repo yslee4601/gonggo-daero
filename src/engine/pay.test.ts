@@ -19,7 +19,7 @@ function paid(
     amountMax?: number;
     probation?: boolean;
     includesFixedPay?: boolean;
-    includesBonus?: "방식모름" | "방식적힘";
+    includesBonus?: "방식모름" | "방식적힘" | "매월";
   } = {},
 ): PayMark {
   const result: PayMark = {
@@ -1327,6 +1327,18 @@ describe("판정 규칙 D: 보수 — 상여금이 들어 있다고 적힌 금�
 
     expect(verdict.code).toBe("NOT_COMPARABLE");
     expect(verdict.reason).toContain("고정 연장수당 같은 수당이 들어 있다고 적혀 있습니다.");
+  });
+
+  it("매월 준다고 적힌 상여금이 포함된 연봉은 전과 같이 견주고(①), 이유에 '알 수 없다'고 하지 않는다", () => {
+    const verdict = judgePay(
+      [paid("급여", "연봉", 30_000_000, "급여: 연봉 3,000만 원(매월 지급하는 상여금 포함)", { includesBonus: "매월" }), HOURS_40],
+      [],
+      AS_OF,
+    );
+
+    expect(verdict.code).toBe("CONFIRMED");
+    expect(verdict.reason).not.toContain("상여금이나 수당이 들어 있는지는 공고만으로 알 수 없습니다");
+    expect(verdict.reason).toContain("매월 주는 상여금이 포함돼 있다고 적혀 있어 그대로 견주었습니다.");
   });
 
   it("'상여금 포함'이라는 말이 없는 연봉 3,000만원은 전과 같이 ①이다", () => {
