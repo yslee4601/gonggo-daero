@@ -5,6 +5,17 @@
 - 허가 조건은 MIT, Apache-2.0처럼 느슨한 것만 씁니다 (AGENTS.md 9번).
 - 허가 조건은 추측하지 않고, 설치된 패키지의 `package.json`과 LICENSE 파일에서 확인해 적습니다.
 
+## 화면에 연결한 채용공고 발췌 (D3·U4)
+
+제목과 경력·고용형태·근무지의 짧은 사실 표기만 사용한다. 표시 위치는 입력 화면과 회사 이력서다. 접수 상태와 수집일은 각 예시에 기록했다. 원문 전체, 이미지, 로고, 첨부 파일은 배포하지 않는다. 각 발행처의 별도 재배포 허락은 확인 대기다.
+
+| 발행처 | 사용한 부분 | 원문 |
+|---|---|---|
+| 파두 | SSD Product Enablement의 경력·근무지 | [공식 채용](https://careers.fadu.io/ko/o/165374) |
+| 태준제약 | 8월 임상팀 공고의 제목과 같은 부서의 구분 | [마감 공고](https://only.recruiter.co.kr/app/jobnotice/view?jobnoticeSn=263139&systemKindCode=MRS2) |
+| 피에이치에이 | 레이더 S/W개발의 경력·고용형태·근무지 | [공식 채용](https://phcgroup.career.greetinghr.com/ko/o/243629) |
+| 한국남부발전 | 체험형인턴의 구분·고용형태·근무지 | [JOB-ALIO](https://job.alio.go.kr/recruitview.do?idx=306325) |
+
 ## 오픈소스 라이브러리
 
 `package.json`에 직접 적힌 것만 모았습니다. 이들이 끌어오는 하위 패키지는 P5의 자동 목록으로 따로 확인합니다.

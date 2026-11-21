@@ -1,5 +1,6 @@
 import type { Condition, Verdict, VerdictCode } from "@/types";
 import { conditions } from "./posting-options";
+import type { PostingSample } from "../../data/samples/postings";
 import "./company-sheet.css";
 
 const sections: Record<VerdictCode, string> = {
@@ -21,7 +22,7 @@ function excerpt(text: string, limit: number) {
   return chars.length > limit ? chars.slice(0, limit).join("") + "…" : text;
 }
 
-export function CompanySheet({ verdict, title }: { verdict: Verdict; title: string }) {
+export function CompanySheet({ verdict, title, source }: { verdict: Verdict; title: string; source?: PostingSample }) {
   const condition = conditions.find((item) => item.id === verdict.condition)?.title;
   const questions = [...new Set([...verdict.questions, followUp[verdict.condition],
     "공고에 적힌 조건은 어느 시점에 최종 확정되나요?",
@@ -39,6 +40,7 @@ export function CompanySheet({ verdict, title }: { verdict: Verdict; title: stri
         <button type="button" className="secondary-button" onClick={() => window.print()}>인쇄 · PDF 저장</button>
       </header>
       <p className="sheet-condition">확인한 조건 · {condition}</p>
+      {source && <p className="sheet-source"><a href={source.url}>기준 공고 원문</a> · 부분 발췌 · 수집 {source.collectedOn} · {source.status}</p>}
       <dl className="sheet-findings">
         {Object.entries(sections).map(([code, label]) => (
           <div key={code} data-current={verdict.code === code}>

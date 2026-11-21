@@ -4,6 +4,7 @@ import type { CompanyCandidate, CompanyNote, JudgeNotes } from "@/lib/judge-api"
 import type { Condition, Verdict } from "@/types";
 import { DemoResults } from "./demo-results";
 import { CompanySheet } from "./company-sheet";
+import type { PostingSample } from "../../data/samples/postings";
 
 /** 회사의 공식 자료(사실)와 대조하는 조건. 지금은 근무지뿐이다. 조건을 더하면 여기서 바꾼다. */
 const USES_COMPANY_FACTS: Record<Condition, boolean> = {
@@ -118,10 +119,11 @@ function CompanyChoice({
  * error: 다시 받지 못했을 때의 안내.
  */
 export function JudgeResult({
-  verdict, notes, onChooseCompany, busy = false, error,
+  verdict, notes, sample, onChooseCompany, busy = false, error,
 }: {
   verdict: Verdict;
   notes: JudgeNotes;
+  sample?: PostingSample;
   onChooseCompany?: ChooseCompany;
   busy?: boolean;
   error?: string;
@@ -162,7 +164,7 @@ export function JudgeResult({
         </div>
       )}
       {!notes.aiFailed && !notes.tooLong && <CompanySheet verdict={verdict}
-        title={company?.status === "matched" ? company.name : "현재 공고 요약"} />}
+        source={sample} title={company?.status === "matched" ? company.name : sample?.title ?? "현재 공고 요약"} />}
     </section>
   );
 }

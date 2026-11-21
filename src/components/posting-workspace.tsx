@@ -4,6 +4,7 @@ import { useState, type FormEvent } from "react";
 import { DemoPicker, DemoResults } from "./demo-results";
 import { JudgeResult } from "./judge-result";
 import { CompanySheet } from "./company-sheet";
+import { postingSamples } from "../../data/samples/postings";
 import {
   createLatestOnly,
   rejudgeIssue,
@@ -57,8 +58,8 @@ function ExamplePicker({ canLoad, onLoad }: { canLoad: boolean; onLoad: (example
     <details className="example-picker">
       <summary className="secondary-button">예시 공고</summary>
       <div className="example-menu">
-        <p>연습용 예시</p>
-        {examples.map((example) => (
+        <p>실제 채용공고 발췌</p>
+        {postingSamples.map((example) => (
           <button
             type="button"
             key={example.id}
@@ -127,6 +128,7 @@ function PostingEditor({
   onLoad: (example: Example) => void;
   issue?: string;
 }) {
+  const sample = postingSamples.find((item) => item.posting === draft.posting);
   return (
     <section className="posting-editor" aria-labelledby="posting-title">
       <div className="section-header">
@@ -151,6 +153,7 @@ function PostingEditor({
           <PostingField name="comparison" value={draft.comparison} onChange={onChange} />
         </div>
       </div>
+      {sample && <p className="section-hint sample-source"><a href={sample.url} target="_blank" rel="noreferrer">{sample.title} 원문</a> · 부분 발췌 · 수집 {sample.collectedOn} · {sample.status}</p>}
       <p id="privacy-hint" className="privacy-note">
         <span className="lock-icon" aria-hidden="true" />
         이름, 전화번호, 이메일 등 개인정보는 빼고 붙여넣어 주세요
@@ -269,6 +272,7 @@ export function PostingWorkspace() {
   const draftScenario = demoScenarios.find((item) =>
     item.exampleId === currentExample?.id && item.condition === draft.condition
   );
+  const sample = postingSamples.find((item) => item.posting === draft.posting);
   const guided = view === "guided";
   const firstStep = guided && step === 1;
 
@@ -453,6 +457,7 @@ export function PostingWorkspace() {
             <JudgeResult
               verdict={judged.verdict}
               notes={judged.notes}
+              sample={sample}
               onChooseCompany={chooseCompany}
               busy={judging}
               error={resultIssue}
@@ -464,7 +469,7 @@ export function PostingWorkspace() {
                   draft={draft}
                   compare={view === "compare"}
                   expanded={comparisonOpen}
-                  canLoadExample={Boolean(currentExample) || (!draft.posting.trim() && !draft.comparison.trim())}
+                  canLoadExample={Boolean(currentExample || (sample && !draft.comparison.trim())) || (!draft.posting.trim() && !draft.comparison.trim())}
                   onToggle={() => setComparisonOpen(!comparisonOpen)}
                   onChange={updateText}
                   onLoad={loadExample}

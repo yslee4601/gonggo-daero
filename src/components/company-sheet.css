@@ -3,6 +3,9 @@
 .sheet-heading p, .sheet-condition, .company-sheet small, .sheet-evidence p { font-size: .875rem; color: var(--muted); }
 .sheet-heading h2 { font-size: 1.55rem; font-weight: 800; }
 .sheet-condition { margin: .75rem 0; }
+.sheet-source { margin: 0 0 .75rem; font-size: .875rem; }
+.sheet-source a, .sample-source a { text-decoration: underline; }
+.example-menu { max-height: min(65vh, 28rem); overflow-y: auto; }
 .sheet-findings { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; }
 .sheet-findings > div { padding: .8rem; border: 1px solid var(--border); border-radius: .5rem; }
 .sheet-findings [data-current=true] { border-left: 4px solid var(--accent); background: var(--accent-soft); }
