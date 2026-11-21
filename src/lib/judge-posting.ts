@@ -202,7 +202,7 @@ const EMPLOYMENT_UNITS_QUESTION = "제가 지원하는 모집단위의 고용형
  *   '인턴'과 '계약직'처럼 한 자리라면 서로 맞는 표기여도, 모집단위가 다르면 같은 자리의 표기가 아니다(엔진의 ①을 쓰지 않는다).
  * - 한 모집단위 안의 표기끼리 어긋나면 그 표기들만 근거로 ②를 낸다.
  * - 제목처럼 모집단위 밖에 적힌 표기가 모든 모집단위와 어긋나면 엔진의 ②를 그대로 낸다.
- * - 이름이 붙은 모집단위가 없거나 하나뿐이면, 또는 모집단위마다 적힌 형태가 같으면 엔진의 판정을 그대로 둔다.
+ * - 이름이 붙은 모집단위가 없거나 하나뿐이면, 또는 모든 모집단위에 함께 적힌 형태가 있으면 엔진의 ①을 그대로 둔다.
  * 모집단위는 근무지와 같은 방법으로 읽는다('모집단위·모집분야·직무: …' 표제). 같은 문장이 여러 모집단위에 있으면
  * 어느 쪽인지 정하지 않고(모호), 그런 표기는 모집단위가 없는 것으로 센다. 표의 행과 대괄호 표제는 아직 읽지 못한다.
  */
@@ -232,9 +232,11 @@ function employmentWithinUnits(marks: EmploymentMark[], texts: SourceTexts, verd
       return verdict;
     }
   } else {
-    // 엔진의 ①: 모집단위마다 적힌 형태가 같으면 그대로 둔다. 다르면(인턴과 계약직) 같은 자리의 표기가 아니다.
-    const formsOf = (unit: string) => [...new Set((byUnit.get(unit) ?? []).map((mark) => mark.value))].sort().join("|");
-    if (new Set(named.map(formsOf)).size < 2) return verdict;
+    // 엔진의 ①: 모든 모집단위에 함께 적힌 형태가 하나라도 있으면 그대로 둔다 (한 모집단위에만 서로 맞는 줄이 더 있어도 된다.
+    // 공고 끝의 공통 조건 줄은 마지막 모집단위에 붙어 읽힌다). 함께 적힌 형태가 없으면(영업은 인턴, 개발은 계약직) 같은 자리의 표기가 아니다.
+    const formsOf = (unit: string) => new Set((byUnit.get(unit) ?? []).map((mark) => mark.value));
+    const [firstForms, ...restForms] = named.map(formsOf);
+    if ([...firstForms].some((form) => restForms.every((forms) => forms.has(form)))) return verdict;
   }
   return {
     condition: "employment",
