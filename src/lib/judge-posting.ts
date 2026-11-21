@@ -455,15 +455,48 @@ function isEventPlaceTitle(mark: LocationMark): boolean {
   return isTitleMark(mark) && /설명회|박람회|상담회/.test(mark.text.replace(/\([^()]*\)/g, " "));
 }
 
-/** 지역 이름 바로 뒤에 오면 '그곳이 아니다'라는 말 ('서울 아님', '서울 근무는 불가', '서울 제외'). 같은 구절 안에서만 본다. */
-const RULED_OUT = /^[^,;)\]\n·/]{0,14}?(?:아님|아닙니다|아니며|아니고|아니라|불가|제외|없음|없습니다|안\s*됨|안\s*됩니다)/;
+/** '불가' 뒤에 사람이나 경우를 가리키는 말이 오면 지역을 빼는 말이 아니다 ('부산 근무 불가자', '근무 불가 시'). */
+const NOT_A_PERSON_OR_CASE = "(?!\\s*(?:자|시|한|할|하신))";
+
+/**
+ * 지역 이름 바로 뒤에 오면 '그곳이 아니다'라는 말 ('서울 아님', '서울 근무는 불가', '서울 지역은 제외').
+ * 이름과 이 말 사이에는 '지역', '근무'와 조사만 올 수 있다. 다른 말이 끼면 그 지역을 빼는 말로 읽지 않는다.
+ * '부산 해운대구 (기숙사 없음)', '부산 해운대구 주차 불가'의 '없음'·'불가'는 부산을 빼는 말이 아니다.
+ * 빼는 말인지 알 수 없으면 그 지역이 적힌 것으로 센다. 틀린 ②보다 ④가 낫기 때문이다.
+ */
+const RULED_OUT = new RegExp(
+  "^\\s*(?:지역\\s*)?(?:근무\\s*)?(?:은|는|이|가|도)?\\s*(?:근무\\s*(?:은|는|가)?\\s*)?" +
+    `(?:아님|아닙니다|아니며|아니고|아니라|제외|불가능${NOT_A_PERSON_OR_CASE}|불가(?!능)${NOT_A_PERSON_OR_CASE}|없음|없습니다|안\\s*됨|안\\s*됩니다)`,
+);
+
+/**
+ * 다른 시·군·구 이름의 끝부분과 글자가 같은 이름. '남양주시'에 '양주시'가, '달서구'에 '서구'가 적힌 것은 아니다.
+ * 이 표에 있는 긴 이름의 끝부분으로 적혔을 때만 '적혀 있지 않다'고 본다. 그 밖에는 붙여 적었어도 적힌 것으로 센다
+ * ('서울시강남구', '송파구및강남구').
+ */
+const INSIDE_LONGER_NAME: Record<string, readonly string[]> = {
+  양주시: ["남양주시"],
+  동구: ["강동구", "성동구", "남동구", "일산동구"],
+  서구: ["강서구", "달서구", "일산서구"],
+  남구: ["강남구", "동남구"],
+  북구: ["강북구", "성북구", "서북구"],
+};
+
+/** text의 at 자리에 적힌 name이 더 긴 다른 이름의 끝부분인가 */
+function isInsideLongerName(text: string, name: string, at: number): boolean {
+  const upToName = text.slice(0, at + name.length);
+  return (INSIDE_LONGER_NAME[name] ?? []).some((longer) => upToName.endsWith(longer));
+}
 
 /**
  * 문장(text)에 다른 문장의 지역(other)이 글자로 적혀 있으면 그 이름을 돌려준다. 없으면 undefined.
  * own은 AI가 이 문장에서 읽은 지역이다. own과 같은 이름은 이 문장 자신의 지역이라 세지 않는다.
  * - 시·도가 서로 다르면 other의 시·도 이름을 찾는다 ('서울 강남구 또는 부산 해운대구'의 부산).
  * - 시·도가 같으면 other의 시·군, 구 이름을 찾는다 ('서울 강남구 또는 송파구'의 송파구).
+ * - 이 문장의 시·도를 모르면(시·도 없이 '송파구 또는 강남구'라고만 적은 문장) 시·도 이름과 시·군, 구 이름을 모두 찾는다.
+ *   시·도가 다른지 알 수 없기 때문이다.
  * - '(서울 아님)'처럼 그곳이 아니라고 적힌 이름은 세지 않는다.
+ * - '남양주시' 안의 '양주시'처럼 다른 이름의 끝부분으로 적힌 글자는 세지 않는다.
  */
 function placeWrittenIn(text: string, other: Region, own: Region): string | undefined {
   const otherSido = other.sido === undefined ? undefined : currentSido(other.sido);
@@ -472,11 +505,13 @@ function placeWrittenIn(text: string, other: Region, own: Region): string | unde
     const mention = sidoMentions(text).find(
       (item) => item.sido === otherSido && !RULED_OUT.test(text.slice(item.end)),
     );
-    return mention?.name;
+    // 두 문장의 시·도가 서로 다른 것이 분명하면 시·군, 구 이름은 보지 않는다 ('서울 중구'와 '부산 중구'는 다른 곳이다).
+    if (mention !== undefined || ownSido !== undefined) return mention?.name;
   }
   for (const [name, mine] of [[other.gu, own.gu], [other.city, own.city]]) {
     if (name === undefined || name === mine) continue;
     for (let at = text.indexOf(name); at !== -1; at = text.indexOf(name, at + name.length)) {
+      if (isInsideLongerName(text, name, at)) continue;
       if (!RULED_OUT.test(text.slice(at + name.length))) return name;
     }
   }
