@@ -937,6 +937,168 @@ describe("공고 판정 — 고용형태·전환", () => {
     expect(verdict.code).toBe("CONFIRMED");
   });
 
+  describe("대괄호 표제로 나눈 모집단위 ('[영업]', '[개발]')", () => {
+    // 표제를 '모집분야: 영업'으로 적으면 ④인데 '[영업]'으로 적으면 ②가 나왔다 (Codex가 찾음. 11-22).
+    // 정상적인 공고를 보고 회사가 말을 바꿨다고 읽히면 안 된다.
+    const UNITS_REASON =
+      "고용형태가 모집단위마다 다르게 적혀 있습니다. 어느 형태가 지원할 모집단위에 적용되는지 공고만으로 확인할 수 없습니다.";
+    const judgeEmploymentOf = async (lines: string[], candidates: unknown[]) =>
+      (await judgePosting({ posting: lines.join("\n"), condition: "employment", asOf: AS_OF }, { ask: fakeAsk(candidates) })).verdict;
+
+    it("'[영업]' 아래는 정규직, '[개발]' 아래는 계약직이면 ②가 아니라 ④이고 지원할 모집단위의 형태를 묻는다", async () => {
+      const verdict = await judgeEmploymentOf(
+        ["2026년 하반기 직원 채용", "[영업]", "고용형태: 정규직", "[개발]", "고용형태: 계약직"],
+        [candidate("고용형태", "고용형태: 정규직", "정규직"), candidate("고용형태", "고용형태: 계약직", "계약직")],
+      );
+
+      expect(verdict.code).toBe("NO_EVIDENCE");
+      expect(verdict.reason).toBe(UNITS_REASON);
+      expect(verdict.questions).toEqual(["제가 지원하는 모집단위의 고용형태는 무엇인가요?"]);
+      expect(verdict.evidence.map((item) => item.text)).toEqual(["고용형태: 정규직", "고용형태: 계약직"]);
+    });
+
+    it.each([
+      [["[영업] 정규직", "[개발] 계약직"]],
+      [["■ [영업] 정규직", "■ [개발] 계약직"]],
+      [["- [영업] 정규직", "- [개발] 계약직"]],
+      [["【영업】 정규직", "【개발】 계약직"]],
+      [["1. [영업] 정규직", "2. [개발] 계약직"]],
+    ])("표제와 형태를 한 줄에 적어도 ④다: %j", async (lines) => {
+      const verdict = await judgeEmploymentOf(
+        ["2026년 하반기 직원 채용", ...lines],
+        [candidate("본문", lines[0], "정규직"), candidate("본문", lines[1], "계약직")],
+      );
+
+      expect(verdict.code).toBe("NO_EVIDENCE");
+      expect(verdict.reason).toBe(UNITS_REASON);
+    });
+
+    it("'[모집분야] 영업'처럼 대괄호 안이 칸 이름이면 뒤에 적힌 이름이 모집단위다 (④)", async () => {
+      const verdict = await judgeEmploymentOf(
+        ["2026년 하반기 직원 채용", "[모집분야] 영업", "고용형태: 정규직", "[모집분야] 개발", "고용형태: 계약직"],
+        [candidate("고용형태", "고용형태: 정규직", "정규직"), candidate("고용형태", "고용형태: 계약직", "계약직")],
+      );
+
+      expect(verdict.code).toBe("NO_EVIDENCE");
+      expect(verdict.reason).toBe(UNITS_REASON);
+    });
+
+    it.each([
+      [["[모집분야] 영업", "[고용형태] 정규직", "[근무지] 서울 강남구", "[모집분야] 개발", "[고용형태] 계약직", "[근무지] 서울 강남구"]],
+      [["[영업]", "[고용형태] 정규직", "[근무지] 서울 강남구", "[개발]", "[고용형태] 계약직", "[근무지] 서울 강남구"]],
+      [["[모집분야]", "영업", "[고용형태] 정규직", "[모집분야]", "개발", "[고용형태] 계약직"]],
+    ])("모든 칸을 대괄호로 적은 양식에서도 '[고용형태]' 칸은 그 위의 모집단위에 딸린다 (④): %j", async (lines) => {
+      const verdict = await judgeEmploymentOf(
+        ["2026년 하반기 직원 채용", ...lines],
+        [candidate("고용형태", "[고용형태] 정규직", "정규직"), candidate("고용형태", "[고용형태] 계약직", "계약직")],
+      );
+
+      expect(verdict.code).toBe("NO_EVIDENCE");
+      expect(verdict.reason).toBe(UNITS_REASON);
+    });
+
+    it("'[영업]'은 인턴, '[개발]'은 계약직이면 서로 맞는 표기여도 같은 자리가 아니라 ④다", async () => {
+      const verdict = await judgeEmploymentOf(
+        ["2026년 하반기 직원 채용", "[영업]", "고용형태: 인턴", "[개발]", "고용형태: 계약직"],
+        [candidate("고용형태", "고용형태: 인턴", "인턴"), candidate("고용형태", "고용형태: 계약직", "계약직")],
+      );
+
+      expect(verdict.code).toBe("NO_EVIDENCE");
+      expect(verdict.reason).toBe(UNITS_REASON);
+    });
+
+    it("대괄호 표제가 여럿이어도 형태가 모두 같으면 ①이다", async () => {
+      const verdict = await judgeEmploymentOf(
+        ["직원 채용", "[영업] 정규직 (영업)", "[개발] 정규직 (개발)"],
+        [candidate("본문", "[영업] 정규직 (영업)", "정규직"), candidate("본문", "[개발] 정규직 (개발)", "정규직")],
+      );
+
+      expect(verdict.code).toBe("CONFIRMED");
+    });
+
+    it.each([
+      [["[근무조건]", "고용형태: 정규직", "[기타사항]", "입사 후 1년은 계약직으로 근무"]],
+      [["[고용형태] 정규직", "[유의사항] 입사 후 1년은 계약직으로 근무"]],
+      [["[근무 조건]", "고용형태: 정규직", "[지원자격]", "입사 후 1년은 계약직으로 근무"]],
+      [["[모집분야] 영업", "고용형태: 정규직", "[채용 절차 안내]", "입사 후 1년은 계약직으로 근무"]],
+    ])("'[근무조건]', '[기타사항]' 같은 칸 이름은 모집단위가 아니다. 두 칸의 형태가 어긋나면 전과 같이 ②다: %j", async (lines) => {
+      const formLine = lines.find((line) => line.includes("정규직")) ?? "";
+      const verdict = await judgeEmploymentOf(
+        ["영업 담당자 채용", ...lines],
+        [candidate("고용형태", formLine, "정규직"), candidate("본문", "입사 후 1년은 계약직으로 근무", "계약직")],
+      );
+
+      expect(verdict.code).toBe("CONFLICT");
+    });
+
+    it("제목은 '정규직'인데 대괄호 모집단위가 모두 '계약직'이면 ②다 (어느 모집단위에 지원해도 어긋난다)", async () => {
+      const title = "정규직 직원 채용";
+      const verdict = await judgeEmploymentOf(
+        [title, "[영업] 계약직 (영업)", "[개발] 계약직 (개발)"],
+        [
+          candidate("제목", title, "정규직"),
+          candidate("본문", "[영업] 계약직 (영업)", "계약직"),
+          candidate("본문", "[개발] 계약직 (개발)", "계약직"),
+        ],
+      );
+
+      expect(verdict.code).toBe("CONFLICT");
+    });
+
+    it("한 대괄호 모집단위 안의 두 줄이 어긋나면 그 두 줄을 근거로 ②다", async () => {
+      const verdict = await judgeEmploymentOf(
+        ["2026년 하반기 직원 채용", "[개발]", "고용형태: 정규직", "근무조건: 1년 계약직으로 근무", "[영업]", "고용형태: 인턴"],
+        [
+          candidate("고용형태", "고용형태: 정규직", "정규직"),
+          candidate("본문", "근무조건: 1년 계약직으로 근무", "계약직"),
+          candidate("고용형태", "고용형태: 인턴", "인턴"),
+        ],
+      );
+
+      expect(verdict.code).toBe("CONFLICT");
+      expect(verdict.evidence.map((item) => item.text)).toEqual(["고용형태: 정규직", "근무조건: 1년 계약직으로 근무"]);
+    });
+
+    it("대괄호 모집단위가 하나뿐이면 전과 같이 ②다", async () => {
+      const title = "정규직 개발자 채용 공고";
+      const verdict = await judgeEmploymentOf(
+        [title, "[개발]", "고용형태: 계약직"],
+        [candidate("제목", title, "정규직"), candidate("고용형태", "고용형태: 계약직", "계약직")],
+      );
+
+      expect(verdict.code).toBe("CONFLICT");
+    });
+
+    it("두 대괄호 모집단위에 똑같이 적힌 형태와 공통 칸의 형태가 어긋나면 ②다 (어느 모집단위에 지원해도 어긋난다)", async () => {
+      const verdict = await judgeEmploymentOf(
+        ["직원 채용", "[영업]", "고용형태: 정규직", "[개발]", "고용형태: 정규직", "[공통 근무조건]", "입사 후 1년은 계약직으로 근무"],
+        [candidate("고용형태", "고용형태: 정규직", "정규직"), candidate("본문", "입사 후 1년은 계약직으로 근무", "계약직")],
+      );
+
+      expect(verdict.code).toBe("CONFLICT");
+    });
+
+    it("두 번째 게시본의 대괄호 모집단위도 읽는다", async () => {
+      const { verdict } = await judgePosting(
+        {
+          posting: ["직원 채용", "상세 내용은 채용 홈페이지 참고"].join("\n"),
+          comparison: ["[영업]", "고용형태: 정규직", "[개발]", "고용형태: 계약직"].join("\n"),
+          condition: "employment",
+          asOf: AS_OF,
+        },
+        {
+          ask: fakeAsk([
+            { ...candidate("고용형태", "고용형태: 정규직", "정규직"), source: "comparison" },
+            { ...candidate("고용형태", "고용형태: 계약직", "계약직"), source: "comparison" },
+          ]),
+        },
+      );
+
+      expect(verdict.code).toBe("NO_EVIDENCE");
+      expect(verdict.reason).toBe(UNITS_REASON);
+    });
+  });
+
   it("고용형태 칸에 '무기계약직'만 적힌 공고는 ①이고 '무기계약직'이라고 적는다", async () => {
     const posting = ["시설관리원 채용", "고용형태", "무기계약직"].join("\n");
     const ask = fakeAsk([candidate("고용형태", "무기계약직", "무기계약직")]);
@@ -2193,6 +2355,78 @@ describe("공고 판정 — 11-21 통화에서 정한 근무지 규칙", () => {
       const verdict = await judgeWith(
         [head, text].join("\n"),
         [place("제목", head, "서울"), place("근무지", text, "부산", "해운대구")],
+      );
+
+      expect(verdict.code).toBe("CONFLICT");
+    });
+
+    it.each([
+      ["근무지: 서울 강남구 또는 부산 해운대구 (기숙사 없음)"],
+      ["근무지: 서울 강남구 또는 부산 해운대구 (주차 불가)"],
+      ["근무지: 서울 강남구 또는 부산 해운대구 기숙사 없음"],
+      ["근무지: 서울 강남구 또는 부산 [전근 없음]"],
+      ["근무지: 서울 강남구 (부산 근무 불가자는 지원할 수 없음)"],
+    ])("지역 뒤에 그 지역과 상관없는 '없음'·'불가'가 와도 그 지역이 적힌 것으로 센다 (④): %s", async (text) => {
+      const head = "[부산] 생산직 채용";
+      const verdict = await judgeWith(
+        [head, text].join("\n"),
+        [place("제목", head, "부산"), place("근무지", text, "서울", "강남구")],
+      );
+
+      expect(verdict.code).toBe("NO_EVIDENCE");
+      expect(verdict.reason).toContain("다른 문장의 지역(부산)도 함께 적혀 있습니다");
+    });
+
+    it("구 이름 뒤에 상관없는 '불가'가 와도 그 구가 적힌 것으로 센다 (④)", async () => {
+      const head = "[서울 송파구] 매장 관리 채용";
+      const text = "근무지: 서울 강남구 또는 송파구 (주차 불가)";
+      const verdict = await judgeWith(
+        [head, text].join("\n"),
+        [place("제목", head, "서울", "송파구"), place("근무지", text, "서울", "강남구")],
+      );
+
+      expect(verdict.code).toBe("NO_EVIDENCE");
+    });
+
+    it.each([
+      ["[경기 양주시] 물류센터 채용", "경기", "양주시", "근무지: 경기 남양주시 진접읍", "경기", "남양주시"],
+      ["[대구 서구] 매장 직원 채용", "대구", "서구", "근무지: 대구 달서구 성서로 1", "대구", "달서구"],
+      ["[부산 서구] 매장 직원 채용", "부산", "서구", "근무지: 부산 강서구 명지동", "부산", "강서구"],
+      ["[인천 동구] 매장 직원 채용", "인천", "동구", "근무지: 인천 남동구 논현동", "인천", "남동구"],
+      ["[부산 남구] 매장 직원 채용", "부산", "남구", "근무지: 강남구 테헤란로 1", "", "강남구"],
+    ])(
+      "다른 시·군·구 이름 안에 든 글자는 상대 쪽 지역으로 세지 않는다 (②): %s",
+      async (head, sido, sigungu, text, textSido, written) => {
+        const verdict = await judgeWith(
+          [head, text].join("\n"),
+          [place("제목", head, sido, sigungu), place("근무지", text, textSido, written)],
+        );
+
+        expect(verdict.code).toBe("CONFLICT");
+      },
+    );
+
+    it.each([
+      ["근무지: 서울시송파구·서울시강남구", "서울"],
+      ["근무지: 서울송파구, 서울강남구", "서울"],
+      ["근무지: 송파구및강남구", ""],
+      ["근무지: 송파구 또는 강남구", ""],
+    ])("띄어쓰기 없이 붙여 적었거나 시·도 없이 적은 상대 쪽 구 이름도 적힌 것으로 센다 (④): %s", async (text, textSido) => {
+      const head = "[서울 강남구] 매장 관리 채용";
+      const verdict = await judgeWith(
+        [head, text].join("\n"),
+        [place("제목", head, "서울", "강남구"), place("근무지", text, textSido, "송파구")],
+      );
+
+      expect(verdict.code).toBe("NO_EVIDENCE");
+    });
+
+    it("시·도가 서로 다른 것이 분명하면 이름만 같은 구는 상대 쪽 지역으로 세지 않는다 (②)", async () => {
+      const head = "[서울 중구] 매장 관리 채용";
+      const text = "근무지: 부산 중구 광복로 1";
+      const verdict = await judgeWith(
+        [head, text].join("\n"),
+        [place("제목", head, "서울", "중구"), place("근무지", text, "부산", "중구")],
       );
 
       expect(verdict.code).toBe("CONFLICT");
