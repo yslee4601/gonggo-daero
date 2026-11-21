@@ -321,6 +321,7 @@ function bracketUnitLookup(
   let repeated = ""; // 지금 걸려 있는 '되풀이되는 이름'
   let declaredUnit = ""; // '[모집분야] 영업'으로 알린 모집단위
   let nameOnNextLine = false; // '[모집분야]'만 적힌 줄 다음 줄이 모집단위 이름이다
+  let headingJustAbove = false; // 모집단위일 수 있는 대괄호 표제가 (빈 줄만 사이에 두고) 바로 위에 있다
   let table: { roleColumn: number; columns: number } | undefined; // 읽고 있는 표
   const unitNow = () => {
     // '[모집분야] 영업' 안을 다시 '[신입]', '[경력]'으로 나눈 글도 있다. 걸려 있는 이름을 모두 열쇠에 넣는다.
@@ -348,12 +349,20 @@ function bracketUnitLookup(
     } else if (line !== "") {
       table = undefined; // 칸으로 나누지 않은 줄이 나오면 표가 끝난 것이다
     }
-    // '모집분야: 영업' 같은 표제 줄이 나오면 새 모집단위가 시작된다. 그 앞에 걸려 있던 대괄호 이름은 이어지지 않는다.
-    // 대괄호 이름은 그 표기의 '모집분야:' 줄보다 뒤에 있을 때만(그 모집단위 안을 나눈 '[신입]', '[경력]') 열쇠에 들어간다.
-    // 그러지 않으면 글 머리의 '[인재상]' 하나가 모든 모집단위의 열쇠에 붙어, 두 번째 게시본의 '[영업]'과 다른 자리가 된다.
+    // '모집분야: 영업' 같은 표제 줄이 나오면 새 모집단위가 시작된다. 그때 걸려 있던 대괄호 이름을 이어 갈지는
+    // 대괄호 표제가 이 줄 바로 앞에 있었는지로 가른다.
+    // - '[신입]' 바로 아래에 '모집분야: 영업'이 오면 '[신입]'이 바깥 모집단위다. 이름을 그대로 둔다
+    //   ('[신입]' / '모집분야: 영업' / … / '[경력]' / '모집분야: 영업' / … 은 서로 다른 자리다).
+    // - 표제와 이 줄 사이에 다른 글이 있으면(글 머리의 '[인재상]' / '도전하는 사람', 앞 모집단위 안을 나눈
+    //   '[경력] 정규직') 그 이름은 이 모집단위의 것이 아니다. 지운다. 그러지 않으면 '[인재상]' 하나가 모든
+    //   모집단위의 열쇠에 붙어, 두 번째 게시본의 '[영업]'과 다른 자리가 된다.
     if (ROLE_FIELD_LINE.test(line)) {
-      once = "";
-      repeated = "";
+      if (!headingJustAbove) {
+        once = "";
+        repeated = "";
+      }
+    } else if (line !== "" && !headings[index]) {
+      headingJustAbove = false; // 표제 아래에 다른 글이 왔다
     }
     const heading = headings[index];
     if (heading) {
@@ -371,6 +380,8 @@ function bracketUnitLookup(
         } else {
           repeated = heading.shown;
         }
+        // 표제만 적힌 줄이면, 바로 아래에 '모집분야:' 줄이 올 때 이 이름을 바깥 모집단위로 이어 간다.
+        headingJustAbove = heading.rest === "";
       }
     } else if (nameOnNextLine && line !== "") {
       declaredUnit = line;
