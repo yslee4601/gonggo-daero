@@ -82,7 +82,12 @@ function postingEvidenceOf(marks: PayMark[]): Evidence[] {
   return result;
 }
 
-type Paid = PayMark & { amount: number; unit: PayUnit };
+type Paid = PayMark & {
+  amount: number;
+  unit: PayUnit;
+  /** 같은 급여로 합친 다른 문장이 고정 수당이 들어 있다고 적었으면 그 문장 (근거에 싣는다) */
+  fixedPayFrom?: PayMark;
+};
 
 /** 금액과 단위가 모두 확인된 문장 */
 const hasAmount = (mark: PayMark): mark is Paid => mark.amount !== undefined && mark.unit !== undefined;
@@ -154,9 +159,21 @@ function distinctPays(marks: Paid[], weeklyHours: number | undefined): Paid[] {
   for (const mark of marks) {
     const at = result.findIndex((other) => samePay(other, mark, monthlyHours));
     if (at === -1) result.push(mark);
-    else if (KEEP_ORDER.indexOf(mark.unit) < KEEP_ORDER.indexOf(result[at].unit)) result[at] = mark;
+    else result[at] = merged(result[at], mark);
   }
   return result;
+}
+
+/**
+ * 같은 급여로 본 두 문장 가운데 남길 것. 단위는 KEEP_ORDER로 고르고, 단위가 같으면 고정 수당이 들어 있다고 적은 쪽을 남긴다.
+ * 한쪽만 고정 수당이 들어 있다고 적었는데 다른 쪽을 남기면, 남긴 쪽에 그 사실(includesFixedPay)과 그 문장(fixedPayFrom)을 옮긴다.
+ */
+function merged(kept: Paid, mark: Paid): Paid {
+  const order = KEEP_ORDER.indexOf(mark.unit) - KEEP_ORDER.indexOf(kept.unit);
+  const takeNew = order < 0 || (order === 0 && mark.includesFixedPay === true && !kept.includesFixedPay);
+  const [chosen, other] = takeNew ? [mark, kept] : [kept, mark];
+  if (chosen.includesFixedPay || !other.includesFixedPay) return chosen;
+  return { ...chosen, includesFixedPay: true, fixedPayFrom: other.fixedPayFrom ?? other };
 }
 
 /** 두 번째 게시본에서 뽑은 문장인지 (verify.ts가 where 앞에 '두 번째 게시본'을 붙인다) */
@@ -361,6 +378,7 @@ function compareWithMinimumWage(
   const posting = postingEvidenceOf([
     ...(higherBase ? [higherBase] : []),
     mark,
+    ...(mark.fixedPayFrom ? [mark.fixedPayFrom] : []),
     ...(probation ? [probation] : []),
     ...hourMarks,
   ]);

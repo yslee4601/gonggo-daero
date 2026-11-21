@@ -999,4 +999,43 @@ describe("판정 규칙 D: 보수 — 고정 수당이 들어 있는 금액", ()
 
     expect(verdict.code).toBe("NOT_COMPARABLE");
   });
+
+  it("같은 금액을 두 곳에 적고 한 곳에만 고정 연장수당 포함이라고 적었어도 ③이고, 그 문장을 근거에 싣는다", () => {
+    const fixed = "급여: 월 250만원 (고정 연장수당 포함)";
+    const verdict = judgePay(
+      [
+        paid("제목", "월급", 2_500_000, "회계 담당자 (월 250만원)"),
+        paid("급여", "월급", 2_500_000, fixed, { includesFixedPay: true }),
+        HOURS_40,
+      ],
+      [],
+      "2026-11-21",
+    );
+
+    expect(verdict.code).toBe("NOT_COMPARABLE");
+    expect(verdict.reason).toBe(
+      "공고의 급여는 월 2,500,000원입니다. 이 금액에는 고정 연장수당 같은 수당이 들어 있다고 적혀 있습니다. 최저임금과 견줄 금액(기본급)을 가려낼 수 없어 견주지 못했습니다.",
+    );
+    expect(verdict.questions).toEqual(["기본급과 고정 연장수당은 각각 얼마인가요?"]);
+    expect(verdict.evidence.map((item) => item.text)).toContain(fixed);
+  });
+
+  it("같은 급여를 시급과 월 금액으로 적고 월 금액 쪽에만 고정 연장수당 포함이라고 적었으면, 시급으로 남겨도 ③이고 그 문장을 근거에 싣는다", () => {
+    // 12,000원 × 209시간 = 2,508,000원
+    const fixed = "월 2,508,000원 (고정 연장수당 포함)";
+    const verdict = judgePay(
+      [
+        paid("급여", "월급", 2_508_000, fixed, { includesFixedPay: true }),
+        paid("급여", "시급", 12_000, "급여: 시급 12,000원"),
+        HOURS_40,
+      ],
+      [],
+      "2026-11-21",
+    );
+
+    expect(verdict.code).toBe("NOT_COMPARABLE");
+    expect(verdict.reason).toContain("공고의 급여는 시급 12,000원입니다. 이 금액에는 고정 연장수당 같은 수당이 들어 있다고 적혀 있습니다.");
+    expect(verdict.questions).toEqual(["기본급과 고정 연장수당은 각각 얼마인가요?"]);
+    expect(verdict.evidence.map((item) => item.text)).toContain(fixed);
+  });
 });
