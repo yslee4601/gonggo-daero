@@ -136,6 +136,7 @@ export function JudgeResult({
   return (
     <section className="demo-results" aria-labelledby="result-title">
       <DemoResults verdict={verdict} postingDateLabel="판정일" />
+      {notes.aiFailed && <p className="review-note" role="status">AI가 공고를 읽지 못했어요. 입력 화면으로 돌아가면 작성한 글을 그대로 다시 보낼 수 있어요.</p>}
       {error && <p className="field-error" role="alert">{error}</p>}
       {company?.status === "candidates" && (
         <CompanyChoice candidates={company.candidates} onChoose={onChooseCompany} busy={busy} />
