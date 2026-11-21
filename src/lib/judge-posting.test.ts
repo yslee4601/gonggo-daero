@@ -3167,7 +3167,7 @@ describe("공고 판정 — 근무지 칸의 '전남광주' (실제 공고 30건
   });
 });
 
-describe("공고 판정 — '무기계약직'과 '계약직'·'인턴'이 따로 적힌 공고의 모집단위 (두 사람이 정하면 넣는 규칙. 11-22)", () => {
+describe("공고 판정 — '무기계약직'과 '계약직'·'인턴'이 따로 적힌 공고의 모집단위 (11-22 두 사람이 정함)", () => {
   const UNITS_REASON =
     "고용형태가 모집단위마다 다르게 적혀 있습니다. 어느 형태가 지원할 모집단위에 적용되는지 공고만으로 확인할 수 없습니다.";
   const STAGE_HEADLINE = "입사할 때의 고용형태를 확인해야 해요";
@@ -3234,7 +3234,7 @@ describe("공고 판정 — '무기계약직'과 '계약직'·'인턴'이 따로
   });
 });
 
-describe("공고 판정 — 보수: 상여금이 들어 있다고 적힌 금액 (두 사람이 정하면 넣는 규칙. 11-22)", () => {
+describe("공고 판정 — 보수: 상여금이 들어 있다고 적힌 금액 (11-22 두 사람이 정함)", () => {
   const pay = (where: string, text: string, unit: string, amount: number, weeklyHours = 0) => ({ source: "posting", where, text, unit, amount, weeklyHours });
   const HOURS = "근무시간: 주 40시간";
   const judgePayOf = async (line: string, unit: string, amount: number) =>
@@ -3249,8 +3249,16 @@ describe("공고 판정 — 보수: 상여금이 들어 있다고 적힌 금액 
     const verdict = await judgePayOf("급여: 연봉 3,000만 원(상여금 포함)", "연봉", 30_000_000);
 
     expect(verdict.code).toBe("NOT_COMPARABLE");
-    expect(verdict.reason).toContain("이 금액에는 상여금이 들어 있다고 적혀 있습니다.");
+    expect(verdict.reason).toContain("이 금액에는 상여금이 포함돼 있습니다. 상여금 액수와 지급 주기가 적혀 있지 않아");
     expect(verdict.reason).not.toContain("상여금이나 수당이 들어 있는지는 공고만으로 알 수 없습니다");
+  });
+
+  it("'연봉 3,200만 원(퇴직금 포함)'은 읽지 않는다. 정한 것은 상여금까지다 (전과 같이 ①)", async () => {
+    expect((await judgePayOf("급여: 연봉 3,200만 원(퇴직금 포함)", "연봉", 32_000_000)).code).toBe("CONFIRMED");
+  });
+
+  it("'연봉 3,000만 원(매월 지급하는 상여금 포함)'은 최저임금 비교에 넣는 상여금이라 전과 같이 ①이다", async () => {
+    expect((await judgePayOf("급여: 연봉 3,000만 원(매월 지급하는 상여금 포함)", "연봉", 30_000_000)).code).toBe("CONFIRMED");
   });
 
   it("'연봉 3,000만 원(상여금 별도)'은 전과 같이 ①이다", async () => {
