@@ -279,7 +279,7 @@ export function judgeLocation(marks: LocationMark[], facts: CompanyFact[]): Verd
       "NO_EVIDENCE",
       unreadable.length > 0
         ? "이 회사의 공식 주소에서 시·도와 시·군·구를 읽지 못해 공고의 근무지를 대조하지 못했습니다."
-        : "이 회사의 확인된 공식 주소가 없어 공고의 근무지를 대조하지 못했습니다.",
+        : "대조할 회사의 확인된 공식 주소가 없어 공고의 근무지를 대조하지 못했습니다.",
       posting,
       [question],
     );
@@ -361,7 +361,7 @@ export function judgeLocation(marks: LocationMark[], facts: CompanyFact[]): Verd
         `${summarize(shown)}입니다. ${
           unreadableHq
             ? "공식 자료의 본사 주소에서 시·도와 시·군·구를 읽지 못해"
-            : "확인된 공식 자료에 본사 주소가 없어"
+            : "대조할 회사의 확인된 본사 주소가 없어"
         }, 두 표기가 같은 곳인지 확인하지 못했습니다.`,
         [...posting, ...allSites],
         [askWhichPlace(inOrder(stated[0], hqMark))],
