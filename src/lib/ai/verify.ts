@@ -106,81 +106,60 @@ const NO_CONVERSION_AFTER = new RegExp(
 );
 
 /**
- * '전환' 앞에 붙어, 전환되지 않는 경우를 좁히는 말. 예: '평가 70점 미만 시', '부적격자는', '탈락하면', 'C등급 이하인 경우'.
+ * 전환되지 않는 경우를 좁히는 말. 예: '평가 70점 미만 시', '부적격자는', '탈락하면', 'C등급 이하인 경우', '미흡 시에 한해'.
  * 이런 말이 붙은 '전환 불가'는 '어떤 경우에는 전환되지 않는다'이지 '전환이 없다'가 아니다.
  * '미만'·'이하' 같은 말만으로는 조건이 아니다 ('계약기간 11개월 이하, 정규직 전환 없음'). '~ 시', '~ 경우', '~면', '~자는'처럼
- * 조건을 잇는 말이 있어야 한다. '미달시'처럼 붙여 쓴 '시'도 받는다 ('즉시'·'수시'의 시는 아니다).
+ * 조건을 잇는 말이 있어야 한다.
  */
-const CONDITION_BEFORE =
-  /(?:미달|미만|이하|미흡|저조|부적격|탈락|불합격)\s*(?:인\s*)?자(?:는|은|의|에게는)?(?=[\s,]|$)|(?:미달|미만|이하|미흡|저조|부적격|탈락|불합격)시(?:에는|에|는)?(?=[\s,]|$)|(?:경우|때)(?:에는|에도|에|는|만)?(?=[\s,]|$)|\s시(?:에는|에|는)?(?=[\s,]|$)|(?:이|하|되|으)면(?=[\s,]|$)|에\s*한(?:해|하여)/;
+const CONDITION_WORDS =
+  /(?:미달|미만|이하|미흡|저조|부적격|탈락|불합격)\s*(?:인\s*)?자(?:는|은|의|에게는)?(?=[\s,()]|$)|(?:경우|때)(?:에는|에도|에|는|만)?(?=[\s,()]|$)|\s시(?:에는|에|는)?(?=[\s,()]|$)|(?:이|하|되|으)면(?=[\s,()]|$)|에\s*한(?:해|하여|함|정)/;
 
-/** 낱말에 붙여 쓴 '시' ('불량시', '판정시', '미이수시'). 뒤에 '에'·'에는'·'는'이 붙을 수 있다. */
-const ATTACHED_TIME = /[가-힣]{2,}시(?:에는|에|는)?(?=[\s,]|$)/g;
+/** 조건을 다는 말은 아니지만 '전환 없음'에 예외를 두는 말: '단, 평가 우수자는 제외' */
+const EXCEPTION_WORDS = /단\s*,|다만|제외|예외/;
+
+/** 낱말에 붙여 쓴 '시' ('미달시', '불량시', '판정시', '미이수시'). 뒤에 '에'·'에는'·'는'이 붙을 수 있다. */
+const ATTACHED_TIME = /[가-힣]{2,}시(?:에는|에|는)?(?=[\s,()]|$)/g;
 /** 바로 뒤의 '○○시'를 도시 이름으로 읽게 하는 말: 근무지를 알리는 말이나 시·도 이름 */
 const PLACE_BEFORE =
   /(?:근무지|근무\s*장소|근무처|근무\s*지역|소재지|주소|위치|서울|부산|대구|인천|광주|대전|울산|세종|경기|강원|충북|충남|전북|전남|경북|경남|제주|[가-힣]{2}도)\s*[:：]?\s*$/;
+/** '○○시' 바로 뒤에 구·군·읍·면·동 이름이 오면 도시 이름이다 ('성남시 분당구') */
+const PLACE_AFTER = /^\s+[가-힣]{1,5}(?:구|군|읍|면|동)(?=[\s,()]|$)/;
 /** '시'로 끝나지만 '~할 때'라는 뜻이 아닌 낱말 */
 const NOT_A_CONDITION: ReadonlySet<string> = new Set([
   "즉시", "수시", "상시", "임시", "당시", "동시", "일시", "다시", "역시", "혹시", "반드시",
   "도시", "표시", "게시", "명시", "제시", "무시", "전시", "감시",
+  "서울시", "부산시", "대구시", "인천시", "광주시", "대전시", "울산시", "세종시",
 ]);
 
 /**
- * 마디에 조건을 다는 말이 있는지. 정해 둔 말(CONDITION_BEFORE)과, 다른 낱말에 붙여 쓴 '시'를 본다.
- * 헷갈리면 조건으로 본다. 조건으로 보면 AI의 값대로 전환 기준을 물을 뿐이지만,
- * 조건이 붙은 문장을 '전환 없음'으로 읽으면 틀린 안내("전환은 없다")가 나간다.
+ * 문장에 조건을 다는 말이나 예외를 두는 말이 있는지. 괄호 안의 글도 함께 본다.
+ * 정해 둔 말(CONDITION_WORDS, EXCEPTION_WORDS)과, 다른 낱말에 붙여 쓴 '시'를 본다. 도시 이름('근무지 나주시')은 뺀다.
  */
-function hasCondition(clause: string): boolean {
-  if (CONDITION_BEFORE.test(clause)) return true;
-  for (const match of clause.matchAll(ATTACHED_TIME)) {
+function hasCondition(text: string): boolean {
+  if (CONDITION_WORDS.test(text) || EXCEPTION_WORDS.test(text)) return true;
+  for (const match of text.matchAll(ATTACHED_TIME)) {
     const bare = match[0].replace(/(?:에는|에|는)$/, "");
     if (NOT_A_CONDITION.has(bare) || /(?:특별|광역|자치)시$/.test(bare)) continue;
-    // 도시 이름이다: '근무지 나주시', '경기 화성시'.
-    if (PLACE_BEFORE.test(clause.slice(0, match.index))) continue;
+    const at = match.index ?? 0;
+    if (PLACE_BEFORE.test(text.slice(0, at)) || PLACE_AFTER.test(text.slice(at + match[0].length))) continue;
     return true;
   }
   return false;
 }
 
-/** 괄호 안의 글이 조건을 잇는 말이나 '~자'로 끝나는지 ('평가 미달 시', '근무평가 부적격자'). '계약 만료 시 근로관계 종료'는 아니다. */
-const ENDS_AS_CONDITION = /(?:시|경우|면|때|자)(?:에는|에도|에|는|은|만)?\s*$/;
-
-/** 쉼표 앞 토막이 조건을 잇는 말로 끝나는지 ('평가 미달 시, 정규직 전환 불가'의 '평가 미달 시') */
-const ENDS_WITH_CONNECTOR = /(?:시|경우|면|때)(?:에는|에도|에|는|만)?\s*$/;
-
 /**
- * 이 '전환' 바로 앞의 마디. 마침표·쌍반점·줄바꿈·괄호 뒤부터 본다.
- * 쉼표로 나뉜 앞 토막은 조건을 잇는 말로 끝날 때만 같은 마디로 본다. '계약기간 11개월 이하, 정규직 전환 없음'의
- * '11개월 이하'는 전환의 조건이 아니다.
- */
-function clauseBefore(prefix: string): string {
-  // 닫힌 괄호: 안의 글이 조건을 잇는 말로 끝나면('인턴(평가 미달 시)', '(근무평가 부적격자)') 기호만 지우고 글은 남긴다.
-  // 그 밖의 괄호('(70.5점 미만)', '(1년, 필요시 연장)')는 덧붙인 말이라 통째로 뺀다. 남기는 글 안의 마침표·쌍반점은
-  // 마디를 끊지 않게 띄어쓰기로 바꾼다. 열린 채로 남은 괄호는 마디의 시작이다.
-  const flat = prefix.replace(/\(([^()]*)\)/g, (_, inner: string) =>
-    ENDS_AS_CONDITION.test(inner) ? ` ${inner.replace(/[.;]/g, " ")} ` : " ",
-  );
-  const parts = (flat.split(/[.;\n()]/).pop() ?? "").split(",");
-  let clause = parts.pop() ?? "";
-  while (parts.length > 0 && ENDS_WITH_CONNECTOR.test(parts[parts.length - 1])) clause = `${parts.pop()},${clause}`;
-  return clause;
-}
-
-/**
- * 문장이 정규직 전환이 없다고 적었는지. 문장에 나오는 '전환'마다 바로 뒤의 말을 본다.
- * 모두 없다는 말이어야 한다. '전환 가능, 단 평가 미달 시 전환 불가'처럼 하나라도 다르면 아니다.
- * (실제 공고의 '정규직 전환 해당없음'을 AI가 '기준없음'이라고 답해, 이미 답이 있는 전환 기준을 물었다.)
- * '전환' 앞의 같은 마디에 조건을 다는 말이 있어도 아니다. 그때는 AI가 답한 값을 그대로 둔다.
+ * 문장이 정규직 전환이 없다고 적었는지.
+ * - 문장에 나오는 '전환'마다 바로 뒤의 말이 모두 없다는 말이어야 한다. '전환 가능, 단 평가 미달 시 전환 불가'처럼
+ *   하나라도 다르면 아니다. (실제 공고의 '정규직 전환 해당없음'을 AI가 '기준없음'이라고 답해, 이미 답이 있는 전환 기준을 물었다.)
+ * - 문장 어디에든(괄호 안 포함) 조건을 다는 말이나 예외를 두는 말이 있으면 아니다. 그때는 AI가 답한 값을 그대로 둔다.
+ *   앞뒤 마디와 괄호를 가려 읽는 방식은 검토 때마다 다른 문장 모양에서 틀렸다. 그래서 단순하게 했다:
+ *   조건 말이 하나라도 있으면 '전환 없음'이라고 하지 않는다. 틀려도 "전환은 없다"는 틀린 안내가 아니라
+ *   묻지 않아도 될 전환 기준 질문이 붙는 쪽으로 틀린다 ('계약직(1년, 필요시 연장) 정규직 전환 없음').
  */
 function saysNoConversion(text: string): boolean {
-  const parts = text.split("전환");
-  if (parts.length < 2) return false;
-  return parts.slice(1).every((after, index) => {
-    if (!NO_CONVERSION_AFTER.test(after) || hasCondition(clauseBefore(parts[index]))) return false;
-    // '전환 불가(평가 미달 시)'처럼 없다는 말 바로 뒤의 괄호에 조건이 있어도 '전환 없음'이 아니다.
-    const trailing = /^[가-힣\s]{0,14}\(([^()]*)\)/.exec(after)?.[1];
-    return trailing === undefined || !ENDS_AS_CONDITION.test(trailing) || !hasCondition(` ${trailing} `);
-  });
+  const afterEach = text.split("전환").slice(1);
+  if (afterEach.length === 0 || hasCondition(text)) return false;
+  return afterEach.every((after) => NO_CONVERSION_AFTER.test(after));
 }
 
 /**
