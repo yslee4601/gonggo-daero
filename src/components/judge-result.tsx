@@ -135,7 +135,7 @@ export function JudgeResult({
 
   return (
     <section className="demo-results" aria-labelledby="result-title">
-      <DemoResults verdict={verdict} />
+      <DemoResults verdict={verdict} postingDateLabel="판정일" />
       {error && <p className="field-error" role="alert">{error}</p>}
       {company?.status === "candidates" && (
         <CompanyChoice candidates={company.candidates} onChoose={onChooseCompany} busy={busy} />

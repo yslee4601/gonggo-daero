@@ -451,7 +451,7 @@ export function PostingWorkspace() {
               <DemoPicker selected={scenario.code} onChange={setScenarioId} />
               <DemoResults key={scenario.code} verdict={scenario}
                 subtitle={examples.find((example) => example.id === scenario.exampleId)?.title} />
-              <CompanySheet verdict={scenario} title="연습용 가상 공고" />
+              <CompanySheet verdict={scenario} title="연습용 가상 공고" postingDateLabel="예시 공고 기준일" />
             </section>
           ) : judged ? (
             <JudgeResult
