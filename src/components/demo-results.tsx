@@ -51,11 +51,12 @@ export function DemoResults({ verdict, postingDateLabel = "공고 기준일" }: 
           )}
         </div>
         {evidence.length > 0 && (
-          <div className="document-stage" aria-hidden="true">
+          <div className="document-stage">
             {evidence.slice(0, 2).map((item, index) => (
               <div className="document-card" key={index}>
-                <small><i className="document-icon" />{item.sourceName}</small>
-                <strong>{item.text.replace(/^(지원자격|근무지|고용형태|급여):\s*/, "")}</strong>
+                <small><i className="document-icon" aria-hidden="true" />{item.sourceName}</small>
+                <strong aria-hidden="true">{item.text.replace(/^(지원자격|근무지|고용형태|급여):\s*/, "")}</strong>
+                <span className="sr-only">{item.text}</span>
               </div>
             ))}
           </div>

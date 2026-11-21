@@ -278,8 +278,8 @@ export function PostingWorkspace() {
   }, [retryAt]);
   const retryNotice = retryAt ? `요청 한도에 도달했어요. ${new Date(retryAt).toLocaleTimeString("ko-KR")}부터 다시 시도할 수 있어요.` : undefined;
   const [judged, setJudged] = useState<Judged | null>(null);
-  // 회사를 고르기 전에 받은 결과. '회사 다시 고르기'는 서버를 다시 부르지 않고 이 결과로 돌아간다.
-  const [beforeChoice, setBeforeChoice] = useState<Judged | null>(null);
+  // 현재 공고에서 확인한 결과만 보관한다. 회사 선택 전후는 공식 자료가 다르므로 따로 저장한다.
+  const resultCache = useRef(new Map<string, Judged>());
   // 결과 화면에서 회사를 골라 다시 받지 못했을 때의 안내. 결과 화면은 지우지 않고 그 안에 보여 준다.
   const [resultIssue, setResultIssue] = useState<string>();
   const [scenario, setScenario] = useState<(typeof demoScenarios)[number] | null>(demoScenarios[0]);
@@ -308,7 +308,7 @@ export function PostingWorkspace() {
     dropPending();
     setView(next);
     setJudged(null);
-    setBeforeChoice(null);
+    resultCache.current.clear();
     setResultIssue(undefined);
     setScenario(null);
     setIssues({});
@@ -370,12 +370,28 @@ export function PostingWorkspace() {
     if (draft.condition) void judge({ ...draft, condition: draft.condition });
   }
 
+  function showResult(next: Judged) {
+    setJudged(next);
+    setDraft((current) => ({ ...current, condition: next.input.condition }));
+    setResultIssue(undefined);
+    focusAfterRender("result-title");
+  }
+
   /**
    * 서버에 판정을 요청한다. 받은 판정은 결과 화면에 보여 준다.
    * 실패 안내는 입력 화면에서 불렀으면 단추 위에, 결과 화면에서 불렀으면(회사 고르기) 결과 화면 안에 보여 준다.
    */
   async function judge(input: JudgeDraft, from: "form" | "result" = "form") {
-    if (inFlight.current || retryAt > Date.now()) return;
+    if (inFlight.current) return;
+    const cacheKey = input.condition + ":" + (input.companyId ?? "");
+    if (from === "result") {
+      const previous = resultCache.current.get(cacheKey);
+      if (previous) {
+        showResult(previous);
+        return;
+      }
+    }
+    if (retryAt > Date.now()) return;
     inFlight.current = true;
     const ticket = pending.start();
     setJudging(true);
@@ -401,33 +417,14 @@ export function PostingWorkspace() {
       setIssues({ submit: outcome.message });
       return;
     }
-    if (from === "form") {
-      setBeforeChoice(null);
-    } else if (!judged?.input.companyId && input.companyId && judged?.notes.company.status === "candidates") {
-      setBeforeChoice(judged);
-    }
-    setDraft((current) => ({ ...current, condition: input.condition }));
-    setJudged({ ...outcome, input });
-    focusAfterRender("result-title");
+    if (from === "form") resultCache.current.clear();
+    const next = { ...outcome, input };
+    if (!outcome.notes.aiFailed) resultCache.current.set(cacheKey, next);
+    showResult(next);
   }
 
-  /**
-   * 결과 화면에서 회사를 고르면 같은 입력에 그 회사만 더해 다시 판정한다.
-   * '회사 다시 고르기'(undefined)는 서버를 다시 부르지 않고, 고르기 전에 받은 결과로 돌아간다.
-   * 후보는 그 결과에 이미 들어 있고, 다시 부르면 AI가 문장을 다시 뽑아 처음과 다른 판정이 보일 수 있다.
-   */
   function chooseCompany(companyId: string | undefined) {
-    if (!judged) return;
-    if (companyId === undefined) {
-      if (!beforeChoice) return;
-      dropPending();
-      setResultIssue(undefined);
-      setJudged(beforeChoice);
-      setBeforeChoice(null);
-      focusAfterRender("result-title");
-      return;
-    }
-    void judge({ ...judged.input, companyId }, "result");
+    if (judged) void judge({ ...judged.input, companyId }, "result");
   }
 
   function openDemo(next: (typeof demoScenarios)[number]) {
@@ -441,7 +438,7 @@ export function PostingWorkspace() {
     dropPending();
     setScenario(null);
     setJudged(null);
-    setBeforeChoice(null);
+    resultCache.current.clear();
     setResultIssue(undefined);
     focusAfterRender(guided && step === 2 ? "condition-title" : "posting");
   }
