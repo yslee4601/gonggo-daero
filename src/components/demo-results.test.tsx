@@ -41,3 +41,22 @@ describe("판정 카드", () => {
     expect(questions.includes("AI가 만든 설명")).toBe(field === "questions");
   });
 });
+
+describe("① 근거로 확인의 안내", () => {
+  const confirmed: Verdict = { ...verdict, code: "CONFIRMED", condition: "entry", questions: [] };
+
+  it("공식 자료까지 대조한 ①에는 공고와 근거 자료에서 확인했다고 적는다", () => {
+    const html = renderToStaticMarkup(<DemoResults verdict={confirmed} />);
+
+    expect(html).toContain("이 조건은 공고와 근거 자료에서 확인했어요");
+  });
+
+  it("공고 문장만으로 확인한 ①에는 공식 자료와 대조했다고 적지 않는다", () => {
+    const html = renderToStaticMarkup(
+      <DemoResults verdict={{ ...confirmed, evidence: [verdict.evidence[0]] }} />,
+    );
+
+    expect(html).not.toContain("이 조건은 공고와 근거 자료에서 확인했어요");
+    expect(html).toContain("이 조건은 공고에 적힌 표기로 확인했어요. 공식 자료와 대조한 것은 아니에요");
+  });
+});
