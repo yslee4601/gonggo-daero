@@ -220,6 +220,7 @@ function employmentWithinUnits(marks: EmploymentMark[], texts: SourceTexts, conf
   return {
     condition: "employment",
     code: "NO_EVIDENCE",
+    headline: "지원할 모집단위의 고용형태를 확인해야 해요",
     reason: EMPLOYMENT_UNITS_REASON,
     evidence: stated.map(postingEvidence),
     questions: [EMPLOYMENT_UNITS_QUESTION],

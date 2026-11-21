@@ -787,6 +787,8 @@ describe("공고 판정 — 고용형태·전환", () => {
     );
     expect(verdict.questions).toEqual(["제가 지원하는 모집단위의 고용형태는 무엇인가요?"]);
     expect(verdict.evidence.map((item) => item.text)).toEqual(["고용형태: 정규직", "고용형태: 계약직"]);
+    // 첫 줄(E5): 근무지의 '지원할 모집단위의 근무지를 확인해야 해요'와 같은 모양
+    expect(verdict.headline).toBe("지원할 모집단위의 고용형태를 확인해야 해요");
   });
 
   it("제목은 '정규직'이고 모집분야마다 형태가 다르면, 제목이 어느 모집단위의 것인지 알 수 없어 ④다", async () => {
