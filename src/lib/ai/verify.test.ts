@@ -920,6 +920,15 @@ describe("원문 일치 검사 — 보수", () => {
     expect(dropped).toEqual([{ text, reason: "value-not-in-text", field: "unit" }]);
   });
 
+  it("근무기간 6개월 뒤의 금액을 AI가 월급이라고 답하면 단위를 버린다", () => {
+    const text = "근무기간 6개월 급여 1,200만원";
+    const { marks, dropped } = verifyPay([candidate("급여", text, "월급", 12_000_000)], { posting: text }, AS_OF);
+
+    expect(marks[0].amount).toBe(12_000_000);
+    expect(marks[0].unit).toBeUndefined();
+    expect(dropped).toEqual([{ text, reason: "value-not-in-text", field: "unit" }]);
+  });
+
   it("연봉과 월 금액을 금액마다 맞는 단위로 답하면 둘 다 받는다", () => {
     const text = "급여: 연봉 3,000만원 (월 250만원)";
     const { marks, dropped } = verifyPay(

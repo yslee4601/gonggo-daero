@@ -212,8 +212,8 @@ export function weeklyHoursIn(text: string): number | undefined {
 const UNIT_WORDS: Record<PayUnit, RegExp> = {
   시급: /시급|시간급|시간당/,
   일급: /일급|일당/,
-  // '12월 1일'의 월은 아니다 (숫자 바로 뒤의 월).
-  월급: /월급|매월|\/\s*월|(?<!\d)월(?=\s|\d)/,
+  // '12월 1일'의 월(숫자 바로 뒤의 월)과 '6개월'의 월은 아니다.
+  월급: /월급|매월|\/\s*월|(?<![\d개])월(?=\s|\d)/,
   연봉: /연봉|연간|(?<![가-힣])연\s*\d/,
 };
 
