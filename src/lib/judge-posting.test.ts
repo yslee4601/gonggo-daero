@@ -1257,6 +1257,17 @@ describe("공고 판정 — 보수", () => {
     expect(result.verdict.questions).toEqual(["기본급과 고정 연장수당은 각각 얼마인가요?"]);
   });
 
+  it("시급과 그 월 금액을 함께 적은 급여를 AI가 금액마다 답해도 여러 가지로 보지 않고 시급으로 견준다", async () => {
+    const text = "급여: 시급 10,320원 (월 2,156,880원)";
+    const ask = fakeAsk([pay("급여", text, "시급", 10_320), pay("급여", text, "월급", 2_156_880)]);
+
+    const result = await judgePosting({ posting: text, condition: "pay", asOf: AS_OF }, { ask });
+
+    expect(result.verdict.code).toBe("NOT_COMPARABLE");
+    expect(result.verdict.reason).toContain("공고의 급여는 시급 10,320원입니다.");
+    expect(result.verdict.reason).not.toContain("여러 가지");
+  });
+
   it("AI에 보내는 보수 요청에도 연락처가 가려져 있다", async () => {
     const ask = fakeAsk([]);
 

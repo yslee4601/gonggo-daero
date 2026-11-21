@@ -101,12 +101,16 @@ function moneyOf(mark: Paid): string {
     : money(mark.unit, mark.amount);
 }
 
-/** 월 금액으로 바꾼 값. 월급과 연봉만 바꿀 수 있다. */
+/** 같은 급여인지 견줄 때 쓰는 월 금액. 시급은 월 209시간을 곱한다. 일급은 바꿀 수 없다. */
 function monthlyOf(unit: PayUnit, amount: number): number | undefined {
+  if (unit === "시급") return amount * MONTHLY_HOURS;
   if (unit === "월급") return amount;
   if (unit === "연봉") return amount / 12;
   return undefined;
 }
+
+/** 같은 급여를 두 단위로 적었을 때 남길 순서. 시급은 주 근무시간 없이도 견줄 수 있어 가장 앞이다. */
+const KEEP_ORDER: PayUnit[] = ["시급", "월급", "연봉", "일급"];
 
 /** 두 월 금액이 0.5% 안에서 같은지 */
 function closeMonthly(a: number | undefined, b: number | undefined): boolean {
@@ -129,13 +133,16 @@ function samePay(a: Paid, b: Paid): boolean {
 /** 같은 단위의 두 급여가 겹치는지. 범위면 [낮은 값, 높은 값]으로 본다 ('월 250~300만원'과 '월 300만원'은 겹친다). */
 const overlaps = (a: Paid, b: Paid): boolean => a.amount <= highOf(b) && b.amount <= highOf(a);
 
-/** 한 게시본에 적힌 서로 다른 급여 (적힌 순서). 같은 급여를 두 단위로 적었으면 견주기 쉬운 월급 쪽을 남긴다. */
+/**
+ * 한 게시본에 적힌 서로 다른 급여 (적힌 순서). 같은 급여를 두 단위로 적었으면 견주기 쉬운 쪽을 남긴다
+ * (시급 > 월급 > 연봉).
+ */
 function distinctPays(marks: Paid[]): Paid[] {
   const result: Paid[] = [];
   for (const mark of marks) {
     const at = result.findIndex((other) => samePay(other, mark));
     if (at === -1) result.push(mark);
-    else if (result[at].unit === "연봉" && mark.unit === "월급") result[at] = mark;
+    else if (KEEP_ORDER.indexOf(mark.unit) < KEEP_ORDER.indexOf(result[at].unit)) result[at] = mark;
   }
   return result;
 }
@@ -155,7 +162,7 @@ const fromSecond = (mark: PayMark) => mark.where.startsWith("두 번째 게시�
  * 3. 금액과 단위가 적힌 문장이 있을 때. 게시본마다 수습 기간의 금액과 그 밖의 금액(보통 금액)을 나눈다.
  *    - 한 게시본 안에 서로 다른 보통 금액이 둘 이상이면(직급별 금액, 제목의 최대 금액 등)
  *      어느 것이 지원하는 자리의 금액인지 알 수 없어 ④. 한 게시본 안의 다른 금액은 ②로 알리지 않는다.
- *      '연봉 3,000만원 (월 250만원)'처럼 같은 급여를 두 단위로 적은 것은 하나로 센다.
+ *      '연봉 3,000만원 (월 250만원)', '시급 10,320원 (월 2,156,880원)'처럼 같은 급여를 두 단위로 적은 것은 하나로 센다.
  *      수습 금액은 '여러 가지'로 세지 않는다.
  *    - 기준 공고와 두 번째 게시본이 같은 단위의 보통 금액을 적었고 두 금액(범위면 [낮은 값, 높은 값])이
  *      겹치지 않으면 ②. 수습 금액끼리나 수습 금액과는 견주지 않는다.
