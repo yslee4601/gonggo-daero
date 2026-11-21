@@ -22,7 +22,7 @@ import {
 } from "@/engine/region";
 import type { AskModel } from "./ai/client";
 import { extractCandidates } from "./ai/extract";
-import { locationRoleLookup } from "./ai/location-role";
+import { locationRoleLookup, STATES_WORKPLACE } from "./ai/location-role";
 import { maskContacts, type MaskCounts } from "./ai/mask";
 import { SOURCE_NAMES, verifyEntry, verifyLocation, type Dropped, type SourceTexts } from "./ai/verify";
 
@@ -313,13 +313,6 @@ function pointApart(marks: LocationMark[]): boolean {
     regions.slice(i + 1).some((b) => compareRegions(a, b).relation === "different"),
   );
 }
-
-/**
- * 문장이 스스로 '여기가 근무지'라고 말하는지 ('근무지: 서울 강남구', '화성시 공장에서 근무합니다').
- * 목록의 줄('- 부산 남구', '하동 3 6 9')은 그런 말 없이 곳만 적는다.
- * 이 표현만으로는 같은 모집단위라는 근거가 되지 않는다.
- */
-const STATES_WORKPLACE = /근무지|근무\s*장소|근무처|근무\s*예정지|에서\s*근무|에\s*근무|근무합니다|근무하게|근무하며|근무함/;
 
 function groupBy<T extends LocationMark>(marks: T[], key: (mark: T) => string): Map<string, T[]> {
   const groups = new Map<string, T[]>();

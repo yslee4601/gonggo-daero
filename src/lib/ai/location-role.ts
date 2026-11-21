@@ -2,6 +2,8 @@ import { collapseSpace } from "./verify";
 
 const ROLE_FIELD = /^(?:모집\s*(단위|분야|직무)|채용\s*(분야)|(직무))$/;
 const WORKPLACE = /^근무(?:지(?:역)?|\s*장소|처)/;
+/** 문장 자체가 근무 장소를 명시하는지 검사한다. 모집단위는 이 표현만으로 확정하지 않는다. */
+export const STATES_WORKPLACE = /근무지|근무\s*장소|근무처|근무\s*예정지|에서\s*근무|에\s*근무|근무합니다|근무하게|근무하며|근무함/;
 const SECTION = /^(?:근무\s*(?:조건|환경|장소|지역|지)|모집\s*요강|담당\s*업무|직무\s*내용|지원\s*자격|우대\s*사항|(?:채용\s*|전형\s*)?절차|복리\s*후생)$/;
 
 type Unit = { fields: Map<string, string>; workplaceTags: Set<string> };
@@ -24,8 +26,13 @@ export function locationRoleLookup(source: string, quotedWorkplaces: ReadonlySet
     units.push(next);
     return next;
   }
-  const rows = source.split(/\r?\n/).map((raw) => {
-    const line = collapseSpace(raw);
+  const lines = source.split(/\r?\n/).map((raw) => ({ raw, line: collapseSpace(raw) }));
+  const workplaceLines = new Set(quotedWorkplaces);
+  for (const quote of quotedWorkplaces) {
+    const matches = lines.filter(({ line }) => line.includes(quote));
+    if (matches.length === 1) workplaceLines.add(matches[0].line);
+  }
+  const rows = lines.map(({ raw, line }) => {
     const cells = raw.trim().replace(/^\||\|$/g, "").split(/\||\t/).map(collapseSpace);
     let rowUnit = unit;
     let rowTag = tag;
@@ -61,7 +68,7 @@ export function locationRoleLookup(source: string, quotedWorkplaces: ReadonlySet
       }
     }
     const content = line.replace(/^\[[^\]]+\]\s*/, "").replace(/^[-*•·ㆍ]\s*/, "");
-    const workplace = WORKPLACE.test(content) || quotedWorkplaces.has(line) || quotedWorkplaces.has(content);
+    const workplace = WORKPLACE.test(content) || STATES_WORKPLACE.test(content) || workplaceLines.has(line) || workplaceLines.has(content);
     if (rowTag && workplace) (rowUnit?.workplaceTags ?? unassignedWorkplaceTags).add(rowTag);
     return { line, content, unit: rowUnit, tag: rowTag, workplaceCell, workplace };
   });
