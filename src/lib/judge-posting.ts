@@ -551,9 +551,12 @@ function mergeSplitSidoName(marks: LocationMark[]): LocationMark[] {
   return result;
 }
 
-/** 제목이 채용설명회·박람회·상담회를 알리는 글이면, 거기 적힌 지역은 행사 장소일 수 있어 근무지 표기로 쓰지 않는다. */
+/**
+ * 제목이 채용설명회·박람회·상담회를 알리는 글이면, 거기 적힌 지역은 행사 장소일 수 있어 근무지 표기로 쓰지 않는다.
+ * 괄호 안에 덧붙인 행사 안내('[대구] 영업관리 채용 (온라인 채용설명회 별도 진행)')는 제목을 행사 알림으로 만들지 않는다.
+ */
 function isEventPlaceTitle(mark: LocationMark): boolean {
-  return isTitleMark(mark) && /설명회|박람회|상담회/.test(mark.text);
+  return isTitleMark(mark) && /설명회|박람회|상담회/.test(mark.text.replace(/\([^()]*\)/g, " "));
 }
 
 /** 지역 이름 바로 뒤에 오면 '그곳이 아니다'라는 말 ('서울 아님', '서울 근무는 불가', '서울 제외'). 같은 구절 안에서만 본다. */
