@@ -194,6 +194,9 @@ function judge(
 /** 줄 맨 앞의 대괄호 표제. 앞에 글머리표나 번호가 붙어 있어도 된다 ('■ [영업]', '1. [개발] 계약직', '【영업】'). */
 const BRACKET_HEADING = /^(?:[-*•·ㆍ■□▶▷◆◇○●※]\s*|\d+[.)]\s*)?[[【［]([^\]】］]+)[\]】］]\s*(.*)$/;
 
+/** 제목 줄임을 알리는 말 ('[회사명] 2026년 하반기 채용', '[회사명] 청년인턴 모집 공고') */
+const TITLE_WORD = /채용|모집|공고|공채|선발|초빙/;
+
 /** 대괄호 안에 적힌 것이 모집단위를 알리는 칸 이름일 때 ('[모집분야] 영업'). 모집단위 이름은 대괄호 뒤에 적혀 있다. */
 const ROLE_LABEL = /^(?:모집|채용)?(?:단위|분야|부문|직무|직종)$/;
 
@@ -208,7 +211,7 @@ const SECTION_LABEL = new RegExp(
       // 칸 이름 그대로: 담당업무, 주요업무, 직무내용, 모집요강, 채용공고 …
       "(?:모집|채용|담당|수행|주요|직무|업무)(?:인원|업무|내용|요강|개요|공고)?",
       // 끝말로 알 수 있는 칸 이름: 근무조건, 지원자격, 우대사항, 전형절차, 접수방법, 제출서류, 복리후생, 고용형태, 급여 …
-      ".*(?:조건|자격|요건|사항|절차|방법|서류|후생|형태|급여|보수|임금|연봉|시간|기간|일정|일시|안내|문의|혜택|소개|개요|요강|대상|전형|복지|처우|휴무|휴가|휴일|근무지|장소|위치|주소|연락처)",
+      ".*(?:조건|자격|요건|사항|절차|방법|서류|후생|형태|급여|보수|임금|연봉|시간|기간|일정|일시|안내|문의|혜택|소개|개요|요강|대상|전형|복지|처우|휴무|휴가|휴일|근무지|장소|위치|주소|연락처|경력|학력|직급|직위|직책|인원|요일)",
       // 알림말
       "(?:공통|기타|참고|주의|유의|중요|필독|공지|알림|비고|필수|우대|급구|긴급|마감)",
     ].join("|") +
@@ -225,6 +228,8 @@ const FORM_COLUMN = /형태$|^(?:채용|고용)구분$/;
  * ('모집분야 | 영업', '고용형태 | 정규직'처럼 칸 이름과 값을 한 줄씩 적은 것은 표의 행이 아니다.)
  * - '[영업]' 줄부터 다음 모집단위 표제 전까지가 그 모집단위다. 표제와 같은 줄에 적힌 글('[영업] 정규직')도 그 모집단위다.
  * - '[모집분야] 영업'은 '모집분야: 영업'과 같다. 대괄호 뒤(없으면 다음 줄)의 '영업'이 모집단위 이름이다.
+ * - 제목 줄의 '[회사명] … 채용'은 모집단위가 아니다.
+ * - 모집단위마다 되풀이되는 이름('[영업]', '[개발]' 아래마다 적힌 '[근무지역]')은 목록에 없어도 칸 이름으로 본다.
  * - '[고용형태]', '[근무조건]' 같은 칸 이름은 모집단위를 바꾸지 않는다. 그 줄은 위의 모집단위에 딸린다
  *   (모든 칸을 대괄호로 적는 양식: '[모집분야] 영업', '[고용형태] 정규직'). 근무지의 '모집분야: …' 읽기와 같다.
  *   모집단위들 뒤에 붙은 공통 칸은 마지막 모집단위에 붙어 읽힌다.
@@ -232,12 +237,44 @@ const FORM_COLUMN = /형태$|^(?:채용|고용)구분$/;
  * 모집단위 이름인지 칸 이름인지는 SECTION_LABEL의 낱말로 가른다. 목록에 없는 칸 이름은 모집단위로 읽힌다.
  * 그때는 두 칸의 형태가 어긋나도 ②가 아니라 ④가 된다(놓치는 ②). 틀린 ②보다 낫다고 보았다.
  */
-function bracketUnitLookup(source: string): (quote: string) => string[] {
+function bracketUnitLookup(source: string, titles: readonly string[] = []): (quote: string) => string[] {
+  const lines = source.split(/\r?\n/).map((raw) => ({ raw, line: collapseSpace(raw) }));
+
+  // 먼저 대괄호 표제를 모두 읽어, 어느 것이 모집단위 이름인지 가린다.
+  const headings = lines.map(({ line }) => {
+    const heading = BRACKET_HEADING.exec(line);
+    if (!heading) return undefined;
+    const name = heading[1].replace(/\s/g, "");
+    return { line, name, shown: collapseSpace(heading[1]), rest: heading[2].trim(), role: ROLE_LABEL.test(name) };
+  });
+  const found = headings.flatMap((heading) => (heading ? [heading] : []));
+  // '[모집분야] 영업'처럼 칸 이름으로 모집단위를 알리는 글이면, 다른 대괄호는 모두 칸 이름이다 ('[근무지역] 서울').
+  // 값 없이 '[모집분야]'만 한 번 적힌 것은 모집분야를 늘어놓는 칸의 제목이라 세지 않는다.
+  const roleLabels = found.filter((heading) => heading.role);
+  const declared = roleLabels.some((heading) => heading.rest !== "") || roleLabels.length >= 2;
+  // 제목 줄의 '[회사명] … 채용'은 모집단위가 아니다. AI가 제목이라고 옮긴 줄이거나, 글의 첫 줄이고 '채용'·'모집' 같은 말이 뒤따를 때다.
+  // 다만 '[영업] 영업직 모집', '[개발] 개발직 모집'처럼 같은 모양의 줄이 또 있으면 첫 줄도 모집단위 줄이다.
+  const firstLine = lines.find(({ line }) => line !== "")?.line;
+  const announcing = found.filter((heading) => TITLE_WORD.test(heading.rest));
+  const isTitle = (heading: (typeof found)[number]) =>
+    heading.rest !== "" &&
+    (titles.some((title) => heading.line.includes(title) || title.includes(heading.line)) ||
+      (heading.line === firstLine && announcing.length === 1 && TITLE_WORD.test(heading.rest)));
+  const candidates = found.filter((heading) => !heading.role && !SECTION_LABEL.test(heading.name) && !isTitle(heading));
+  const count = new Map<string, number>();
+  for (const { name } of candidates) count.set(name, (count.get(name) ?? 0) + 1);
+  // 한 번만 나오는 이름이 둘 이상이면 그것들이 모집단위이고, 되풀이되는 이름은 모집단위마다 적은 칸 이름이다
+  // ('[영업]', '[개발]' 아래마다 '[근무지역]'). 모든 이름이 되풀이되면 칸마다 모집단위를 다시 적은 글이다
+  // ('[담당업무]' 아래 [영업]·[개발], '[근무조건]' 아래 [영업]·[개발]).
+  const unique = [...count.values()].filter((times) => times === 1).length;
+  const unitNames = new Set(
+    declared ? [] : candidates.filter(({ name }) => unique < 2 || count.get(name) === 1).map(({ name }) => name),
+  );
+
   let unit = "";
   let nameOnNextLine = false; // '[모집분야]'만 적힌 줄 다음 줄이 모집단위 이름이다
   let table: { roleColumn: number; columns: number } | undefined; // 읽고 있는 표
-  const rows = source.split(/\r?\n/).map((raw): { line: string; unit: string; cells?: string[] } => {
-    const line = collapseSpace(raw);
+  const rows = lines.map(({ raw, line }, index): { line: string; unit: string; cells?: string[] } => {
     const cells = raw.trim().replace(/^\||\|$/g, "").split(/\||\t/).map(collapseSpace);
     if (line !== "" && cells.length > 1) {
       const names = cells.map((cell) => cell.replace(/\s/g, ""));
@@ -253,16 +290,14 @@ function bracketUnitLookup(source: string): (quote: string) => string[] {
     } else if (line !== "") {
       table = undefined; // 칸으로 나누지 않은 줄이 나오면 표가 끝난 것이다
     }
-    const heading = BRACKET_HEADING.exec(line);
+    const heading = headings[index];
     if (heading) {
-      const name = heading[1].replace(/\s/g, "");
-      const rest = heading[2].trim();
       nameOnNextLine = false;
-      if (ROLE_LABEL.test(name)) {
-        unit = rest;
-        nameOnNextLine = rest === "";
-      } else if (!SECTION_LABEL.test(name)) {
-        unit = collapseSpace(heading[1]);
+      if (heading.role && declared) {
+        unit = heading.rest;
+        nameOnNextLine = heading.rest === "";
+      } else if (unitNames.has(heading.name) && !isTitle(heading)) {
+        unit = heading.shown;
       }
     } else if (nameOnNextLine && line !== "") {
       unit = line;
@@ -272,7 +307,9 @@ function bracketUnitLookup(source: string): (quote: string) => string[] {
   });
   return (quote) => {
     const units = new Set(linesQuoting(rows, quote).map((row) => row.unit));
-    return [...units].filter((unit) => unit !== "").map((unit) => `bracket:${unit}`);
+    // '모집분야: 영업'으로 적은 모집단위와 같은 열쇠를 쓴다(location-role.ts의 roleKey). 기준 공고는 '모집분야: 영업',
+    // 두 번째 게시본은 '[영업]'으로 적어도 같은 자리로 센다.
+    return [...units].filter((unit) => unit !== "").map((unit) => `role:${JSON.stringify(unit)}`);
   };
 }
 
@@ -300,9 +337,11 @@ function employmentWithinUnits(marks: EmploymentMark[], texts: SourceTexts, verd
     [SOURCE_NAMES.posting, locationRoleLookup(texts.posting, new Set())],
     [SOURCE_NAMES.comparison, locationRoleLookup(texts.comparison ?? "", new Set())],
   ]);
+  const titlesOf = (sourceName: string) =>
+    marks.filter((mark) => mark.sourceName === sourceName && mark.where.endsWith("제목")).map((mark) => mark.text);
   const brackets = new Map([
-    [SOURCE_NAMES.posting, bracketUnitLookup(texts.posting)],
-    [SOURCE_NAMES.comparison, bracketUnitLookup(texts.comparison ?? "")],
+    [SOURCE_NAMES.posting, bracketUnitLookup(texts.posting, titlesOf(SOURCE_NAMES.posting))],
+    [SOURCE_NAMES.comparison, bracketUnitLookup(texts.comparison ?? "", titlesOf(SOURCE_NAMES.comparison))],
   ]);
   const stated = marks.filter((mark) => mark.value !== "표기없음");
   /** 이 표기가 적힌 모집단위들. 제목과 모집단위 밖의 문장은 빈 목록이다. */
@@ -734,11 +773,12 @@ const NOT_A_PERSON_OR_CASE = "(?!\\s*(?:자|시|한|할|하신))";
  * 지역 이름 바로 뒤에 오면 '그곳이 아니다'라는 말 ('서울 아님', '서울 근무는 불가', '서울 지역은 제외').
  * 이름과 이 말 사이에는 '지역', '근무'와 조사만 올 수 있다. 다른 말이 끼면 그 지역을 빼는 말로 읽지 않는다.
  * '부산 해운대구 (기숙사 없음)', '부산 해운대구 주차 불가'의 '없음'·'불가'는 부산을 빼는 말이 아니다.
+ * '부산 근무 불가피'의 '불가'도 아니다. 그 지역에서 꼭 일한다는 말이다.
  * 빼는 말인지 알 수 없으면 그 지역이 적힌 것으로 센다. 틀린 ②보다 ④가 낫기 때문이다.
  */
 const RULED_OUT = new RegExp(
   "^\\s*(?:지역\\s*)?(?:근무\\s*)?(?:은|는|이|가|도)?\\s*(?:근무\\s*(?:은|는|가)?\\s*)?" +
-    `(?:아님|아닙니다|아니며|아니고|아니라|제외|불가능${NOT_A_PERSON_OR_CASE}|불가(?!능)${NOT_A_PERSON_OR_CASE}|없음|없습니다|안\\s*됨|안\\s*됩니다)`,
+    `(?:아님|아닙니다|아니며|아니고|아니라|제외|불가능${NOT_A_PERSON_OR_CASE}|불가(?![능피])${NOT_A_PERSON_OR_CASE}|없음|없습니다|안\\s*됨|안\\s*됩니다)`,
 );
 
 /**
