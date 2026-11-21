@@ -562,6 +562,12 @@ export function verifyEmployment(
   return { marks: withoutRepeatedMarks(withoutInternDescriptions(withListedForms(marks), dropped)), dropped };
 }
 
+/**
+ * 마디에 이런 말이 있으면 그 마디의 형태 말은 지금 뽑는 자리의 형태가 아니다
+ * ('인턴 경험자 우대', '정규직과 동일한 복지', '계약직 근무 경력 인정').
+ */
+const NOT_THIS_POSITION = /우대|경험|경력|출신|수료|이력|가점|선호|우선|동일|대우|수준/;
+
 /** 코드가 문장에서 직접 읽는 형태 (가리키는 말이 정해져 있는 것) */
 const READABLE_FORMS: readonly EmploymentValue[] = ["정규직", "무기계약직", "인턴", "계약직", "비정규직"];
 
@@ -572,6 +578,7 @@ const READABLE_FORMS: readonly EmploymentValue[] = ["정규직", "무기계약�
  * - 나열하는 말(쉼표, 빗금, 및, 또는 등)로 나눈 마디마다 형태를 읽고, 한 마디에 한 형태만 적혀 있을 때만 센다.
  * - 괄호 안의 말은 앞말의 설명으로 보고 읽지 않는다 ('계약직(정규직 전환 가능)', '인턴(기간제근로자)', '비정규직(계약직)').
  * - 서로 다른 마디에 서로 다른 형태가 둘 이상 있을 때만 목록으로 본다. '정규직, 수습 3개월'은 목록이 아니다.
+ * - '우대', '경험', '동일' 같은 말이 든 마디는 읽지 않는다 ('정규직, 인턴 경험자 우대'는 정규직 한 가지다).
  */
 function withListedForms(marks: EmploymentMark[]): EmploymentMark[] {
   const result = [...marks];
@@ -584,6 +591,7 @@ function withListedForms(marks: EmploymentMark[]): EmploymentMark[] {
     const parts = mark.text.replace(/\([^()]*\)|\[[^[\]]*\]/g, " ").split(LIST_SEPARATOR);
     const listed = new Set(
       parts.flatMap((part) => {
+        if (NOT_THIS_POSITION.test(part)) return [];
         const forms = READABLE_FORMS.filter((form) => statesForm(form, part));
         return forms.length === 1 ? forms : [];
       }),
