@@ -102,7 +102,8 @@ function judge(
   }
   const { marks: verified, dropped } = verifyLocation(candidates, texts, input.asOf);
   // 제목에 적힌 채용설명회·박람회 장소는 근무지 표기가 아니다 (11-21 통화). 다른 문장과 견주지 않는다.
-  const verifiedMarks = verified.filter((mark) => !isEventPlaceTitle(mark));
+  // 한 낱말 '전남광주'를 AI가 '전남'과 '광주'로 나눠 답한 것은 한 곳으로 합친다 (실제 공고 30건에서 찾음).
+  const verifiedMarks = mergeSplitSidoName(verified.filter((mark) => !isEventPlaceTitle(mark)));
   const facts = input.facts ?? [];
   const postingRole = locationRoleLookup(texts.posting);
   const comparisonRole = locationRoleLookup(texts.comparison ?? "");
@@ -427,6 +428,39 @@ function placesListed(
 /** 제목 칸의 표기인지. AI가 '근무지: …' 줄을 제목으로 분류한 것은 제목으로 보지 않는다. */
 function isTitleMark(mark: LocationMark): boolean {
   return mark.where.endsWith("제목") && !/^근무(?:지|\s*장소|처)\s*[:：]/.test(mark.text);
+}
+
+/** 2026-07-01에 생긴 시·도(전남광주통합특별시)의 줄임 이름. 공공기관 채용정보의 근무지 칸에 이렇게 적힌다. */
+const MERGED_SIDO = "전남광주";
+
+/** '전남광주'가 붙어 적힌 문장에서 시·군·구 없이 그 이름(또는 그 반쪽인 '전남'·'광주')만 읽은 표기인지 */
+function readsMergedSidoOnly(mark: LocationMark): boolean {
+  if (!mark.text.includes(MERGED_SIDO) || mark.sigungu?.trim()) return false;
+  const sido = mark.sido === undefined ? undefined : normalizeSido(mark.sido);
+  return sido === "전남" || sido === "광주" || sido === MERGED_SIDO;
+}
+
+/**
+ * 한 낱말 '전남광주'를 AI가 '전남'과 '광주' 두 곳으로 나눠 답한 것을 한 곳으로 합친다.
+ * 실제 공고 30건 가운데 4건이 근무지를 '전남광주'라고 적었고, AI는 그때마다 둘로 나눠 답했다.
+ * 그대로 두면 목록의 곳 수가 하나 늘고, 광주의 공식 사업장과 견줄 때 '전남은 목록에 없다'는 틀린 이유가 나온다.
+ * 같은 문장에서 나온 표기이고, 시·군·구가 없고, 문장에 '전남광주'가 붙어 적혀 있을 때만 합친다.
+ * '전남, 광주'처럼 따로 적은 두 이름과 '전남광주 나주시'처럼 시·군·구가 붙은 표기는 그대로 둔다.
+ */
+function mergeSplitSidoName(marks: LocationMark[]): LocationMark[] {
+  const kept = new Set<string>(); // 이미 한 곳으로 남긴 문장
+  const result: LocationMark[] = [];
+  for (const mark of marks) {
+    if (!readsMergedSidoOnly(mark)) {
+      result.push(mark);
+      continue;
+    }
+    const sentence = JSON.stringify([mark.sourceName, mark.text]);
+    if (kept.has(sentence)) continue;
+    kept.add(sentence);
+    result.push({ ...mark, sido: MERGED_SIDO });
+  }
+  return result;
 }
 
 /** 제목이 채용설명회·박람회·상담회를 알리는 글이면, 거기 적힌 지역은 행사 장소일 수 있어 근무지 표기로 쓰지 않는다. */
