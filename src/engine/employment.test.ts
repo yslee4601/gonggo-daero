@@ -332,10 +332,56 @@ describe("판정 규칙 C: 고용형태·전환 — '무기계약직' (11-21 두
     expect(verdict.code).toBe("CONFLICT");
   });
 
-  it.each(["정규직", "계약직", "인턴"] as const)("'무기계약직'과 '%s'도 ② 불일치다", (other) => {
+  // 아래 세 묶음은 11-22에 현준·Codex가 제안한 기준이다 (그 전에는 셋 다 ②였다). 두 사람이 정한 뒤에만 합친다.
+  it("제목은 '정규직', 고용형태 칸은 '무기계약직'이면 ①이고 첫 줄은 더 구체적인 '무기계약직'이다", () => {
     const verdict = judgeEmployment([
-      mark("제목", other, `${other} 채용 공고`),
+      mark("제목", "정규직", "정규직 직원 채용 공고"),
       mark("고용형태", "무기계약직", "무기계약직"),
+    ]);
+
+    expect(verdict.code).toBe("CONFIRMED");
+    expect(verdict.headline).toBe("무기계약직");
+    expect(verdict.reason).toBe(
+      "제목은 '정규직', 고용형태는 '무기계약직'입니다. 무기계약직은 기간을 정하지 않은 계약이어서 정규직으로도 적습니다. 두 표기가 서로 어긋난다고 보지 않았고, 고용형태는 더 구체적으로 적힌 무기계약직입니다. 공고 안의 표기끼리 비교한 결과이고, 공식 자료와 대조한 것은 아닙니다.",
+    );
+    expect(verdict.questions).toEqual(["무기계약직의 보수와 승진 기준은 일반 정규직과 같은가요?"]);
+    expect(texts(verdict)).toEqual(["정규직 직원 채용 공고", "무기계약직"]);
+  });
+
+  it.each(["계약직", "인턴"] as const)(
+    "'무기계약직'과 '%s'가 서로 다른 문장에 있으면 ②가 아니라 ④이고, 입사할 때의 형태를 묻는다",
+    (other) => {
+      const verdict = judgeEmployment([
+        mark("제목", other, `${other} 직원 채용 공고`),
+        mark("고용형태", "무기계약직", "무기계약직"),
+      ]);
+
+      expect(verdict.code).toBe("NO_EVIDENCE");
+      expect(verdict.headline).toBe("입사할 때의 고용형태를 확인해야 해요");
+      expect(verdict.reason).toBe(
+        `제목은 '${other}', 고용형태는 '무기계약직'입니다. 처음부터 무기계약직인지, ${other}으로 일한 뒤에 무기계약직이 되는지 공고만으로 알 수 없습니다.`,
+      );
+      expect(verdict.questions).toEqual(["입사할 때의 고용형태는 무엇이고, 무기계약직은 언제부터인가요?"]);
+      expect(texts(verdict)).toEqual([`${other} 직원 채용 공고`, "무기계약직"]);
+    },
+  );
+
+  it("'정규직'·'무기계약직'과 함께 '계약직'이 적혀 있으면, 정규직과 계약직이 어긋나므로 전과 같이 ②다", () => {
+    const verdict = judgeEmployment([
+      mark("제목", "정규직", "정규직 직원 채용 공고"),
+      mark("고용형태", "무기계약직", "무기계약직"),
+      mark("본문", "계약직", "본 채용은 1년 계약직입니다."),
+    ]);
+
+    expect(verdict.code).toBe("CONFLICT");
+    expect(verdict.questions).toEqual(["제목은 정규직, 본문은 계약직으로 되어 있는데, 실제 고용형태는 무엇인가요?"]);
+  });
+
+  it("'무기계약직'·'계약직'과 함께 '비정규직'이 적혀 있으면, 무기계약직과 비정규직이 어긋나므로 ②다 (11-21에 정한 것이 먼저다)", () => {
+    const verdict = judgeEmployment([
+      mark("제목", "계약직", "계약직 직원 채용 공고"),
+      mark("고용형태", "무기계약직", "무기계약직"),
+      mark("본문", "비정규직", "고용형태 구분: 비정규직"),
     ]);
 
     expect(verdict.code).toBe("CONFLICT");

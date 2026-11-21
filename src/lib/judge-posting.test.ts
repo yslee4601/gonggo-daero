@@ -3244,3 +3244,70 @@ describe("공고 판정 — 신입 조건의 모집단위 (두 사람이 정하�
     expect(verdict.code).toBe("CONFIRMED");
   });
 });
+
+describe("공고 판정 — '무기계약직'과 '계약직'·'인턴'이 따로 적힌 공고의 모집단위 (두 사람이 정하면 넣는 규칙. 11-22)", () => {
+  const UNITS_REASON =
+    "고용형태가 모집단위마다 다르게 적혀 있습니다. 어느 형태가 지원할 모집단위에 적용되는지 공고만으로 확인할 수 없습니다.";
+  const STAGE_HEADLINE = "입사할 때의 고용형태를 확인해야 해요";
+  const form = (where: string, text: string, value: string) => ({ source: "posting", where, text, value, conversion: "" });
+  const judgeForms = async (lines: string[], candidates: unknown[]) =>
+    (await judgePosting({ posting: lines.join("\n"), condition: "employment", asOf: AS_OF }, { ask: fakeAsk(candidates) })).verdict;
+
+  it("한 모집단위는 무기계약직, 다른 모집단위는 인턴이면 '입사할 때의 형태'가 아니라 '모집단위마다 다르다'로 묻는다 (④)", async () => {
+    const verdict = await judgeForms(
+      ["2026년 직원 채용", "모집분야: 시설관리", "고용형태: 무기계약직", "모집분야: 사무보조", "고용형태: 체험형 인턴"],
+      [form("고용형태", "고용형태: 무기계약직", "무기계약직"), form("고용형태", "고용형태: 체험형 인턴", "인턴")],
+    );
+
+    expect(verdict.code).toBe("NO_EVIDENCE");
+    expect(verdict.reason).toBe(UNITS_REASON);
+  });
+
+  it("한 모집단위 안에 무기계약직과 인턴이 따로 적혀 있으면 그 두 줄로 입사할 때의 형태를 묻는다 (④)", async () => {
+    const verdict = await judgeForms(
+      ["2026년 직원 채용", "모집분야: 시설관리", "고용형태: 무기계약직", "비고: 인턴으로 3개월 근무", "모집분야: 사무보조", "고용형태: 무기계약직 (사무)"],
+      [
+        form("고용형태", "고용형태: 무기계약직", "무기계약직"),
+        form("본문", "비고: 인턴으로 3개월 근무", "인턴"),
+        form("고용형태", "고용형태: 무기계약직 (사무)", "무기계약직"),
+      ],
+    );
+
+    expect(verdict.code).toBe("NO_EVIDENCE");
+    expect(verdict.headline).toBe(STAGE_HEADLINE);
+    expect(verdict.evidence.map((item) => item.text)).toEqual(["고용형태: 무기계약직", "비고: 인턴으로 3개월 근무"]);
+  });
+
+  it("제목은 '인턴'인데 모든 모집단위가 무기계약직이면 입사할 때의 형태를 묻는다 (④)", async () => {
+    const title = "청년인턴 채용 공고";
+    const verdict = await judgeForms(
+      [title, "모집분야: 시설관리", "고용형태: 무기계약직 (시설)", "모집분야: 사무보조", "고용형태: 무기계약직 (사무)"],
+      [
+        form("제목", title, "인턴"),
+        form("고용형태", "고용형태: 무기계약직 (시설)", "무기계약직"),
+        form("고용형태", "고용형태: 무기계약직 (사무)", "무기계약직"),
+      ],
+    );
+
+    expect(verdict.code).toBe("NO_EVIDENCE");
+    expect(verdict.headline).toBe(STAGE_HEADLINE);
+  });
+
+  it("모집단위가 없으면 엔진의 판정 그대로다: 제목 '정규직' + 고용형태 '무기계약직'은 ①, 첫 줄은 '무기계약직'", async () => {
+    const title = "정규직 직원 채용 공고";
+    const verdict = await judgeForms([title, "고용형태: 무기계약직"], [form("제목", title, "정규직"), form("고용형태", "고용형태: 무기계약직", "무기계약직")]);
+
+    expect(verdict.code).toBe("CONFIRMED");
+    expect(verdict.headline).toBe("무기계약직");
+  });
+
+  it("한 모집단위는 정규직, 다른 모집단위는 무기계약직이면 함께 적힌 형태가 없어 ④다 (자리마다 형태가 다르다)", async () => {
+    const verdict = await judgeForms(
+      ["2026년 직원 채용", "모집분야: 일반직", "고용형태: 정규직", "모집분야: 공무직", "고용형태: 무기계약직"],
+      [form("고용형태", "고용형태: 정규직", "정규직"), form("고용형태", "고용형태: 무기계약직", "무기계약직")],
+    );
+
+    expect(verdict.code).toBe("NO_EVIDENCE");
+    expect(verdict.reason).toBe(UNITS_REASON);
+  });
+});

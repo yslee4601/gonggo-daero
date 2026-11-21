@@ -6,7 +6,7 @@
  * 서버에서만 부른다 (deps.ask가 실제 AI 호출이면 키가 필요하다).
  */
 import type { CompanyFact, Evidence, Verdict } from "@/types";
-import { judgeEmployment, type EmploymentMark } from "@/engine/employment";
+import { STAGE_HEADLINE, judgeEmployment, type EmploymentMark } from "@/engine/employment";
 import { judgeEntry, type EntryMark } from "@/engine/entry";
 import { withDirection, withTopic } from "@/engine/korean";
 import { judgeLocation } from "@/engine/location";
@@ -108,8 +108,9 @@ function judge(
   if (input.condition === "employment") {
     const { marks, dropped } = verifyEmployment(candidates, texts, input.asOf);
     const verdict = judgeEmployment(marks);
-    // 엔진이 표기끼리 견준 판정(①·②)은 모집단위를 가려 다시 본다. 표기가 없거나 한 문장의 목록인 ④는 그대로 둔다.
-    const compared = verdict.code === "CONFLICT" || verdict.code === "CONFIRMED";
+    // 엔진이 표기끼리 견준 판정(①·②, 그리고 '무기계약직'과 '계약직'·'인턴'이 따로 적힌 ④)은 모집단위를 가려 다시 본다.
+    // 표기가 없거나 한 문장의 목록인 ④는 그대로 둔다.
+    const compared = verdict.code === "CONFLICT" || verdict.code === "CONFIRMED" || apart(verdict);
     return { verdict: compared ? employmentWithinUnits(marks, texts, verdict) : verdict, dropped };
   }
   if (input.condition === "pay") {
@@ -416,22 +417,27 @@ function entryWithinUnits(marks: EntryMark[], texts: SourceTexts, verdict: Verdi
   };
 }
 
+/**
+ * 엔진이 '표기끼리 맞지 않는다'고 본 판정인가: 어긋난다(②), 또는 같은 시점의 형태인지 알 수 없다
+ * ('무기계약직'과 '계약직'·'인턴'이 따로 적힌 ④).
+ */
+function apart(verdict: Verdict): boolean {
+  return verdict.code === "CONFLICT" || verdict.headline === STAGE_HEADLINE;
+}
+
 function employmentWithinUnits(marks: EmploymentMark[], texts: SourceTexts, verdict: Verdict): Verdict {
   const stated = marks.filter((mark) => mark.value !== "표기없음");
   const { byUnit, outside } = marksByUnit(stated, marks, texts, FORM_COLUMN);
   const named = [...byUnit.keys()];
   if (named.length < 2) return verdict;
-  if (verdict.code === "CONFLICT") {
-    for (const unit of named) {
-      const within = judgeEmployment(byUnit.get(unit) ?? []);
-      if (within.code === "CONFLICT") return within;
-    }
+  if (apart(verdict)) {
+    // 한 모집단위 안에서 맞지 않는 표기가 있으면 그 표기들만 근거로 알린다. 어긋나는 것(②)을 먼저 본다.
+    const withins = named.map((unit) => judgeEmployment(byUnit.get(unit) ?? []));
+    const within = withins.find((item) => item.code === "CONFLICT") ?? withins.find(apart);
+    if (within) return within;
     // 제목처럼 모집단위 밖에 적힌 표기가 모든 모집단위의 표기와 어긋나면, 어느 모집단위에 지원해도 어긋난다.
     // 엔진의 ②를 그대로 낸다 (근무지의 '제목의 지역이 근무지 목록 어디와도 다르면 ②'와 같다).
-    if (
-      outside.length > 0 &&
-      named.every((unit) => judgeEmployment([...outside, ...(byUnit.get(unit) ?? [])]).code === "CONFLICT")
-    ) {
+    if (outside.length > 0 && named.every((unit) => apart(judgeEmployment([...outside, ...(byUnit.get(unit) ?? [])])))) {
       return verdict;
     }
   } else {
