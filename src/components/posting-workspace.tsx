@@ -1,8 +1,10 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { DemoPicker, DemoResults } from "./demo-results";
 import { JudgeResult } from "./judge-result";
+import { CompanySheet } from "./company-sheet";
+import { postingSamples } from "../../data/samples/postings";
 import {
   createLatestOnly,
   rejudgeIssue,
@@ -56,8 +58,8 @@ function ExamplePicker({ canLoad, onLoad }: { canLoad: boolean; onLoad: (example
     <details className="example-picker">
       <summary className="secondary-button">예시 공고</summary>
       <div className="example-menu">
-        <p>연습용 예시</p>
-        {examples.map((example) => (
+        <p>실제 채용공고 발췌</p>
+        {postingSamples.map((example) => (
           <button
             type="button"
             key={example.id}
@@ -126,6 +128,7 @@ function PostingEditor({
   onLoad: (example: Example) => void;
   issue?: string;
 }) {
+  const sample = postingSamples.find((item) => item.posting === draft.posting);
   return (
     <section className="posting-editor" aria-labelledby="posting-title">
       <div className="section-header">
@@ -150,6 +153,7 @@ function PostingEditor({
           <PostingField name="comparison" value={draft.comparison} onChange={onChange} />
         </div>
       </div>
+      {sample && <p className="section-hint sample-source"><a href={sample.url} target="_blank" rel="noreferrer">{sample.title} 원문</a> · 부분 발췌 · 수집 {sample.collectedOn} · {sample.status}</p>}
       <p id="privacy-hint" className="privacy-note">
         <span className="lock-icon" aria-hidden="true" />
         이름, 전화번호, 이메일 등 개인정보는 빼고 붙여넣어 주세요
@@ -244,6 +248,14 @@ export function PostingWorkspace() {
   const [comparisonOpen, setComparisonOpen] = useState(false);
   const [step, setStep] = useState<1 | 2>(1);
   const [judging, setJudging] = useState(false);
+  const inFlight = useRef(false);
+  const [retryAt, setRetryAt] = useState(0);
+  useEffect(() => {
+    if (!retryAt) return;
+    const timer = window.setTimeout(() => setRetryAt(0), Math.max(0, retryAt - Date.now()));
+    return () => window.clearTimeout(timer);
+  }, [retryAt]);
+  const retryNotice = retryAt ? `요청 한도에 도달했어요. ${new Date(retryAt).toLocaleTimeString("ko-KR")}부터 다시 시도할 수 있어요.` : undefined;
   const [judged, setJudged] = useState<Judged | null>(null);
   // 회사를 고르기 전에 받은 결과. '회사 다시 고르기'는 서버를 다시 부르지 않고 이 결과로 돌아간다.
   const [beforeChoice, setBeforeChoice] = useState<Judged | null>(null);
@@ -256,7 +268,6 @@ export function PostingWorkspace() {
   /** 기다리던 판정을 버린다. 입력이나 화면이 바뀔 때마다 부른다. */
   function dropPending() {
     pending.cancel();
-    setJudging(false);
   }
 
   const selectedView = views.find((option) => option.id === view) ?? views[0];
@@ -268,6 +279,7 @@ export function PostingWorkspace() {
   const draftScenario = demoScenarios.find((item) =>
     item.exampleId === currentExample?.id && item.condition === draft.condition
   );
+  const sample = postingSamples.find((item) => item.posting === draft.posting);
   const guided = view === "guided";
   const firstStep = guided && step === 1;
 
@@ -342,14 +354,20 @@ export function PostingWorkspace() {
    * 실패 안내는 입력 화면에서 불렀으면 단추 위에, 결과 화면에서 불렀으면(회사 고르기) 결과 화면 안에 보여 준다.
    */
   async function judge(input: JudgeDraft, from: "form" | "result" = "form") {
-    if (judging) return;
+    if (inFlight.current || retryAt > Date.now()) return;
+    inFlight.current = true;
     const ticket = pending.start();
     setJudging(true);
     setResultIssue(undefined);
     const outcome = await requestJudgement(input);
+    inFlight.current = false;
+    setJudging(false);
+    if (!outcome.ok && outcome.retryAfterMs) {
+      setRetryAt(Date.now() + outcome.retryAfterMs);
+      return;
+    }
     // 기다리는 동안 입력이나 화면이 바뀌었으면 이 답(판정이든 실패 안내든)을 쓰지 않는다.
     if (!pending.isCurrent(ticket)) return;
-    setJudging(false);
     if (from === "result") {
       // 다시 받지 못했으면(요청 실패, AI가 공고를 읽지 못함) 이미 보여 준 판정을 지우지 않는다.
       const issue = rejudgeIssue(outcome);
@@ -446,14 +464,16 @@ export function PostingWorkspace() {
               <DemoPicker selected={scenario.code} onChange={setScenarioId} />
               <DemoResults key={scenario.code} verdict={scenario}
                 subtitle={examples.find((example) => example.id === scenario.exampleId)?.title} />
+              <CompanySheet verdict={scenario} title="연습용 가상 공고" postingDateLabel="예시 공고 기준일" />
             </section>
           ) : judged ? (
             <JudgeResult
               verdict={judged.verdict}
               notes={judged.notes}
+              sample={sample}
               onChooseCompany={chooseCompany}
-              busy={judging}
-              error={resultIssue}
+              busy={judging || Boolean(retryAt)}
+              error={retryNotice ?? resultIssue}
             />
           ) : (
             <form className="posting-form" method="post" noValidate onSubmit={submit}>
@@ -462,7 +482,7 @@ export function PostingWorkspace() {
                   draft={draft}
                   compare={view === "compare"}
                   expanded={comparisonOpen}
-                  canLoadExample={Boolean(currentExample) || (!draft.posting.trim() && !draft.comparison.trim())}
+                  canLoadExample={Boolean(currentExample || (sample && !draft.comparison.trim())) || (!draft.posting.trim() && !draft.comparison.trim())}
                   onToggle={() => setComparisonOpen(!comparisonOpen)}
                   onChange={updateText}
                   onLoad={loadExample}
@@ -476,12 +496,12 @@ export function PostingWorkspace() {
                   setIssues((current) => ({ ...current, condition: undefined, submit: undefined }));
                 }} />
               )}
-              {issues.submit && <p className="field-error" role="alert">{issues.submit}</p>}
+              {(retryNotice || issues.submit) && <p className="field-error" role="alert">{retryNotice ?? issues.submit}</p>}
               <div className="form-actions">
                 {guided && step === 2 && (
                   <button type="button" className="secondary-button" onClick={() => moveToStep(1)}>이전 단계</button>
                 )}
-                <button type="submit" className="primary-button" disabled={judging} aria-busy={judging}>
+                <button type="submit" className="primary-button" disabled={!firstStep && !draftScenario && (judging || Boolean(retryAt))} aria-busy={judging}>
                   {firstStep ? "조건 선택으로"
                     : draftScenario ? "예시 판정 보기"
                     : judging ? "판정하는 중…" : "판정 보기"}
