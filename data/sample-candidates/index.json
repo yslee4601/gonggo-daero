@@ -1,0 +1,102 @@
+{
+  "status": "사람 확인 전 · 연락처 없는 부분 발췌 · 앱 미연결",
+  "samples": [
+    {
+      "id": "fadu-product-enablement",
+      "companyId": "fadu",
+      "sourceId": "fadu-posting",
+      "status": "관찰일 접근 · 접수 마감일 미확인",
+      "closedOn": null,
+      "title": "SSD Product Enablement",
+      "limitations": [
+        "원문 전체가 아닌 경력·근무지 일부 발췌. 전체 본문을 확인할 때 우대사항과 자격 요건을 구분.",
+        "직원 평균급여 119백만원은 이 포지션의 제시 연봉이 아님."
+      ],
+      "sourceName": "파두 공식 채용공고 SSD Product Enablement",
+      "sourceUrl": "https://careers.fadu.io/ko/o/165374",
+      "observedOn": "2026-11-20",
+      "humanCheckedBy": "",
+      "humanCheckedOn": "",
+      "file": "fadu-product-enablement.txt",
+      "quotes": [
+        {
+          "where": "경력사항",
+          "text": "경력 무관"
+        },
+        {
+          "where": "자격 요건",
+          "text": "신입 또는 경력 10년 이내"
+        },
+        {
+          "where": "근무지",
+          "text": "FADU 본사 서울특별시 강남구 학동로 343, 16-18F"
+        }
+      ]
+    },
+    {
+      "id": "pha-radar-software",
+      "companyId": "pha",
+      "sourceId": "pha-posting",
+      "status": "관찰일 접근 · 마감 시각 시간대 재확인 필요",
+      "closedOn": "2026-11-22",
+      "title": "[피에이치에이] 레이더 S/W개발 경력 수시채용",
+      "limitations": [
+        "원문 전체가 아닌 페이지의 기본 정보 발췌.",
+        "본사(대구 달서구)와 공고의 수원연구소는 다른 곳. 수원을 공식 사업장 목록에서 별도로 대조하지 못했으므로 본사 주소만으로 불일치라고 하지 않음."
+      ],
+      "sourceName": "피에이치에이 공식 채용공고 레이더 S/W개발 경력 수시채용",
+      "sourceUrl": "https://phcgroup.career.greetinghr.com/ko/o/243629",
+      "observedOn": "2026-11-20",
+      "humanCheckedBy": "",
+      "humanCheckedOn": "",
+      "file": "pha-radar-software.txt",
+      "quotes": [
+        {
+          "where": "경력사항",
+          "text": "경력 3년 이상"
+        },
+        {
+          "where": "고용형태",
+          "text": "정규직"
+        },
+        {
+          "where": "근무지",
+          "text": "PHA 수원연구소 대한민국 경기도 수원시 영통구 광교로 156, 광교비즈니스센터 8층"
+        }
+      ]
+    },
+    {
+      "id": "kospo-2026-intern",
+      "companyId": "kospo",
+      "sourceId": "kospo-posting",
+      "status": "접수 마감된 과거 공고 · 지원 안내용 아님",
+      "closedOn": "2026-11-11",
+      "title": "한국남부발전(주) 2026년 하반기 체험형인턴 채용공고",
+      "limitations": [
+        "JOB-ALIO 공고 기본 정보의 발췌. 여러 모집단위를 합쳐 하나의 직무로 판정하지 않음.",
+        "보수의 신입/평균 링크는 일반 ALIO 공시 연결이며 인턴 급여 표기가 아님.",
+        "박람회 현장 모집과 같은 공고라고 간주하지 않음."
+      ],
+      "sourceName": "한국남부발전(주) 2026년 하반기 체험형인턴 채용공고",
+      "sourceUrl": "https://job.alio.go.kr/recruitview.do?idx=306325",
+      "observedOn": "2026-11-20",
+      "humanCheckedBy": "",
+      "humanCheckedOn": "",
+      "file": "kospo-2026-intern.txt",
+      "quotes": [
+        {
+          "where": "채용구분",
+          "text": "신입"
+        },
+        {
+          "where": "고용형태",
+          "text": "청년인턴(체험형)"
+        },
+        {
+          "where": "근무지",
+          "text": "인천,부산,강원,경북,경남,제주,세종"
+        }
+      ]
+    }
+  ]
+}

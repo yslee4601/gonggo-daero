@@ -1,0 +1,26 @@
+{
+  "id": "kospo",
+  "name": "한국남부발전",
+  "aliases": [
+    "한국남부발전(주)"
+  ],
+  "lookalikes": [],
+  "type": "공공기관",
+  "fair": {
+    "booth": true,
+    "interview": false,
+    "online": false
+  },
+  "facts": [
+    {
+      "key": "hq_address",
+      "value": "부산광역시 남구 문현금융로 40 부산국제금융센터",
+      "level": "official",
+      "sourceName": "한국남부발전 ALIO 기관별 공시",
+      "sourceUrl": "https://www.alio.go.kr/organ/organDisclosureDtl.do?apbaId=C0043",
+      "asOf": "2026-11-20",
+      "checkedBy": "예소",
+      "checkedOn": "2026-11-21"
+    }
+  ]
+}
