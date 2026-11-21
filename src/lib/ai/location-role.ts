@@ -1,82 +1,79 @@
 import { collapseSpace } from "./verify";
 
-const ROLE_FIELD = /^(?:모집\s*(?:단위|분야|직무)|직무|채용\s*분야)$/;
-const ROLE_HEADING = /^(모집\s*(?:단위|분야|직무)|직무|채용\s*분야)\s*[:：]\s*(.+)$/;
+const ROLE_FIELD = /^(?:모집\s*(단위|분야|직무)|채용\s*(분야)|(직무))$/;
 const WORKPLACE = /^근무(?:지(?:역)?|\s*장소|처)/;
 const SECTION = /^(?:근무\s*(?:조건|환경|장소|지역|지)|모집\s*요강|담당\s*업무|지원\s*자격|복리\s*후생)$/;
 
-function roleKey(fields: [string, string][]) {
-  // 속성 하나만 쓰는 두 게시본은 예전처럼 같은 직무명을 대조한다.
-  // 단위·분야·직무를 함께 쓰면 어느 하나의 값이라도 다른 자리를 구분한다.
-  const identity = fields.length === 1 ? fields[0][1] : fields.sort(([a], [b]) => a.localeCompare(b));
-  return `role:${JSON.stringify(identity)}`;
+type Unit = { fields: Map<string, string>; tags: Set<string> };
+
+function roleKey(unit: Unit) {
+  const fields = [...unit.fields].sort(([a], [b]) => a.localeCompare(b));
+  // 한 속성만 적은 두 양식은 기존처럼 이름을 비교한다. 여러 속성은 모두 일치해야 한다.
+  return "role:" + JSON.stringify(fields.length === 1 ? fields[0][1] : fields);
 }
 
-// 명시된 모집단위 이름과 용도를 모르는 대괄호 표제를 구분한다.
-// 같은 [신입] 표제가 두 번 나와도 같은 채용 자리의 근거가 되지 않는다.
 export function locationRoleLookup(source: string) {
-  const lines = source.split(/\r?\n/);
-  const namedRoles = new Set<string>();
+  const units: Unit[] = [];
+  let unit: Unit | undefined;
+  let tag = "";
   let roleColumns: { key: string; index: number }[] = [];
   let placeColumn = -1;
-  let heading = "";
-  const fields = new Map<string, string>();
-  function applyRoleFields() {
-    if (!fields.size) return;
-    // 연속된 '모집분야: 신입 공채'와 '직무: 개발'은 같은 자리의 속성이다.
-    heading = roleKey([...fields]);
-    namedRoles.add(heading);
-    fields.clear();
+  function newUnit() {
+    const next: Unit = { fields: new Map(), tags: new Set() };
+    units.push(next);
+    return next;
   }
-  const rows = lines.map((raw) => {
+  const rows = source.split(/\r?\n/).map((raw) => {
     const line = collapseSpace(raw);
-    if (!line) return { line, role: "" };
     const cells = raw.trim().replace(/^\||\|$/g, "").split(/\||\t/).map(collapseSpace);
-    const field = cells.length === 1 && ROLE_HEADING.exec(line);
-    if (field) {
-      const key = field[1].slice(-2);
-      if (fields.has(key)) applyRoleFields();
-      fields.set(key, field[2]);
-      roleColumns = [];
-      placeColumn = -1;
-      return { line, role: "" };
-    }
-    applyRoleFields();
-    let role = "";
+    let rowUnit = unit;
+    let rowTag = tag;
     let workplaceCell = "";
-    if (cells.length > 1) {
-      heading = "";
+    if (line && cells.length > 1) {
       const headers = cells.flatMap((cell, index) => ROLE_FIELD.test(cell) ? [{ key: cell.slice(-2), index }] : []);
       if (headers.length) {
         roleColumns = headers;
         placeColumn = cells.findIndex((cell) => WORKPLACE.test(cell));
-      } else if (cells[placeColumn] && !cells.every((cell) => /^:?-{3,}:?$/.test(cell))) {
-        const values = roleColumns.map(({ key, index }): [string, string] => [key, cells[index]]);
-        if (values.length && values.every(([, value]) => value)) {
-          role = roleKey(values);
-          namedRoles.add(role);
+      } else if (roleColumns.length && cells[placeColumn] && !cells.every((cell) => /^:?-{3,}:?$/.test(cell))) {
+        if (roleColumns.every(({ index }) => cells[index])) {
+          rowUnit = newUnit();
+          for (const { key, index } of roleColumns) rowUnit.fields.set(key, cells[index]);
+          rowTag = "";
           workplaceCell = cells[placeColumn];
         }
       }
-    } else {
+    } else if (line) {
       roleColumns = [];
       placeColumn = -1;
+      const field = /^([^:：]+)[:：]\s*(.+)$/.exec(line);
+      const name = field?.[1].trim();
       const bracket = /^\[([^\]]+)\]\s*(.*)$/.exec(line);
-      const section = bracket && SECTION.test(bracket[1].trim());
-      if (section && !bracket[2]) return { line, role: "" };
-      if (bracket && !section && (!bracket[2] || WORKPLACE.test(bracket[2]))) {
-        heading = `tag:${bracket[1]}`;
-        if (bracket[2]) role = heading;
-      } else {
-        role = heading;
+      if (field && name && ROLE_FIELD.test(name)) {
+        const key = name.slice(-2);
+        // 같은 종류의 속성이 다시 시작되면 새 단위다. 고용형태·담당업무 등은 경계가 아니다.
+        if (!unit || unit.fields.has(key)) unit = newUnit();
+        unit.fields.set(key, field[2]);
+        rowUnit = unit;
+        rowTag = tag = "";
+      } else if (bracket && !SECTION.test(bracket[1].trim()) && (!bracket[2] || WORKPLACE.test(bracket[2]))) {
+        rowTag = tag = bracket[1].trim();
+        unit?.tags.add(tag);
       }
-      if (role && WORKPLACE.test(bracket?.[2] ?? line)) namedRoles.add(role);
     }
-    return { line, role, workplaceCell };
+    return { line, unit: rowUnit, tag: rowTag, workplaceCell };
   });
-  applyRoleFields();
+
+  const namedRoles = new Set(units.map(roleKey));
+  const locatedRows = rows.map((row) => {
+    const parent = row.unit ? roleKey(row.unit) : "";
+    // 한 모집단위 안의 대괄호 표제 하나는 별도 모집단위의 증거가 아니다.
+    const separateTag = row.tag && (!row.unit || row.unit.tags.size > 1);
+    const role = separateTag ? "tag:" + JSON.stringify([parent, row.tag]) : parent;
+    if (separateTag && WORKPLACE.test(row.line.replace(/^\[[^\]]+\]\s*/, ""))) namedRoles.add(role);
+    return { ...row, role };
+  });
   function contextFor(quote: string) {
-    const matches = rows.filter(({ line }) => line.includes(quote));
+    const matches = locatedRows.filter(({ line }) => line.includes(quote));
     const roles = new Set(matches.map(({ role }) => role));
     const row = matches.length === 1 ? matches[0] : undefined;
     return {
