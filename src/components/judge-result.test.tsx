@@ -173,7 +173,8 @@ const choose = () => {};
 
 /** 회사 고르기에 쓰는 단추 태그만 뽑는다 (판정 카드의 '질문 복사' 단추는 뺀다). */
 function buttons(html: string): string[] {
-  return (html.match(/<button[^>]*>[^<]*<\/button>/g) ?? []).filter((tag) => !tag.includes("질문 복사"));
+  const choices = html.split('<article class="company-sheet"')[0];
+  return (choices.match(/<button[^>]*>[^<]*<\/button>/g) ?? []).filter((tag) => !tag.includes("질문 복사"));
 }
 
 describe("판정 결과 화면 — 회사 고르기", () => {

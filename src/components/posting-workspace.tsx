@@ -3,6 +3,7 @@
 import { useState, type FormEvent } from "react";
 import { DemoPicker, DemoResults } from "./demo-results";
 import { JudgeResult } from "./judge-result";
+import { CompanySheet } from "./company-sheet";
 import {
   createLatestOnly,
   rejudgeIssue,
@@ -446,6 +447,7 @@ export function PostingWorkspace() {
               <DemoPicker selected={scenario.code} onChange={setScenarioId} />
               <DemoResults key={scenario.code} verdict={scenario}
                 subtitle={examples.find((example) => example.id === scenario.exampleId)?.title} />
+              <CompanySheet verdict={scenario} title="연습용 가상 공고" />
             </section>
           ) : judged ? (
             <JudgeResult
