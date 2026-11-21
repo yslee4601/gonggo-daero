@@ -52,6 +52,14 @@ function fakeFetch(status: number, body: unknown, calls: Call[] = []) {
 }
 
 describe("화면에서 판정 요청하기", () => {
+  it.each([["13", 13_000], [null, 60_000], ["invalid", 60_000]])(
+    "방화벽의 HTML 429에도 대기 시간을 전달한다 (%s)", async (header, expected) => {
+      const headers = new Headers();
+      if (typeof header === "string") headers.set("retry-after", header);
+      const outcome = await requestJudgement(draft, async () => new Response("Too many requests", { status: 429, headers }));
+      expect(outcome).toMatchObject({ ok: false, retryAfterMs: expected });
+    },
+  );
   it("공고와 조건을 JSON으로 /api/judge에 POST한다", async () => {
     const calls: Call[] = [];
     await requestJudgement(draft, fakeFetch(200, serverAnswer, calls));

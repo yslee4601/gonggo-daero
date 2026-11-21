@@ -1,0 +1,59 @@
+{
+  "id": "pha",
+  "name": "피에이치에이",
+  "aliases": [
+    "피에이치에이(주)",
+    "피에이치에이주식회사",
+    "PHA",
+    "평화정공"
+  ],
+  "lookalikes": [],
+  "type": "상장",
+  "fair": {
+    "booth": true,
+    "interview": false,
+    "online": false
+  },
+  "facts": [
+    {
+      "key": "founded_on",
+      "value": "1985-04-11",
+      "level": "official",
+      "sourceName": "피에이치에이 제41기 사업보고서 (2025년)",
+      "sourceUrl": "https://kind.krx.co.kr/external/2026/03/18/000288/20260318001559/11011.htm",
+      "asOf": "2025-12-31",
+      "checkedBy": "",
+      "checkedOn": ""
+    },
+    {
+      "key": "listed_market",
+      "value": "코스닥 (2001-12-11 상장)",
+      "level": "official",
+      "sourceName": "피에이치에이 제41기 사업보고서 (2025년)",
+      "sourceUrl": "https://kind.krx.co.kr/external/2026/03/18/000288/20260318001559/11011.htm",
+      "asOf": "2025-12-31",
+      "checkedBy": "",
+      "checkedOn": ""
+    },
+    {
+      "key": "avg_pay",
+      "value": "2025년 직원 1인 평균 급여액 85,000,000원 (원문 85백만원; 회사 전체 평균, 신입 초봉 아님)",
+      "level": "official",
+      "sourceName": "피에이치에이 제41기 사업보고서 (2025년)",
+      "sourceUrl": "https://kind.krx.co.kr/external/2026/03/18/000288/20260318001559/11011.htm",
+      "asOf": "2025-12-31",
+      "checkedBy": "",
+      "checkedOn": ""
+    },
+    {
+      "key": "employees",
+      "value": "직원 646명 (기간의 정함이 없는 근로자 645명, 기간제 1명; 소속 외 근로자 제외)",
+      "level": "official",
+      "sourceName": "피에이치에이 제41기 사업보고서 (2025년)",
+      "sourceUrl": "https://kind.krx.co.kr/external/2026/03/18/000288/20260318001559/11011.htm",
+      "asOf": "2025-12-31",
+      "checkedBy": "",
+      "checkedOn": ""
+    }
+  ]
+}
