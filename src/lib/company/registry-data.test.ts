@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { describeRegion, isSpecific, regionOfAddress } from "@/engine/region";
 import { judgePosting } from "@/lib/judge-posting";
@@ -138,4 +140,36 @@ describe("실린 회사 자료가 판정까지 흘러가는지", () => {
     expect(verdict.code).toBe("NO_EVIDENCE");
     expect(verdict.reason).toContain("확인된 공식 사업장 주소에서 찾지 못했습니다");
   });
+});
+
+describe("출처 목록의 사실별 연결 (검토에서 찾음: 주소를 옮긴 뒤 번호가 어긋나 있었다)", () => {
+  interface FactSource {
+    file?: string;
+    index: number;
+    key: string;
+  }
+  const root = join(__dirname, "../../..");
+  const readJson = (path: string) => JSON.parse(readFileSync(join(root, path), "utf8"));
+  const sources: { companies: { id: string; file: string; factSources: FactSource[] }[] } = readJson(
+    "docs/research/d1-sources.json",
+  );
+
+  it.each(sources.companies.map((company) => [company.id, company] as const))(
+    "%s: 연결마다 가리키는 파일의 그 자리에 그 항목이 있다",
+    (_id, company) => {
+      for (const link of company.factSources) {
+        const facts: { key: string }[] = readJson(link.file ?? company.file).facts;
+        expect(facts[link.index]?.key, `${link.file ?? company.file}의 facts[${link.index}]`).toBe(link.key);
+      }
+    },
+  );
+
+  it.each(sources.companies.map((company) => [company.id, company] as const))(
+    "%s: 수집안에 남은 사실마다 출처 연결이 하나씩 있다",
+    (_id, company) => {
+      const facts: { key: string }[] = readJson(company.file).facts;
+      const linked = company.factSources.filter((link) => link.file === undefined).map((link) => link.index);
+      expect([...linked].sort()).toEqual(facts.map((_fact, index) => index));
+    },
+  );
 });

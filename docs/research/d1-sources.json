@@ -267,27 +267,28 @@
       },
       "factSources": [
         {
+          "file": "data/companies/fadu.json",
           "index": 0,
           "key": "hq_address",
           "sourceId": "fadu-annual"
         },
         {
-          "index": 1,
+          "index": 0,
           "key": "founded_on",
           "sourceId": "fadu-annual"
         },
         {
-          "index": 2,
+          "index": 1,
           "key": "listed_market",
           "sourceId": "fadu-annual"
         },
         {
-          "index": 3,
+          "index": 2,
           "key": "avg_pay",
           "sourceId": "fadu-annual"
         },
         {
-          "index": 4,
+          "index": 3,
           "key": "employees",
           "sourceId": "fadu-annual"
         }
@@ -316,32 +317,34 @@
       },
       "factSources": [
         {
+          "file": "data/companies/finemtec.json",
           "index": 0,
           "key": "hq_address",
           "sourceId": "finemtec-annual"
         },
         {
+          "file": "data/companies/finemtec.json",
           "index": 1,
           "key": "site_address",
           "sourceId": "finemtec-office"
         },
         {
-          "index": 2,
+          "index": 0,
           "key": "founded_on",
           "sourceId": "finemtec-annual"
         },
         {
-          "index": 3,
+          "index": 1,
           "key": "listed_market",
           "sourceId": "finemtec-annual"
         },
         {
-          "index": 4,
+          "index": 2,
           "key": "avg_pay",
           "sourceId": "finemtec-annual"
         },
         {
-          "index": 5,
+          "index": 3,
           "key": "employees",
           "sourceId": "finemtec-annual"
         }
@@ -371,27 +374,28 @@
       },
       "factSources": [
         {
+          "file": "data/companies/pha.json",
           "index": 0,
           "key": "hq_address",
           "sourceId": "pha-annual"
         },
         {
-          "index": 1,
+          "index": 0,
           "key": "founded_on",
           "sourceId": "pha-annual"
         },
         {
-          "index": 2,
+          "index": 1,
           "key": "listed_market",
           "sourceId": "pha-annual"
         },
         {
-          "index": 3,
+          "index": 2,
           "key": "avg_pay",
           "sourceId": "pha-annual"
         },
         {
-          "index": 4,
+          "index": 3,
           "key": "employees",
           "sourceId": "pha-annual"
         }
@@ -420,27 +424,28 @@
       },
       "factSources": [
         {
+          "file": "data/companies/kospo.json",
           "index": 0,
           "key": "hq_address",
           "sourceId": "kospo-profile"
         },
         {
-          "index": 1,
+          "index": 0,
           "key": "founded_on",
           "sourceId": "kospo-profile"
         },
         {
-          "index": 2,
+          "index": 1,
           "key": "new_hire_pay",
           "sourceId": "kospo-pay"
         },
         {
-          "index": 3,
+          "index": 2,
           "key": "avg_pay",
           "sourceId": "kospo-pay"
         },
         {
-          "index": 4,
+          "index": 3,
           "key": "employees",
           "sourceId": "kospo-staff"
         }
@@ -469,27 +474,28 @@
       },
       "factSources": [
         {
+          "file": "data/companies/knf.json",
           "index": 0,
           "key": "hq_address",
           "sourceId": "knf-profile"
         },
         {
-          "index": 1,
+          "index": 0,
           "key": "founded_on",
           "sourceId": "knf-profile"
         },
         {
-          "index": 2,
+          "index": 1,
           "key": "new_hire_pay",
           "sourceId": "knf-pay"
         },
         {
-          "index": 3,
+          "index": 2,
           "key": "avg_pay",
           "sourceId": "knf-pay"
         },
         {
-          "index": 4,
+          "index": 3,
           "key": "employees",
           "sourceId": "knf-staff"
         }
@@ -518,27 +524,28 @@
       },
       "factSources": [
         {
+          "file": "data/companies/kiria.json",
           "index": 0,
           "key": "hq_address",
           "sourceId": "kiria-profile"
         },
         {
-          "index": 1,
+          "index": 0,
           "key": "founded_on",
           "sourceId": "kiria-profile"
         },
         {
-          "index": 2,
+          "index": 1,
           "key": "new_hire_pay",
           "sourceId": "kiria-pay"
         },
         {
-          "index": 3,
+          "index": 2,
           "key": "avg_pay",
           "sourceId": "kiria-pay"
         },
         {
-          "index": 4,
+          "index": 3,
           "key": "employees",
           "sourceId": "kiria-staff"
         }
