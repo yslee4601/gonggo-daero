@@ -652,6 +652,28 @@ describe("원문 일치 검사 — '무기계약직'은 문장에 그 말이 있
     expect(values([candidate(text, "무기계약직"), candidate(text, "무기계약직")])).toEqual(["무기계약직"]);
   });
 
+  it.each([["기준있음", "기준없음"], ["기준없음", "기준있음"]])(
+    "중복된 전환 답이 %s, %s이면 순서에 관계없이 기준을 묻는다",
+    (first, second) => {
+      const text = "계약직: 평가 후 정규직 전환";
+      const { marks } = verifyEmployment(
+        [first, second].map((conversion) => ({ source: "posting", where: "본문", text, value: "계약직", conversion })),
+        { posting: text }, AS_OF,
+      );
+      expect(marks.map((mark) => mark.conversion)).toEqual(["기준없음"]);
+    },
+  );
+
+  it.each([["계약직(정규직 전환 가능)", "기준없음"], ["정규직 전환 해당없음", "없음"]])(
+    "기준이 없는 원문 '%s'에는 AI가 기준있음이라고 해도 %s을 쓴다", (text, expected) => {
+      const { marks } = verifyEmployment(
+        [{ source: "posting", where: "본문", text, value: "표기없음", conversion: "기준있음" }],
+        { posting: text }, AS_OF,
+      );
+      expect(marks[0]?.conversion).toBe(expected);
+    },
+  );
+
   it("같은 문장을 전환 값만 다르게 두 번 옮겨도 표기는 하나만 남기고, 전환 값이 있는 쪽을 쓴다 (검토에서 찾음)", () => {
     const text = "고용형태: 계약직(정규직 전환 가능)";
     const { marks } = verifyEmployment(
@@ -795,6 +817,7 @@ describe("원문 일치 검사 — 전환이 없다고 적힌 문장 (실제 공
   it.each([
     ["계약직 (정규직 전환 가능, 단 평가 미달 시 전환 불가)", "기준있음"],
     ["인턴 (정규직 전환 시 결격사유 없는 자 우대)", "기준없음"],
+    ["계약직: 근무지 이탈시 정규직 전환 불가", "기준없음"],
     ["계약직 (별도 심사 없이 정규직 전환)", "기준있음"],
     ["인턴 6개월 근무 후 평가 80점 이상이면 정규직 전환", "기준있음"],
     ["계약직(정규직 전환 가능)", "기준없음"],

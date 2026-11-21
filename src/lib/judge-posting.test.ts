@@ -938,6 +938,27 @@ describe("공고 판정 — 고용형태·전환", () => {
   });
 
   describe("대괄호 표제로 나눈 모집단위 ('[영업]', '[개발]')", () => {
+    it("기준 공고는 '모집분야: 영업', 두 번째 게시본은 '[영업]'으로 적어도 이름이 같으면 같은 모집단위다 (② · #17 검토에서 찾음)", async () => {
+      const { verdict } = await judgePosting(
+        {
+          posting: ["직원 채용", "모집분야: 영업", "고용형태: 정규직 (영업)", "모집분야: 개발", "고용형태: 정규직 (개발)"].join("\n"),
+          comparison: ["[영업]", "고용형태: 계약직 (영업)", "[개발]", "고용형태: 계약직 (개발)"].join("\n"),
+          condition: "employment",
+          asOf: AS_OF,
+        },
+        {
+          ask: fakeAsk([
+            candidate("고용형태", "고용형태: 정규직 (영업)", "정규직"),
+            candidate("고용형태", "고용형태: 정규직 (개발)", "정규직"),
+            { ...candidate("고용형태", "고용형태: 계약직 (영업)", "계약직"), source: "comparison" },
+            { ...candidate("고용형태", "고용형태: 계약직 (개발)", "계약직"), source: "comparison" },
+          ]),
+        },
+      );
+
+      expect(verdict.code).toBe("CONFLICT");
+    });
+
     // 표제를 '모집분야: 영업'으로 적으면 ④인데 '[영업]'으로 적으면 ②가 나왔다 (Codex가 찾음. 11-22).
     // 정상적인 공고를 보고 회사가 말을 바꿨다고 읽히면 안 된다.
     const UNITS_REASON =
@@ -1650,6 +1671,16 @@ describe("공고 판정 — 근무지 칸에 여러 줄로 적힌 목록 (실제
       { ask: fakeAsk([first, second].map((text) => place("posting", "근무지", text, "경기", "성남시 분당구"))) },
     );
     expect(verdict.code).toBe("CONFIRMED");
+  });
+
+  it.each([1, 2])("같은 주소를 적은 직무가 %i개라도 주소가 빠진 직무가 있으면 ④다", async (count) => {
+    const text = "근무지: 경기 성남시 분당구";
+    const rows = ["개발", "설계"].slice(0, count).flatMap((role) => [`모집분야: ${role}`, text]);
+    const { verdict } = await judgePosting(
+      { posting: [...rows, "모집분야: 영업", "추후 안내"].join("\n"), condition: "location", asOf: AS_OF, facts: [HQ] },
+      { ask: fakeAsk([place("posting", "근무지", text, "경기", "성남시 분당구")]) },
+    );
+    expect(verdict.code).toBe("NO_EVIDENCE");
   });
 
   it("여러 직무에 반복된 인용문을 첫 직무에 임의 배정하지 않는다", async () => {

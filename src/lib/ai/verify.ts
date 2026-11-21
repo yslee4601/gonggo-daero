@@ -154,6 +154,8 @@ function hasCondition(text: string): boolean {
     const bare = match[0].replace(/(?:에는|에|는)$/, "");
     if (NOT_A_CONDITION.has(bare) || /(?:특별|광역|자치)시$/.test(bare)) continue;
     const at = match.index ?? 0;
+    // 근무지 뒤에 오는 행동은 지명이 아니다 (예: 근무지 이탈시).
+    if (/^(?:이탈|변경|이동)시$/.test(bare)) return true;
     if (PLACE_BEFORE.test(text.slice(0, at)) || PLACE_AFTER.test(text.slice(at + match[0].length))) continue;
     return true;
   }
@@ -180,6 +182,17 @@ function saysNoConversion(text: string): boolean {
  */
 function mentionsConversion(text: string): boolean {
   return text.replace(/\s/g, "").replace(/무기계약직?(?:으로)?전환/g, "").includes("전환");
+}
+
+// 다른 설명이나 조건이 붙은 문장에는 적용하지 않는다.
+const SIMPLE_CONVERSION = /^(?:(?:고용형태|근무형태|전환여부)[:：]?)?(?:계약직|기간제|체험형인턴|청년인턴|인턴)?[(（:：]?(?:정규직(?:으로|으로의)?)?전환(?:이|은)?(가능|해당없음|없음)[)）.]?$/;
+
+function standaloneConversion(checked: Checked, texts: SourceTexts): string | undefined {
+  const match = SIMPLE_CONVERSION.exec(checked.text.replace(/\s/g, ""));
+  if (!match) return undefined;
+  const lines = (texts[checked.source] ?? "").split(/\r?\n/).map(collapseSpace);
+  const mentions = lines.filter((line) => line.includes(checked.text));
+  return mentions.length > 0 && mentions.every((line) => line === checked.text) ? match[1] : undefined;
 }
 
 /** 나란히 적은 목록을 가르는 말 */
@@ -468,6 +481,9 @@ function withoutRepeatedMarks(marks: EmploymentMark[]): EmploymentMark[] {
     } else if (first.conversion === undefined && mark.conversion !== undefined) {
       // 같은 표기를 전환 값만 다르게 또 옮긴 것이다. 앞의 것에 전환 값이 없으면 뒤의 값을 쓴다.
       first.conversion = mark.conversion;
+    } else if (mark.conversion !== undefined && first.conversion !== mark.conversion) {
+      // 같은 원문을 두고 답이 갈리면 기준이 확인됐다고 단정하지 않고 질문한다.
+      first.conversion = "기준없음";
     }
   }
   return result;
@@ -507,7 +523,10 @@ export function verifyEmployment(
     const mark: EmploymentMark = { ...markBase(checked, asOf), value: value as EmploymentValue };
     // '무기계약직 전환'만 말하는 문장은 정규직 전환을 말하지 않는다. 전환 값을 붙이지 않는다.
     const aboutConversion = mentionsConversion(checked.text);
-    if (aboutConversion && conversion !== "기준있음" && saysNoConversion(checked.text)) {
+    const plainConversion = conversion === "기준있음" ? standaloneConversion(checked, texts) : undefined;
+    if (plainConversion) {
+      mark.conversion = plainConversion === "가능" ? "기준없음" : "없음";
+    } else if (aboutConversion && conversion !== "기준있음" && saysNoConversion(checked.text)) {
       // 전환이 없다고 적힌 문장은 코드가 읽는다 (AI는 이런 문장을 '기준없음'이나 빈 값으로 답한다).
       // AI가 '기준있음'이라고 답했으면 덮지 않는다. 조건이 붙은 '전환 불가'를 코드의 낱말 목록이 놓쳤을 수 있다.
       // 두 쪽이 다르게 읽으면 "전환은 없다"고 하지 않는다.
