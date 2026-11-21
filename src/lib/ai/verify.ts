@@ -114,6 +114,28 @@ const NO_CONVERSION_AFTER = new RegExp(
 const CONDITION_BEFORE =
   /(?:미달|미만|이하|미흡|저조|부적격|탈락|불합격)\s*(?:인\s*)?자(?:는|은|의|에게는)?(?=[\s,]|$)|(?:미달|미만|이하|미흡|저조|부적격|탈락|불합격)시(?:에는|에|는)?(?=[\s,]|$)|(?:경우|때)(?:에는|에도|에|는|만)?(?=[\s,]|$)|\s시(?:에는|에|는)?(?=[\s,]|$)|(?:이|하|되|으)면(?=[\s,]|$)|에\s*한(?:해|하여)/;
 
+/** 낱말에 붙여 쓴 '시' ('불량시', '판정시', '미이수시'). 뒤에 '에'·'에는'·'는'이 붙을 수 있다. */
+const ATTACHED_TIME = /[가-힣]{2,}시(?:에는|에|는)?(?=[\s,]|$)/g;
+/** '시'로 끝나지만 '~할 때'라는 뜻이 아닌 낱말 */
+const NOT_A_CONDITION: ReadonlySet<string> = new Set([
+  "즉시", "수시", "상시", "임시", "당시", "동시", "일시", "다시", "역시", "혹시", "반드시",
+  "도시", "표시", "게시", "명시", "제시", "무시", "전시", "감시",
+]);
+
+/**
+ * 마디에 조건을 다는 말이 있는지. 정해 둔 말(CONDITION_BEFORE)과, 다른 낱말에 붙여 쓴 '시'를 본다.
+ * 헷갈리면 조건으로 본다. 조건으로 보면 AI의 값대로 전환 기준을 물을 뿐이지만,
+ * 조건이 붙은 문장을 '전환 없음'으로 읽으면 틀린 안내("전환은 없다")가 나간다.
+ */
+function hasCondition(clause: string): boolean {
+  if (CONDITION_BEFORE.test(clause)) return true;
+  for (const [word] of clause.matchAll(ATTACHED_TIME)) {
+    const bare = word.replace(/(?:에는|에|는)$/, "");
+    if (!NOT_A_CONDITION.has(bare) && !/(?:특별|광역|자치)시$/.test(bare)) return true;
+  }
+  return false;
+}
+
 /** 쉼표 앞 토막이 조건을 잇는 말로 끝나는지 ('평가 미달 시, 정규직 전환 불가'의 '평가 미달 시') */
 const ENDS_WITH_CONNECTOR = /(?:시|경우|면|때)(?:에는|에도|에|는|만)?\s*$/;
 
@@ -140,7 +162,7 @@ function saysNoConversion(text: string): boolean {
   if (parts.length < 2) return false;
   return parts
     .slice(1)
-    .every((after, index) => NO_CONVERSION_AFTER.test(after) && !CONDITION_BEFORE.test(clauseBefore(parts[index])));
+    .every((after, index) => NO_CONVERSION_AFTER.test(after) && !hasCondition(clauseBefore(parts[index])));
 }
 
 /**
