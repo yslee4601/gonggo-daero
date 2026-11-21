@@ -30,7 +30,9 @@ export function locationRoleLookup(source: string, quotedWorkplaces: ReadonlySet
   const workplaceLines = new Set(quotedWorkplaces);
   for (const quote of quotedWorkplaces) {
     const matches = lines.filter(({ line }) => line.includes(quote));
-    if (matches.length === 1) workplaceLines.add(matches[0].line);
+    for (const { line } of matches) {
+      if (matches.length === 1 || STATES_WORKPLACE.test(line)) workplaceLines.add(line);
+    }
   }
   const rows = lines.map(({ raw, line }) => {
     const cells = raw.trim().replace(/^\||\|$/g, "").split(/\||\t/).map(collapseSpace);
@@ -68,7 +70,7 @@ export function locationRoleLookup(source: string, quotedWorkplaces: ReadonlySet
       }
     }
     const content = line.replace(/^\[[^\]]+\]\s*/, "").replace(/^[-*•·ㆍ]\s*/, "");
-    const workplace = WORKPLACE.test(content) || STATES_WORKPLACE.test(content) || workplaceLines.has(line) || workplaceLines.has(content);
+    const workplace = WORKPLACE.test(content) || workplaceLines.has(line) || workplaceLines.has(content);
     if (rowTag && workplace) (rowUnit?.workplaceTags ?? unassignedWorkplaceTags).add(rowTag);
     return { line, content, unit: rowUnit, tag: rowTag, workplaceCell, workplace };
   });
