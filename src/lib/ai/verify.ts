@@ -96,7 +96,7 @@ const ENTRY_VALUES: readonly string[] = ["신입가능", "경력만", "무관", 
 const LOCATION_WHERE: readonly string[] = ["제목", "근무지", "본문"];
 const VAGUE: readonly string[] = ["본사", "협의"];
 const EMPLOYMENT_WHERE: readonly string[] = ["제목", "고용형태", "본문"];
-const EMPLOYMENT_VALUES: readonly string[] = ["정규직", "계약직", "인턴", "기타", "표기없음"];
+const EMPLOYMENT_VALUES: readonly string[] = ["정규직", "계약직", "인턴", "비정규직", "기타", "표기없음"];
 /** AI가 답할 수 있는 전환 값. '없음'(전환이 없다고 적힌 문장)은 AI의 답이 아니라 코드가 문장에서 읽는다. */
 const CONVERSIONS: readonly string[] = ["기준있음", "기준없음"];
 const PAY_WHERE: readonly string[] = ["제목", "급여", "근무시간", "본문"];
@@ -155,6 +155,8 @@ const EMPLOYMENT_WORDS: Partial<Record<EmploymentValue, readonly string[]>> = {
   정규직: ["정규직", "정직원"],
   계약직: ["계약직", "기간제"],
   인턴: ["인턴"],
+  // 실제 공공기관 공고의 고용형태 칸에 '비정규직'이라고만 적힌 것이 많다 (30건 가운데 16건).
+  비정규직: ["비정규직"],
   // '기타'도 아무 문장에나 붙일 수 없다. 그 밖의 형태를 가리키는 말이 문장에 있어야 한다.
   // (실제 호출에서 AI가 고용형태 말이 없는 제목을 '기타'라고 답한 일이 있었다.)
   기타: [

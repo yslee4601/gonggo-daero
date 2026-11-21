@@ -572,6 +572,27 @@ describe("원문 일치 검사 — 다른 말 안에 든 고용형태 글자", (
 
     expect(marks.map((mark) => mark.value)).toEqual(["정규직"]);
   });
+
+  it("'비정규직'이 적힌 문장을 비정규직이라고 하면 받는다 (실제 공고 30건에서 찾음)", () => {
+    const { marks, dropped } = verifyEmployment([candidate("비정규직 직원 모집", "비정규직")], texts, "2026-11-21");
+
+    expect(marks.map((mark) => mark.value)).toEqual(["비정규직"]);
+    expect(dropped).toEqual([]);
+  });
+
+  it("'비정규직'만 적힌 문장을 계약직이라고 하면 버린다", () => {
+    const { marks, dropped } = verifyEmployment([candidate("비정규직 직원 모집", "계약직")], texts, "2026-11-21");
+
+    expect(marks).toEqual([]);
+    expect(dropped).toEqual([{ text: "비정규직 직원 모집", reason: "value-not-in-text", field: "value" }]);
+  });
+
+  it("'비정규직' 말이 없는 문장을 비정규직이라고 하면 버린다", () => {
+    const { marks, dropped } = verifyEmployment([candidate("고용형태: 무기계약직", "비정규직")], texts, "2026-11-21");
+
+    expect(marks).toEqual([]);
+    expect(dropped).toEqual([{ text: "고용형태: 무기계약직", reason: "value-not-in-text", field: "value" }]);
+  });
 });
 
 describe("원문 일치 검사 — '기타'는 그 밖의 형태를 가리키는 말이 있을 때만 (실제 AI 호출에서 찾음)", () => {
