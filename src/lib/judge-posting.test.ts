@@ -556,6 +556,7 @@ describe("공고 판정 — 한 문장에 근무지를 여러 곳 적은 경우 
 
     expect(verdict.questions).toEqual([
       "근무지가 인천, 부산, 강원으로 적혀 있는데, 제가 지원하는 자리는 어디에서 일하게 되나요?",
+      "제가 지원하는 직무는 근무지를 선택할 수 있나요, 아니면 합격 후 배정되나요?",
     ]);
   });
 
@@ -594,6 +595,7 @@ describe("공고 판정 — 한 문장에 근무지를 여러 곳 적은 경우 
     expect(verdict.code).toBe("NO_EVIDENCE");
     expect(verdict.questions).toEqual([
       "근무지가 서울, 부산으로 적혀 있는데, 제가 지원하는 자리는 어디에서 일하게 되나요?",
+      "제가 지원하는 직무는 근무지를 선택할 수 있나요, 아니면 합격 후 배정되나요?",
     ]);
   });
 
@@ -1290,6 +1292,7 @@ describe("공고 판정 — 근무지 칸에 여러 줄로 적힌 목록 (실제
     );
     expect(verdict.questions).toEqual([
       "근무지가 부산 남구, 경남 하동군, 인천 서구로 적혀 있는데, 제가 지원하는 자리는 어디에서 일하게 되나요?",
+      "제가 지원하는 직무는 근무지를 선택할 수 있나요, 아니면 합격 후 배정되나요?",
     ]);
     expect(verdict.evidence.map((item) => item.text)).toEqual(BULLETS);
   });
@@ -1782,5 +1785,135 @@ describe("공고 판정 — 11-21 통화에서 정한 근무지 규칙", () => {
 
       expect(verdict.code).toBe("CONFLICT");
     });
+  });
+});
+
+describe("공고 판정 — 첫 줄", () => {
+  it("경력 3년 이상만 받는 공고의 첫 줄은 '경력 3년 이상 필수'다", async () => {
+    const posting = "회계 담당자 경력직 채용\n지원자격: 경력 3년 이상";
+    const ask = fakeAsk([
+      { source: "posting", where: "제목", text: "회계 담당자 경력직 채용", value: "경력만" },
+      { source: "posting", where: "지원자격", text: "지원자격: 경력 3년 이상", value: "경력만" },
+    ]);
+
+    const { verdict } = await judgePosting({ posting, condition: "entry", asOf: AS_OF }, { ask });
+
+    expect(verdict.code).toBe("CONFIRMED");
+    expect(verdict.headline).toBe("경력 3년 이상 필수");
+  });
+
+  it("인턴과 계약직이 함께 적히고 전환이 없으면 첫 줄은 '인턴·계약직 · 정규직 전환 없음'이다", async () => {
+    const posting = "고용형태: 청년인턴(체험형)\n근무분야: 계약직\n정규직 전환 해당없음";
+    const ask = fakeAsk([
+      { source: "posting", where: "고용형태", text: "고용형태: 청년인턴(체험형)", value: "인턴", conversion: "" },
+      { source: "posting", where: "본문", text: "근무분야: 계약직", value: "계약직", conversion: "" },
+      { source: "posting", where: "본문", text: "정규직 전환 해당없음", value: "표기없음", conversion: "" },
+    ]);
+
+    const { verdict } = await judgePosting({ posting, condition: "employment", asOf: AS_OF }, { ask });
+
+    expect(verdict.code).toBe("CONFIRMED");
+    expect(verdict.headline).toBe("인턴·계약직 · 정규직 전환 없음");
+  });
+
+  it("근무지 목록이면 첫 줄은 '{지역들}에서 모집 · 배치 지역은 공고에 없어요'이고 배정 방식도 묻는다", async () => {
+    const text = "인천,부산,강원";
+    const ask = fakeAsk(["인천", "부산", "강원"].map((sido) => ({
+      source: "posting", where: "근무지", text, sido, sigungu: "", vague: "",
+    })));
+
+    const { verdict } = await judgePosting(
+      { posting: `체험형인턴 채용\n근무지\n${text}`, condition: "location", asOf: AS_OF },
+      { ask },
+    );
+
+    expect(verdict.code).toBe("NO_EVIDENCE");
+    expect(verdict.headline).toBe("인천·부산·강원에서 모집 · 배치 지역은 공고에 없어요");
+    expect(verdict.questions[1]).toBe("제가 지원하는 직무는 근무지를 선택할 수 있나요, 아니면 합격 후 배정되나요?");
+  });
+
+  it("월급이 두 해 최저임금 이상이면 첫 줄은 금액과 두 해의 결과다", async () => {
+    const posting = "급여: 월 2,250,000원\n근무시간: 주 40시간 (09:00~18:00)";
+    const ask = fakeAsk([
+      { source: "posting", where: "급여", text: "급여: 월 2,250,000원", unit: "월급", amount: 2_250_000, weeklyHours: 0 },
+      { source: "posting", where: "근무시간", text: "근무시간: 주 40시간 (09:00~18:00)", unit: "", amount: 0, weeklyHours: 40 },
+    ]);
+
+    const { verdict } = await judgePosting({ posting, condition: "pay", asOf: AS_OF }, { ask });
+
+    expect(verdict.code).toBe("CONFIRMED");
+    expect(verdict.headline).toBe("월 2,250,000원 · 2026·2027년 최저임금 이상");
+  });
+
+  it("AI가 금액을 잘못 답해 판정하지 않으면 첫 줄은 '급여를 확인해야 해요'다", async () => {
+    const posting = "급여: 연봉 3,000만원\n근무시간: 주 40시간";
+    const ask = fakeAsk([
+      { source: "posting", where: "급여", text: "급여: 연봉 3,000만원", unit: "연봉", amount: 35_000_000, weeklyHours: 0 },
+    ]);
+
+    const { verdict } = await judgePosting({ posting, condition: "pay", asOf: AS_OF }, { ask });
+
+    expect(verdict.code).toBe("NO_EVIDENCE");
+    expect(verdict.headline).toBe("급여를 확인해야 해요");
+  });
+
+  it("서로 다른 모집단위의 근무지면 첫 줄은 '지원할 모집단위의 근무지를 확인해야 해요'다", async () => {
+    const posting = "[영업] 근무지: 서울 강남구\n[개발] 근무지: 부산 해운대구";
+    const ask = fakeAsk([
+      { source: "posting", where: "근무지", text: "근무지: 서울 강남구", sido: "서울", sigungu: "강남구", vague: "" },
+      { source: "posting", where: "본문", text: "근무지: 부산 해운대구", sido: "부산", sigungu: "해운대구", vague: "" },
+    ]);
+
+    const { verdict } = await judgePosting({ posting, condition: "location", facts: [HQ], asOf: AS_OF }, { ask });
+
+    expect(verdict.code).toBe("NO_EVIDENCE");
+    expect(verdict.headline).toBe("지원할 모집단위의 근무지를 확인해야 해요");
+  });
+
+  it("근무지 문장에 시·도가 여러 개 적혀 ①을 막으면 첫 줄은 '근무지를 확인해야 해요'다", async () => {
+    const place = "근무지: 서울과 부산 해운대구";
+    const hq: CompanyFact = { ...HQ, value: "부산광역시 해운대구 ○○로 1" };
+    const ask = fakeAsk([
+      { source: "posting", where: "근무지", text: place, sido: "부산", sigungu: "해운대구", vague: "" },
+    ]);
+
+    const { verdict } = await judgePosting({ posting: place, condition: "location", facts: [hq], asOf: AS_OF }, { ask });
+
+    expect(verdict.reason).toContain("시·도 이름이 여러 개 적혀 있습니다");
+    expect(verdict.headline).toBe("근무지를 확인해야 해요");
+  });
+
+  it("AI가 지역을 읽어 내지 못한 근무지 문장이 있으면 첫 줄은 '근무지를 확인해야 해요'다", async () => {
+    const ask = fakeAsk([
+      { source: "posting", where: "제목", text: "[화성] 생산관리 신입", sido: "경기", sigungu: "화성시", vague: "" },
+      { source: "posting", where: "근무지", text: "근무지: 경기 성남시 분당구", sido: "경기", sigungu: "성남시 분당구", vague: "" },
+    ]);
+
+    const { verdict } = await judgePosting(
+      { posting: "[화성] 생산관리 신입\n근무지: 경기 성남시 분당구", condition: "location", facts: [HQ], asOf: AS_OF },
+      { ask },
+    );
+
+    expect(verdict.reason).toContain("AI가 지역을 읽어 내지 못한 것이 있어");
+    expect(verdict.headline).toBe("근무지를 확인해야 해요");
+  });
+
+  it("AI 호출이 실패하면 첫 줄은 '공고를 읽지 못했어요'다", async () => {
+    const ask = vi.fn<AskModel>(async () => {
+      throw new Error("AI API 오류: 529 overloaded_error");
+    });
+
+    const { verdict } = await judgePosting({ posting: POSTING, condition: "entry", asOf: AS_OF }, { ask });
+
+    expect(verdict.headline).toBe("공고를 읽지 못했어요");
+  });
+
+  it("글이 너무 길면 첫 줄은 '글이 너무 길어요'다", async () => {
+    const { verdict } = await judgePosting(
+      { posting: "가".repeat(12_001), condition: "entry", asOf: AS_OF },
+      { ask: fakeAsk([]) },
+    );
+
+    expect(verdict.headline).toBe("글이 너무 길어요");
   });
 });

@@ -141,7 +141,8 @@ function isVerdict(value: unknown): value is Verdict {
     Array.isArray(value.evidence) &&
     value.evidence.every(isEvidence) &&
     isStringList(value.questions) &&
-    isStringList(value.aiWritten)
+    isStringList(value.aiWritten) &&
+    (value.headline === undefined || typeof value.headline === "string")
   );
 }
 

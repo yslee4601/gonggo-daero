@@ -124,6 +124,7 @@ function judge(
           evidence: marks.map(postingEvidence),
           questions: [FALLBACK_QUESTIONS.pay],
           aiWritten: [],
+          headline: "급여를 확인해야 해요",
         },
         dropped,
       };
@@ -164,6 +165,7 @@ function judge(
         evidence: marks.map(postingEvidence),
         questions: ["제가 지원하는 모집단위의 실제 근무지는 어디인가요?"],
         aiWritten: [],
+        headline: "지원할 모집단위의 근무지를 확인해야 해요",
       },
       dropped,
     };
@@ -205,8 +207,12 @@ function judgeLocationGroup(
         code: "NO_EVIDENCE",
         reason: `${where} 지역이 여러 곳 적혀 있습니다(${listed.join(", ")}). 이 가운데 어디에서 일하게 되는지는 공고만으로 알 수 없습니다.`,
         evidence: marks.map(postingEvidence),
-        questions: [`근무지가 ${places} 적혀 있는데, 제가 지원하는 자리는 어디에서 일하게 되나요?`],
+        questions: [
+          `근무지가 ${places} 적혀 있는데, 제가 지원하는 자리는 어디에서 일하게 되나요?`,
+          "제가 지원하는 직무는 근무지를 선택할 수 있나요, 아니면 합격 후 배정되나요?",
+        ],
         aiWritten: [],
+        headline: `${listed.join("·")}에서 모집 · 배치 지역은 공고에 없어요`,
       },
       dropped,
     };
@@ -242,6 +248,7 @@ function judgeLocationGroup(
           evidence: unreadPlace ? marks.map(postingEvidence) : engineVerdict.evidence,
           questions: [`근무지 문장에 적힌 ${written.join(", ")} 가운데 실제로 일하는 곳은 어디인가요?`],
           aiWritten: [],
+          headline: "근무지를 확인해야 해요",
         },
         dropped,
       };
@@ -257,6 +264,7 @@ function judgeLocationGroup(
         evidence: marks.map(postingEvidence),
         questions: [FALLBACK_QUESTIONS.location],
         aiWritten: [],
+        headline: "근무지를 확인해야 해요",
       },
       dropped,
     };
@@ -612,17 +620,18 @@ export async function judgePosting(
     return { ...judgeDeduped(input, [], texts), masked, aiFailed: false, tooLong: false };
   }
 
-  const noEvidence = (reason: string): Verdict => ({
+  const noEvidence = (reason: string, headline: string): Verdict => ({
     condition: input.condition,
     code: "NO_EVIDENCE",
     reason,
     evidence: [],
     questions: [FALLBACK_QUESTIONS[input.condition]],
     aiWritten: [],
+    headline,
   });
 
   if (posting.text.length + (texts.comparison?.length ?? 0) > MAX_TEXT_LENGTH) {
-    return { verdict: noEvidence(TOO_LONG_REASON), masked, dropped: [], aiFailed: false, tooLong: true };
+    return { verdict: noEvidence(TOO_LONG_REASON, "글이 너무 길어요"), masked, dropped: [], aiFailed: false, tooLong: true };
   }
 
   let candidates: unknown[];
@@ -631,7 +640,7 @@ export async function judgePosting(
   } catch (error) {
     // 화면에는 쉬운 말만 내고, 까닭은 서버 기록용으로 따로 돌려준다.
     return {
-      verdict: noEvidence(AI_FAILED_REASON),
+      verdict: noEvidence(AI_FAILED_REASON, "공고를 읽지 못했어요"),
       masked,
       dropped: [],
       aiFailed: true,
