@@ -632,8 +632,8 @@ describe("원문 일치 검사 — '무기계약직'은 문장에 그 말이 있
 
     expect(values([candidate(text, "무기계약직")])).toEqual([]);
     expect(values([candidate(text, "계약직")])).toEqual(["계약직"]);
-    // 기타라고 답해도 무기계약직으로 고치지 않는다.
-    expect(values([candidate(text, "기타")])).toEqual(["기타"]);
+    // 기타라고 답해도 받지 않는다. 이 문장의 '그 밖의 형태' 말은 바뀐 뒤의 형태(무기계약직)뿐이다 (검토에서 찾음).
+    expect(values([candidate(text, "기타")])).toEqual([]);
   });
 
   it("'공무직(무기계약직)'을 기타라고 하면 무기계약직으로 받는다 (같은 자리를 두 말로 적은 문장)", () => {
@@ -650,6 +650,43 @@ describe("원문 일치 검사 — '무기계약직'은 문장에 그 말이 있
     const text = "고용형태: 무기계약직";
 
     expect(values([candidate(text, "무기계약직"), candidate(text, "무기계약직")])).toEqual(["무기계약직"]);
+  });
+
+  it("같은 문장을 전환 값만 다르게 두 번 옮겨도 표기는 하나만 남기고, 전환 값이 있는 쪽을 쓴다 (검토에서 찾음)", () => {
+    const text = "고용형태: 계약직(정규직 전환 가능)";
+    const { marks } = verifyEmployment(
+      [
+        { source: "posting", where: "고용형태", text, value: "계약직", conversion: "" },
+        { source: "posting", where: "고용형태", text, value: "계약직", conversion: "기준없음" },
+      ],
+      { posting: text },
+      "2026-11-21",
+    );
+
+    expect(marks.map((mark) => [mark.value, mark.conversion])).toEqual([["계약직", "기준없음"]]);
+  });
+
+  it("'무기계약직 전환'만 말하는 문장의 전환 값은 받지 않는다 (정규직 전환이 아니다, 검토에서 찾음)", () => {
+    const text = "고용형태: 계약직(2년 근무 후 무기계약직 전환 가능)";
+    const { marks, dropped } = verifyEmployment(
+      [{ source: "posting", where: "고용형태", text, value: "계약직", conversion: "기준없음" }],
+      { posting: text },
+      "2026-11-21",
+    );
+
+    expect(marks.map((mark) => [mark.value, mark.conversion])).toEqual([["계약직", undefined]]);
+    expect(dropped).toEqual([{ text, reason: "value-not-in-text", field: "conversion" }]);
+  });
+
+  it("'무기계약직 전환 후 정규직 전환 가능'처럼 정규직 전환도 말하면 전환 값을 둔다", () => {
+    const text = "계약직 (2년 뒤 무기계약직 전환, 우수자는 정규직 전환 가능)";
+    const { marks } = verifyEmployment(
+      [{ source: "posting", where: "고용형태", text, value: "계약직", conversion: "기준없음" }],
+      { posting: text },
+      "2026-11-21",
+    );
+
+    expect(marks.map((mark) => [mark.value, mark.conversion])).toEqual([["계약직", "기준없음"]]);
   });
 
   it("같은 문장이라도 형태가 다르면 둘 다 남긴다 (목록으로 읽혀야 한다)", () => {
@@ -731,6 +768,14 @@ describe("원문 일치 검사 — 전환이 없다고 적힌 문장 (실제 공
     "계약직(정규직 전환 계획 없음)",
     "체험형 인턴이며 정규직 전환과 무관합니다",
     "인턴 (정규직 전환 해당 사항 없음)",
+    // 조건이 아닌 '이하'·'미만'·'~에 따라'가 같은 마디에 있어도 전환 없음이다 (검토에서 찾음).
+    "계약직: 계약기간 11개월 이하, 정규직 전환 없음",
+    "체험형 인턴 (근무기간 5개월 미만, 정규직 전환 해당없음)",
+    "계약직: 기간제법에 따라 정규직 전환 대상 아님",
+    "인턴 근무기간 6개월 미만 정규직 전환 없음",
+    // '전환 가능성 없음'도 전환이 없다는 말이다 (검토에서 찾음).
+    "계약직(정규직 전환 가능성 없음)",
+    "인턴 (정규직 전환 가능성은 없습니다)",
   ])("'%s'는 전환 없음으로 읽는다", (text) => {
     expect(conversionOf(text, text.includes("인턴") ? "인턴" : "계약직", "기준없음")).toBe("없음");
   });
@@ -747,6 +792,9 @@ describe("원문 일치 검사 — 전환이 없다고 적힌 문장 (실제 공
     ["인턴 (수습 평가 미흡자는 정규직 전환되지 않음)", "기준있음"],
     ["계약직: 평가 결과 C등급 이하인 경우 정규직 전환 대상 아님", "기준있음"],
     ["인턴 평가에서 탈락하면 정규직 전환 없음", "기준없음"],
+    // 쉼표가 조건과 '전환' 사이에 있어도 조건이 붙은 문장이다.
+    ["인턴 근무 후 평가 미달 시, 정규직 전환 불가", "기준있음"],
+    ["계약직: 근무평가 부적격자는 정규직 전환 불가", "기준있음"],
   ])("'%s'는 전환 없음으로 바꾸지 않고 AI의 값(%s)을 둔다", (text, conversion) => {
     expect(conversionOf(text, text.includes("인턴") ? "인턴" : "계약직", conversion)).toBe(conversion);
   });
@@ -808,6 +856,7 @@ describe("원문 일치 검사 — 인턴 문장 안의 '기간제'·'계약직'
     "모집 형태: 인턴/계약직",
     "고용형태: 인턴(체험형), 계약직",
     "계약직 또는 인턴",
+    "고용형태: 인턴 | 계약직",
   ])("'%s'처럼 두 형태를 나란히 적은 목록은 둘 다 남긴다", (text) => {
     const { marks, dropped } = verify(text);
 
@@ -916,6 +965,15 @@ describe("원문 일치 검사 — 보수", () => {
 
     expect(marks).toHaveLength(1);
     expect(marks[0].amount).toBe(24_000_000);
+    expect(marks[0].unit).toBeUndefined();
+    expect(dropped).toEqual([{ text, reason: "value-not-in-text", field: "unit" }]);
+  });
+
+  it("근무기간 6개월 뒤의 금액을 AI가 월급이라고 답하면 단위를 버린다", () => {
+    const text = "근무기간 6개월 급여 1,200만원";
+    const { marks, dropped } = verifyPay([candidate("급여", text, "월급", 12_000_000)], { posting: text }, AS_OF);
+
+    expect(marks[0].amount).toBe(12_000_000);
     expect(marks[0].unit).toBeUndefined();
     expect(dropped).toEqual([{ text, reason: "value-not-in-text", field: "unit" }]);
   });

@@ -197,11 +197,12 @@ function scheduledHours(text: string, pattern: RegExp): number[] {
  * 문장에 적힌 주 근무시간. 읽지 못하거나, 한 문장에 서로 다른 값이 적혀 있으면 undefined.
  * 받는 모양: '주 40시간', '주40시간', '주당 40시간', '40시간/주', '1일(일, 하루) 8시간' × '주 5일'.
  * '09:00~18:00' 같은 시각은 읽지 않는다 (쉬는 시간을 알 수 없다).
- * '주 52시간 이내', '연장근로 주 12시간'처럼 한도를 적은 말도 읽지 않는다.
+ * '주 52시간 이내', '연장근로 주 12시간', '1일 8시간 이내'처럼 한도를 적은 말도 읽지 않는다.
  */
 export function weeklyHoursIn(text: string): number | undefined {
   const values = [...scheduledHours(text, WEEKLY), ...scheduledHours(text, PER_WEEK)];
-  const daily = [...new Set(numbersOf(text, DAILY))];
+  // 하루 시간도 한도('1일 8시간 이내')는 읽지 않는다. 주 근무시간과 같은 검사(scheduledHours)를 쓴다.
+  const daily = [...new Set(scheduledHours(text, DAILY))];
   const days = [...new Set(numbersOf(text, DAYS))];
   if (daily.length === 1 && days.length === 1) values.push(daily[0] * days[0]);
   const distinct = [...new Set(values)];
@@ -212,8 +213,8 @@ export function weeklyHoursIn(text: string): number | undefined {
 const UNIT_WORDS: Record<PayUnit, RegExp> = {
   시급: /시급|시간급|시간당/,
   일급: /일급|일당/,
-  // '12월 1일'의 월은 아니다 (숫자 바로 뒤의 월).
-  월급: /월급|매월|\/\s*월|(?<!\d)월(?=\s|\d)/,
+  // '12월 1일'의 월(숫자 바로 뒤의 월)과 '6개월'의 월은 아니다.
+  월급: /월급|매월|\/\s*월|(?<![\d개])월(?=\s|\d)/,
   연봉: /연봉|연간|(?<![가-힣])연\s*\d/,
 };
 

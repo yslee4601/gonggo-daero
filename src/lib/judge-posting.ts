@@ -105,7 +105,9 @@ function judge(
   if (input.condition === "employment") {
     const { marks, dropped } = verifyEmployment(candidates, texts, input.asOf);
     const verdict = judgeEmployment(marks);
-    return { verdict: verdict.code === "CONFLICT" ? employmentWithinUnits(marks, texts, verdict) : verdict, dropped };
+    // 엔진이 표기끼리 견준 판정(①·②)은 모집단위를 가려 다시 본다. 표기가 없거나 한 문장의 목록인 ④는 그대로 둔다.
+    const compared = verdict.code === "CONFLICT" || verdict.code === "CONFIRMED";
+    return { verdict: compared ? employmentWithinUnits(marks, texts, verdict) : verdict, dropped };
   }
   if (input.condition === "pay") {
     const { marks, dropped } = verifyPay(candidates, texts, input.asOf);
@@ -193,16 +195,18 @@ const EMPLOYMENT_UNITS_REASON =
 const EMPLOYMENT_UNITS_QUESTION = "제가 지원하는 모집단위의 고용형태는 무엇인가요?";
 
 /**
- * 고용형태의 ②는 같은 모집단위의 표기끼리 어긋날 때만 낸다 (기준 문서 4-2의 모집단위 원칙. 근무지와 같다).
- * 엔진이 ②를 냈을 때만 부른다.
+ * 고용형태 표기는 같은 모집단위의 것끼리만 견준다 (기준 문서 4-2의 모집단위 원칙. 근무지와 같다).
+ * 엔진이 표기끼리 견주어 ①이나 ②를 냈을 때 부른다.
  * - '모집분야: 영업' 아래의 '정규직'과 '모집분야: 개발' 아래의 '계약직'처럼, 이름이 붙은 모집단위가 둘 이상이고
  *   형태가 모집단위마다 다르면 어느 형태가 지원할 자리에 적용되는지 알 수 없다. ④로 두고 묻는다.
+ *   '인턴'과 '계약직'처럼 한 자리라면 서로 맞는 표기여도, 모집단위가 다르면 같은 자리의 표기가 아니다(엔진의 ①을 쓰지 않는다).
  * - 한 모집단위 안의 표기끼리 어긋나면 그 표기들만 근거로 ②를 낸다.
- * - 이름이 붙은 모집단위가 없거나 하나뿐이면 엔진의 판정(제목과 본문, 두 게시본의 불일치)을 그대로 둔다.
+ * - 제목처럼 모집단위 밖에 적힌 표기가 모든 모집단위와 어긋나면 엔진의 ②를 그대로 낸다.
+ * - 이름이 붙은 모집단위가 없거나 하나뿐이면, 또는 모집단위마다 적힌 형태가 같으면 엔진의 판정을 그대로 둔다.
  * 모집단위는 근무지와 같은 방법으로 읽는다('모집단위·모집분야·직무: …' 표제). 같은 문장이 여러 모집단위에 있으면
  * 어느 쪽인지 정하지 않고(모호), 그런 표기는 모집단위가 없는 것으로 센다. 표의 행과 대괄호 표제는 아직 읽지 못한다.
  */
-function employmentWithinUnits(marks: EmploymentMark[], texts: SourceTexts, conflict: Verdict): Verdict {
+function employmentWithinUnits(marks: EmploymentMark[], texts: SourceTexts, verdict: Verdict): Verdict {
   const lookups = new Map([
     [SOURCE_NAMES.posting, locationRoleLookup(texts.posting, new Set())],
     [SOURCE_NAMES.comparison, locationRoleLookup(texts.comparison ?? "", new Set())],
@@ -212,10 +216,25 @@ function employmentWithinUnits(marks: EmploymentMark[], texts: SourceTexts, conf
     mark.where.endsWith("제목") ? "" : (lookups.get(mark.sourceName)?.contextFor(mark.text).role ?? "");
   const byUnit = groupBy(stated, unitOf);
   const named = [...byUnit.keys()].filter((unit) => unit.startsWith("role:"));
-  if (named.length < 2) return conflict;
-  for (const unit of named) {
-    const within = judgeEmployment(byUnit.get(unit) ?? []);
-    if (within.code === "CONFLICT") return within;
+  if (named.length < 2) return verdict;
+  if (verdict.code === "CONFLICT") {
+    for (const unit of named) {
+      const within = judgeEmployment(byUnit.get(unit) ?? []);
+      if (within.code === "CONFLICT") return within;
+    }
+    // 제목처럼 모집단위 밖에 적힌 표기가 모든 모집단위의 표기와 어긋나면, 어느 모집단위에 지원해도 어긋난다.
+    // 엔진의 ②를 그대로 낸다 (근무지의 '제목의 지역이 근무지 목록 어디와도 다르면 ②'와 같다).
+    const outside = stated.filter((mark) => !unitOf(mark).startsWith("role:"));
+    if (
+      outside.length > 0 &&
+      named.every((unit) => judgeEmployment([...outside, ...(byUnit.get(unit) ?? [])]).code === "CONFLICT")
+    ) {
+      return verdict;
+    }
+  } else {
+    // 엔진의 ①: 모집단위마다 적힌 형태가 같으면 그대로 둔다. 다르면(인턴과 계약직) 같은 자리의 표기가 아니다.
+    const formsOf = (unit: string) => [...new Set((byUnit.get(unit) ?? []).map((mark) => mark.value))].sort().join("|");
+    if (new Set(named.map(formsOf)).size < 2) return verdict;
   }
   return {
     condition: "employment",
