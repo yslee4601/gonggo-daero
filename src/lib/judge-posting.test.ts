@@ -1618,3 +1618,57 @@ describe("공고 판정 — 11-21 통화에서 정한 근무지 규칙", () => {
     });
   });
 });
+
+describe("공고 판정 — 근무지 칸의 '전남광주' (실제 공고 30건에서 찾음)", () => {
+  // 공공기관 채용정보는 2026-07-01에 생긴 시·도를 근무지 칸에 '전남광주'라고 적는다 (30건 가운데 4건).
+  // 실제 호출에서 AI가 이 한 낱말을 '전남'과 '광주' 두 곳으로 나눠 답했다.
+  const place = (text: string, sido: string) => ({ source: "posting", where: "근무지", text, sido, sigungu: "", vague: "" });
+  const GWANGJU_HQ: CompanyFact = { ...HQ, value: "광주광역시 동구 ○○로 42" };
+  const judgeWith = async (text: string, sidos: string[], facts: CompanyFact[] = []) =>
+    (
+      await judgePosting(
+        { posting: ["직원 채용", "근무지", text].join("\n"), condition: "location", asOf: AS_OF, facts },
+        { ask: fakeAsk(sidos.map((sido) => place(text, sido))) },
+      )
+    ).verdict;
+
+  it("'전남광주'를 AI가 '전남'과 '광주'로 나눠 답해도 한 곳으로 본다", async () => {
+    const verdict = await judgeWith("전남광주", ["전남", "광주"]);
+
+    expect(verdict.code).toBe("NO_EVIDENCE");
+    expect(verdict.reason).toContain("확인된 공식 주소가 없어 공고의 근무지를 대조하지 못했습니다.");
+    expect(verdict.questions).toEqual(["공고에 적힌 전남광주통합특별시 근무지는 어떤 사업장인가요?"]);
+  });
+
+  it("나눠 답한 '전남광주'도 광주의 공식 사업장과 견줄 수 있다 ('목록에 없다'고 하지 않는다)", async () => {
+    const split = await judgeWith("전남광주", ["전남", "광주"], [GWANGJU_HQ]);
+    const whole = await judgeWith("전남광주", ["전남광주"], [GWANGJU_HQ]);
+
+    expect(split.code).toBe("NOT_COMPARABLE");
+    expect(split.reason).toBe(whole.reason);
+    expect(split.reason).not.toContain("찾지 못했습니다");
+  });
+
+  it("'대구,부산,경기,전남광주'는 다섯 곳이 아니라 네 곳이다", async () => {
+    const verdict = await judgeWith("대구,부산,경기,전남광주", ["대구", "부산", "경기", "전남", "광주"]);
+
+    expect(verdict.code).toBe("NO_EVIDENCE");
+    expect(verdict.reason).toContain("지역이 여러 곳 적혀 있습니다(대구, 부산, 경기, 전남광주통합특별시)");
+  });
+
+  it("'전남, 광주'처럼 따로 적은 두 이름은 합치지 않는다", async () => {
+    const verdict = await judgeWith("전남, 광주", ["전남", "광주"]);
+
+    expect(verdict.questions[0]).not.toContain("전남광주통합특별시 근무지는");
+  });
+
+  it("'전남광주' 뒤에 시·군·구가 붙어 있으면 건드리지 않는다", async () => {
+    const text = "전남광주 나주시";
+    const { verdict } = await judgePosting(
+      { posting: ["직원 채용", "근무지", text].join("\n"), condition: "location", asOf: AS_OF },
+      { ask: fakeAsk([{ source: "posting", where: "근무지", text, sido: "전남", sigungu: "나주시", vague: "" }]) },
+    );
+
+    expect(verdict.questions).toEqual(["공고에 적힌 전남 나주시 근무지는 어떤 사업장인가요?"]);
+  });
+});
