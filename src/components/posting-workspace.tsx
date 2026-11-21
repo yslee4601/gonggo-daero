@@ -401,7 +401,11 @@ export function PostingWorkspace() {
       setIssues({ submit: outcome.message });
       return;
     }
-    if (from === "form" || input.condition !== judged?.input.condition) setBeforeChoice(null);
+    if (from === "form") {
+      setBeforeChoice(null);
+    } else if (!judged?.input.companyId && input.companyId && judged?.notes.company.status === "candidates") {
+      setBeforeChoice(judged);
+    }
     setDraft((current) => ({ ...current, condition: input.condition }));
     setJudged({ ...outcome, input });
     focusAfterRender("result-title");
@@ -419,10 +423,10 @@ export function PostingWorkspace() {
       dropPending();
       setResultIssue(undefined);
       setJudged(beforeChoice);
+      setBeforeChoice(null);
       focusAfterRender("result-title");
       return;
     }
-    if (judged.notes.company.status === "candidates") setBeforeChoice(judged);
     void judge({ ...judged.input, companyId }, "result");
   }
 
@@ -454,7 +458,7 @@ export function PostingWorkspace() {
       const next = demoScenarios.find((item) => item.exampleId === scenario.exampleId && item.condition === condition);
       if (next) setScenario(next);
     } else if (judged && condition !== judged.input.condition) {
-      void judge({ posting: judged.input.posting, comparison: judged.input.comparison, condition }, "result");
+      void judge({ ...judged.input, condition }, "result");
     }
   }
 
