@@ -173,7 +173,8 @@ const choose = () => {};
 
 /** 회사 고르기에 쓰는 단추 태그만 뽑는다 (판정 카드의 '질문 복사' 단추는 뺀다). */
 function buttons(html: string): string[] {
-  return (html.match(/<button[^>]*>[^<]*<\/button>/g) ?? []).filter((tag) => !tag.includes("질문 복사"));
+  const choices = html.split('<article class="company-sheet"')[0];
+  return (choices.match(/<button[^>]*>[^<]*<\/button>/g) ?? []).filter((tag) => !tag.includes("질문 복사"));
 }
 
 describe("판정 결과 화면 — 회사 고르기", () => {
@@ -226,9 +227,9 @@ describe("판정 결과 화면 — 회사 고르기", () => {
     expect(buttons(html)).toEqual([]);
   });
 
-  it("신입 지원 가능 판정에는 후보가 있어도 회사 고르기가 나오지 않는다", () => {
+  it.each(["entry", "employment", "pay"] as const)("%s 조건에는 후보가 있어도 회사 고르기가 나오지 않는다", (condition) => {
     const html = renderToStaticMarkup(
-      <JudgeResult verdict={verdict} notes={{ ...quiet, company: CANDIDATES }} onChooseCompany={choose} />,
+      <JudgeResult verdict={{ ...verdict, condition }} notes={{ ...quiet, company: CANDIDATES }} onChooseCompany={choose} />,
     );
 
     expect(html).not.toContain(CHOICE_TITLE);
