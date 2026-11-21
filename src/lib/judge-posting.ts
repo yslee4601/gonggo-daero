@@ -87,13 +87,15 @@ function judge(
     const { marks, dropped } = verifyEntry(candidates, texts, input.asOf);
     return { verdict: judgeEntry(marks), dropped };
   }
-  const { marks, dropped } = verifyLocation(candidates, texts, input.asOf);
+  const { marks: verifiedMarks, dropped } = verifyLocation(candidates, texts, input.asOf);
   const facts = input.facts ?? [];
   const postingRole = locationRoleLookup(texts.posting);
   const comparisonRole = locationRoleLookup(texts.comparison ?? "");
-  const groups = groupBy(marks, (mark) =>
-    (mark.sourceName === SOURCE_NAMES.posting ? postingRole : comparisonRole).roleFor(mark.text) ?? "ambiguous",
-  );
+  const marks = verifiedMarks.map((mark) => {
+    const lookup = mark.sourceName === SOURCE_NAMES.posting ? postingRole : comparisonRole;
+    return { ...mark, ...lookup.contextFor(mark.text) };
+  });
+  const groups = groupBy(marks, (mark) => mark.role);
   const namedRoles = new Set([...postingRole.namedRoles, ...comparisonRole.namedRoles, ...groups.keys()]);
   namedRoles.delete("");
   const explicitSources = new Set<string>();
@@ -133,8 +135,10 @@ function judge(
   return judgeLocationGroup(marks, facts, dropped, namedRoles.size <= 1 || role?.startsWith("role:") ? explicitSources : undefined);
 }
 
+type LocatedMark = LocationMark & { sourceLine: string; inWorkplaceCell: boolean };
+
 function judgeLocationGroup(
-  marks: LocationMark[],
+  marks: LocatedMark[],
   facts: CompanyFact[],
   dropped: Dropped[],
   explicitSources: ReadonlySet<string> = new Set(),
@@ -218,8 +222,8 @@ function judgeLocationGroup(
 }
 
 /** 같은 출처의 같은 문장인지 가리는 열쇠 */
-function sentenceKey(mark: LocationMark): string {
-  return JSON.stringify([mark.sourceName, mark.text]);
+function sentenceKey(mark: LocatedMark): string {
+  return JSON.stringify([mark.sourceName, mark.sourceLine]);
 }
 
 /** 시·도 이름 뒤에 붙을 수 있는 조사 (긴 것부터). '로'는 '세종로' 같은 길 이름 때문에 넣지 않는다. */
@@ -313,8 +317,8 @@ function pointApart(marks: LocationMark[]): boolean {
  */
 const STATES_WORKPLACE = /근무지|근무\s*장소|근무처|근무\s*예정지|에서\s*근무|에\s*근무|근무합니다|근무하게|근무하며|근무함/;
 
-function groupBy(marks: LocationMark[], key: (mark: LocationMark) => string): Map<string, LocationMark[]> {
-  const groups = new Map<string, LocationMark[]>();
+function groupBy<T extends LocationMark>(marks: T[], key: (mark: T) => string): Map<string, T[]> {
+  const groups = new Map<string, T[]>();
   for (const mark of marks) {
     const id = key(mark);
     const existing = groups.get(id);
@@ -341,7 +345,7 @@ function groupBy(marks: LocationMark[], key: (mark: LocationMark) => string): Ma
  * 같은 칸에 있어도, 앞의 한 줄은 남아 제목과 견줄 수 있다.
  */
 function placesListed(
-  marks: LocationMark[],
+  marks: LocatedMark[],
   explicitSources: ReadonlySet<string>,
 ): { places: string[]; marks: Set<LocationMark>; acrossLines: boolean } | undefined {
   const listed = new Set<LocationMark>();
@@ -352,7 +356,7 @@ function placesListed(
   const rest = marks.filter((mark) => !listed.has(mark));
   for (const field of groupBy(rest, fieldKey).values()) {
     // 곳만 적은 줄이 없으면(모두 근무지라고 말하는 문장이면) 목록이 아니다.
-    const stating = field.filter((mark) => STATES_WORKPLACE.test(mark.text));
+    const stating = field.filter((mark) => mark.inWorkplaceCell || STATES_WORKPLACE.test(mark.sourceLine));
     if (stating.length === field.length) continue;
     // 명시적 근무지 두 줄은 모집단위를 확인할 때까지 남겨 둔다.
     if (pointApart(stating)) continue;

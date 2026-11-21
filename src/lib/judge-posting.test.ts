@@ -1036,6 +1036,19 @@ describe("공고 판정 — 근무지 칸에 여러 줄로 적힌 목록 (실제
     expect(verdict.code).toBe("NO_EVIDENCE");
   });
 
+  it.each([
+    ["모집단위: 본사\n직무: 영업\n근무지: 서울 강남구\n모집단위: 부산지사\n직무: 영업\n근무지: 부산 해운대구", "NO_EVIDENCE"],
+    ["모집분야: 신입\n직무: 영업\n근무지: 서울 강남구\n직무: 영업\n모집분야: 경력\n근무지: 부산 해운대구", "NO_EVIDENCE"],
+    ["직무 | 모집단위 | 근무지\n영업 | 본사 | 서울 강남구\n영업 | 부산지사 | 부산 해운대구", "NO_EVIDENCE"],
+    ["모집단위: 본사\n직무: 영업\n근무지: 서울 강남구\n직무: 영업\n모집단위: 본사\n근무지: 부산 해운대구", "CONFLICT"],
+  ])("같은 직무의 모집단위·분야까지 대조한다 (%s)", async (posting, code) => {
+    const { verdict } = await judgePosting(
+      { posting, condition: "location", asOf: AS_OF },
+      { ask: fakeAsk([place("posting", "근무지", "서울 강남구", "서울", "강남구"), place("posting", "근무지", "부산 해운대구", "부산", "해운대구")]) },
+    );
+    expect(verdict.code).toBe(code);
+  });
+
   it("모집단위가 달라도 두 곳 모두 같은 근무지를 명시하면 공식 주소와 대조한다", async () => {
     const first = "[물류] 근무지: 경기 성남시 분당구";
     const second = "[설계] 근무지: 경기 성남시 분당구";
@@ -1072,7 +1085,7 @@ describe("공고 판정 — 근무지 칸에 여러 줄로 적힌 목록 (실제
     const second = "근무지: 부산 해운대구";
     const third = "근무지: 경기 화성시";
     const { verdict } = await judgePosting(
-      { posting: ["모집분야: 개발", first, second, "모집분야: 물류", third].join("\n"), condition: "location", asOf: AS_OF },
+      { posting: ["모집분야: 개발", first, "담당업무: 장비 점검", second, "모집분야: 물류", third].join("\n"), condition: "location", asOf: AS_OF },
       { ask: fakeAsk([place("posting", "근무지", third, "경기", "화성시"), place("posting", "근무지", first, "서울", "강남구"), place("posting", "근무지", second, "부산", "해운대구")]) },
     );
     expect(verdict.code).toBe("CONFLICT");
