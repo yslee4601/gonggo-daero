@@ -1,0 +1,52 @@
+{
+  "verifiedOn": "2026-11-21",
+  "node": "v26.13.1",
+  "branch": "d1-company-evidence",
+  "scope": "회사 수집안·출처 연결·원문 부분 발췌·현재 신입/근무지 규칙",
+  "companies": 6,
+  "facts": 31,
+  "sourceCount": 20,
+  "sampleCount": 3,
+  "showableFacts": 0,
+  "humanVerifiedFacts": 0,
+  "schemaErrors": 0,
+  "originalQuotesMatched": true,
+  "contactFreeExcerpts": true,
+  "existingTests": {
+    "passed": 618
+  },
+  "probes": [
+    {
+      "case": "파두 신입: 경력 무관·신입 가능",
+      "mode": "현재 main 규칙, 실제 발췌",
+      "code": "CONFIRMED"
+    },
+    {
+      "case": "피에이치에이 경력: 경력 3년 이상",
+      "mode": "표기 확인이며 신입 가능 판정 아님",
+      "code": "CONFIRMED"
+    },
+    {
+      "case": "파두 근무지: 사람 확인 전",
+      "mode": "저장된 수집안 그대로",
+      "code": "NO_EVIDENCE"
+    },
+    {
+      "case": "파두 근무지: 공식 주소를 사람이 확인했다고 가정",
+      "mode": "메모리에서만 확인 표시, 사람 확인 완료 아님",
+      "code": "CONFIRMED"
+    },
+    {
+      "case": "피에이치에이: 대구 본사만 확보한 상태에서 수원 근무지",
+      "mode": "사람 확인 가정. 본사와 다르다고 불일치 처리하지 않음",
+      "code": "NO_EVIDENCE"
+    }
+  ],
+  "notVerified": [
+    "사람의 원문 확인",
+    "실제 AI 추출",
+    "보수·고용형태 규칙(E2/E3)",
+    "화면 통합·시연(I1)",
+    "출처의 재배포 허가 조건"
+  ]
+}
