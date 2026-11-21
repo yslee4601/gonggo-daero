@@ -725,7 +725,42 @@ describe("공고 판정 — 고용형태·전환", () => {
     const { verdict } = await judgePosting({ posting, condition: "employment", asOf: AS_OF }, { ask });
 
     expect(verdict.code).toBe("NO_EVIDENCE");
-    expect(verdict.reason).toContain("한 문장에 고용형태가 여러 가지 적혀 있습니다(그 밖의 형태, 비정규직)");
+    expect(verdict.reason).toContain("한 문장에 고용형태가 여러 가지 적혀 있습니다(무기계약직, 비정규직)");
+  });
+
+  it("고용형태 칸은 '무기계약직', 제목은 '비정규직'이면 ② 불일치이고 '무기계약직'을 적힌 말 그대로 보여 준다 (11-21 두 사람이 정함)", async () => {
+    const title = "비정규직 직원(시설관리) 채용 공고";
+    const posting = [title, "고용형태", "무기계약직"].join("\n");
+    const ask = fakeAsk([candidate("제목", title, "비정규직"), candidate("고용형태", "무기계약직", "무기계약직")]);
+
+    const { verdict, dropped } = await judgePosting({ posting, condition: "employment", asOf: AS_OF }, { ask });
+
+    expect(verdict.code).toBe("CONFLICT");
+    expect(verdict.reason).toContain("제목은 '비정규직', 고용형태는 '무기계약직'입니다.");
+    expect(verdict.questions).toEqual(["제목은 비정규직, 고용형태는 무기계약직으로 되어 있는데, 실제 고용형태는 무엇인가요?"]);
+    expect(verdict.evidence.map((item) => item.text)).toEqual([title, "무기계약직"]);
+    expect(dropped).toEqual([]);
+  });
+
+  it("AI가 '무기계약직'을 기타라고 답해도 ②가 나온다 (코드가 문장에 적힌 말로 읽는다)", async () => {
+    const title = "비정규직 직원(시설관리) 채용 공고";
+    const posting = [title, "고용형태", "무기계약직"].join("\n");
+    const ask = fakeAsk([candidate("제목", title, "비정규직"), candidate("고용형태", "무기계약직", "기타")]);
+
+    const { verdict } = await judgePosting({ posting, condition: "employment", asOf: AS_OF }, { ask });
+
+    expect(verdict.code).toBe("CONFLICT");
+    expect(verdict.reason).not.toContain("그 밖의 형태");
+  });
+
+  it("고용형태 칸에 '무기계약직'만 적힌 공고는 ①이고 '무기계약직'이라고 적는다", async () => {
+    const posting = ["시설관리원 채용", "고용형태", "무기계약직"].join("\n");
+    const ask = fakeAsk([candidate("고용형태", "무기계약직", "무기계약직")]);
+
+    const { verdict } = await judgePosting({ posting, condition: "employment", asOf: AS_OF }, { ask });
+
+    expect(verdict.code).toBe("CONFIRMED");
+    expect(verdict.reason).toContain("고용형태는 무기계약직입니다.");
   });
 
   it("고용형태 칸에 '비정규직'만 적힌 공고는 ④가 아니라 ①이다 (실제 공고에서 ④가 나오던 모양)", async () => {

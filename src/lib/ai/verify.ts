@@ -82,7 +82,7 @@ const ENTRY_VALUES: readonly string[] = ["신입가능", "경력만", "무관", 
 const LOCATION_WHERE: readonly string[] = ["제목", "근무지", "본문"];
 const VAGUE: readonly string[] = ["본사", "협의"];
 const EMPLOYMENT_WHERE: readonly string[] = ["제목", "고용형태", "본문"];
-const EMPLOYMENT_VALUES: readonly string[] = ["정규직", "계약직", "인턴", "비정규직", "기타", "표기없음"];
+const EMPLOYMENT_VALUES: readonly string[] = ["정규직", "계약직", "인턴", "비정규직", "무기계약직", "기타", "표기없음"];
 /** AI가 답할 수 있는 전환 값. '없음'(전환이 없다고 적힌 문장)은 AI의 답이 아니라 코드가 문장에서 읽는다. */
 const CONVERSIONS: readonly string[] = ["기준있음", "기준없음"];
 
@@ -141,6 +141,8 @@ const EMPLOYMENT_WORDS: Partial<Record<EmploymentValue, readonly string[]>> = {
   인턴: ["인턴"],
   // 실제 공공기관 공고의 고용형태 칸에 '비정규직'이라고만 적힌 것이 많다 (30건 가운데 16건).
   비정규직: ["비정규직"],
+  // '무기계약직', '무기 계약직', '무기계약 근로자'. 화면에는 '무기계약직'이라고 보여 주므로 이 말이 문장에 있어야 한다.
+  무기계약직: ["무기계약"],
   // '기타'도 아무 문장에나 붙일 수 없다. 그 밖의 형태를 가리키는 말이 문장에 있어야 한다.
   // (실제 호출에서 AI가 고용형태 말이 없는 제목을 '기타'라고 답한 일이 있었다.)
   기타: [
@@ -352,13 +354,31 @@ function statesForm(value: EmploymentValue, text: string): boolean {
   if (words === undefined) return true;
   const compact = text.replace(/\s/g, "");
   // 다른 말 안에 든 글자는 그 형태를 적은 것이 아니다: '정규직 전환'·'비정규직'의 정규직, '무기계약직'의 계약직.
+  // '무기계약직 전환'의 무기계약직도 바뀐 뒤의 형태다.
   const checked =
     value === "정규직"
       ? compact.replaceAll("비정규직", "").replaceAll("정규직전환", "")
       : value === "계약직"
         ? compact.replaceAll("무기계약직", "")
-        : compact;
+        : value === "무기계약직"
+          ? compact.replace(/무기계약직?(?:으로)?전환/g, "")
+          : compact;
   return words.some((word) => checked.includes(word));
+}
+
+/** '무기계약직'과 한 문장에 함께 적혀도 같은 자리를 달리 부른 말로 보는 것 (예: '공무직(무기계약직)') */
+const SAME_AS_INDEFINITE: readonly string[] = ["무기계약", "공무직"];
+
+/**
+ * 문장이 '무기계약직'을 지금의 고용형태로 적었으면, AI가 '기타'라고 답한 것도 문장에 적힌 대로 '무기계약직'으로 받는다.
+ * (AI가 어느 값으로 답하든 '무기계약직'과 '비정규직'을 같은 규칙으로 견주려고 코드가 문장의 말을 읽는다.)
+ * '무기계약직, 파견'처럼 다른 형태가 함께 적힌 문장의 '기타'는 그대로 둔다. 그래야 목록으로 읽힌다.
+ */
+function asWrittenIndefinite(mark: EmploymentMark): EmploymentMark {
+  if (mark.value !== "기타" || !statesForm("무기계약직", mark.text)) return mark;
+  const compact = mark.text.replace(/\s/g, "");
+  const otherForms = (EMPLOYMENT_WORDS.기타 ?? []).filter((word) => !SAME_AS_INDEFINITE.includes(word));
+  return otherForms.some((word) => compact.includes(word)) ? mark : { ...mark, value: "무기계약직" };
 }
 
 /**
@@ -400,7 +420,7 @@ export function verifyEmployment(
       if (checked.text.includes("전환")) mark.conversion = conversion as "기준있음" | "기준없음";
       else dropped.push({ text: checked.text, reason: "value-not-in-text", field: "conversion" });
     }
-    marks.push(mark);
+    marks.push(asWrittenIndefinite(mark));
   }
   return { marks: withoutInternDescriptions(marks, dropped), dropped };
 }

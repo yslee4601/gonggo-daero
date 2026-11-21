@@ -238,7 +238,7 @@ describe("AI 요청 만들기 — 고용형태·전환", () => {
               source: { type: "string", enum: ["posting", "comparison"] },
               where: { type: "string", enum: ["제목", "고용형태", "본문"] },
               text: { type: "string", description: "공고에 적힌 글자 그대로의 문장" },
-              value: { type: "string", enum: ["정규직", "계약직", "인턴", "비정규직", "기타", "표기없음"] },
+              value: { type: "string", enum: ["정규직", "계약직", "인턴", "비정규직", "무기계약직", "기타", "표기없음"] },
               conversion: { type: "string", enum: ["기준있음", "기준없음", ""] },
             },
             required: ["source", "where", "text", "value", "conversion"],
@@ -296,6 +296,13 @@ describe("AI 요청 만들기 — 고용형태·전환", () => {
     const { system } = employment();
     expect(system).toContain(`- "비정규직": '비정규직'이라고만 적혀 있을 때.`);
     expect(system).toContain("'계약직'이나 '기간제'라고 적혀 있으면 \"계약직\"입니다");
+  });
+
+  it("'무기계약직'이라고 적힌 칸은 기타가 아니라 무기계약직으로 옮기라고 한다 (11-21 두 사람이 정함)", () => {
+    const { system } = employment();
+    expect(system).toContain(`- "무기계약직": '무기계약직'이라고 적혀 있을 때.`);
+    expect(system).toContain(`- "기타": 공무직, 파견, 프리랜서, 아르바이트처럼 그 밖의 형태.`);
+    expect(system).not.toContain("무기계약직, 파견, 프리랜서");
   });
 });
 
