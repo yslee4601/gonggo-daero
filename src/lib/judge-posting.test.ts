@@ -725,7 +725,58 @@ describe("공고 판정 — 고용형태·전환", () => {
     const { verdict } = await judgePosting({ posting, condition: "employment", asOf: AS_OF }, { ask });
 
     expect(verdict.code).toBe("NO_EVIDENCE");
-    expect(verdict.reason).toContain("한 문장에 고용형태가 여러 가지 적혀 있습니다(그 밖의 형태, 비정규직)");
+    expect(verdict.reason).toContain("한 문장에 고용형태가 여러 가지 적혀 있습니다(무기계약직, 비정규직)");
+  });
+
+  it("고용형태 칸은 '무기계약직', 제목은 '비정규직'이면 ② 불일치이고 '무기계약직'을 적힌 말 그대로 보여 준다 (11-21 두 사람이 정함)", async () => {
+    const title = "비정규직 직원(시설관리) 채용 공고";
+    const posting = [title, "고용형태", "무기계약직"].join("\n");
+    const ask = fakeAsk([candidate("제목", title, "비정규직"), candidate("고용형태", "무기계약직", "무기계약직")]);
+
+    const { verdict, dropped } = await judgePosting({ posting, condition: "employment", asOf: AS_OF }, { ask });
+
+    expect(verdict.code).toBe("CONFLICT");
+    expect(verdict.reason).toContain("제목은 '비정규직', 고용형태는 '무기계약직'입니다.");
+    expect(verdict.questions).toEqual(["제목은 비정규직, 고용형태는 무기계약직으로 되어 있는데, 실제 고용형태는 무엇인가요?"]);
+    expect(verdict.evidence.map((item) => item.text)).toEqual([title, "무기계약직"]);
+    expect(dropped).toEqual([]);
+  });
+
+  it("AI가 '무기계약직'을 기타라고 답해도 ②가 나온다 (코드가 문장에 적힌 말로 읽는다)", async () => {
+    const title = "비정규직 직원(시설관리) 채용 공고";
+    const posting = [title, "고용형태", "무기계약직"].join("\n");
+    const ask = fakeAsk([candidate("제목", title, "비정규직"), candidate("고용형태", "무기계약직", "기타")]);
+
+    const { verdict } = await judgePosting({ posting, condition: "employment", asOf: AS_OF }, { ask });
+
+    expect(verdict.code).toBe("CONFLICT");
+    expect(verdict.reason).not.toContain("그 밖의 형태");
+  });
+
+  it("제목 '공무직(무기계약직)'을 AI가 기타와 무기계약직으로 나눠 답해도, 이유에 같은 말을 두 번 적지 않는다 (실제 AI 호출에서 찾음)", async () => {
+    const title = "공무직(무기계약직) 채용 공고";
+    const posting = [title, "고용형태: 무기계약직"].join("\n");
+    const ask = fakeAsk([
+      candidate("제목", title, "기타"),
+      candidate("제목", title, "무기계약직"),
+      candidate("고용형태", "고용형태: 무기계약직", "무기계약직"),
+    ]);
+
+    const { verdict } = await judgePosting({ posting, condition: "employment", asOf: AS_OF }, { ask });
+
+    expect(verdict.code).toBe("CONFIRMED");
+    expect(verdict.reason).toMatch(/^제목은 '무기계약직', 고용형태는 '무기계약직'입니다\. 고용형태는 무기계약직입니다\./);
+    expect(verdict.evidence.map((item) => item.text)).toEqual([title, "고용형태: 무기계약직"]);
+  });
+
+  it("고용형태 칸에 '무기계약직'만 적힌 공고는 ①이고 '무기계약직'이라고 적는다", async () => {
+    const posting = ["시설관리원 채용", "고용형태", "무기계약직"].join("\n");
+    const ask = fakeAsk([candidate("고용형태", "무기계약직", "무기계약직")]);
+
+    const { verdict } = await judgePosting({ posting, condition: "employment", asOf: AS_OF }, { ask });
+
+    expect(verdict.code).toBe("CONFIRMED");
+    expect(verdict.reason).toContain("고용형태는 무기계약직입니다.");
   });
 
   it("고용형태 칸에 '비정규직'만 적힌 공고는 ④가 아니라 ①이다 (실제 공고에서 ④가 나오던 모양)", async () => {
@@ -1237,6 +1288,9 @@ describe("공고 판정 — 근무지 칸에 여러 줄로 적힌 목록 (실제
   it.each([
     ["[영업] 근무지: 서울 강남구\n[개발] 근무지: 부산 해운대구", "근무지: 서울 강남구", "근무지: 부산 해운대구"],
     ["[양산기술]\n근무지: 서울 강남구\n[공정검증]\n근무지: 부산 해운대구", "서울 강남구", "부산 해운대구"],
+    ["모집분야: 공채\n[양산기술]\n서울 강남구에서 근무합니다.\n[공정검증]\n부산 해운대구에서 근무합니다.", "서울 강남구에서 근무합니다.", "부산 해운대구에서 근무합니다."],
+    ["모집분야: 공채\n[양산기술]\n서울 강남구에서 근무합니다.\n[공정검증]\n부산 해운대구에서 근무합니다.", "서울 강남구", "부산 해운대구"],
+    ["모집분야: 공채\n[양산기술]\n배치 장소: 서울 강남구 본사\n[공정검증]\n배치 장소: 부산 해운대구 본사", "서울 강남구", "부산 해운대구"],
     ["| 근무지 | 모집분야 |\n| --- | --- |\n| 서울 강남구 | 양산기술 |\n| 부산 해운대구 | 공정검증 |", "서울 강남구", "부산 해운대구"],
     ["모집분야\t근무지\n양산기술\t서울 강남구\n공정검증\t부산 해운대구", "서울 강남구", "부산 해운대구"],
   ])("서로 다른 모집단위면 후보가 지역만 인용하거나 칸을 다르게 분류해도 ④다: %s", async (posting, first, second) => {
@@ -1293,6 +1347,10 @@ describe("공고 판정 — 근무지 칸에 여러 줄로 적힌 목록 (실제
     ["모집분야: 신입 공채\n[담당업무]\n모집인원: 1명\n직무: 백엔드 개발", "[경기] 개발자 채용", "경기", "CONFIRMED"],
     ["모집분야: 개발\n[채용 개요]", "[서울] 개발자 채용", "서울", "CONFLICT"],
     ["모집분야: 개발\n[근무 안내]", "[경기] 개발자 채용", "경기", "CONFIRMED"],
+    ["모집분야: 개발\n[주요업무]\n- 웹 서비스 개발\n[자격요건]\n- 경력 무관\n[근무조건]", "[경기] 개발자 채용", "경기", "CONFIRMED"],
+    ["모집분야: 개발\n[주요업무]\n- 웹 서비스 개발\n[자격요건]\n- 경력 무관\n[근무조건]", "[서울] 개발자 채용", "서울", "CONFLICT"],
+    ["모집분야: 개발\n[주요업무]\n- 고객사 상주 근무하며 시스템 운영\n[자격요건]\n- 경력 무관\n[근무조건]", "[서울] 개발자 채용", "서울", "CONFLICT"],
+    ["모집분야: 개발\n[근무시간]\n주 5일 근무합니다.\n[자격요건]\n- 경력 무관\n[근무조건]", "[경기] 개발자 채용", "경기", "CONFIRMED"],
     ["모집분야: 신입 공채\n직무: 백엔드 개발", "[서울] 개발자 채용", "서울", "CONFLICT"],
   ])("직무와 함께 적힌 표제나 속성은 별도 자리가 아니다 (%s)", async (fields, title, sido, code) => {
     const detail = "근무지: 경기 성남시 분당구";
@@ -1399,6 +1457,19 @@ describe("공고 판정 — 근무지 칸에 여러 줄로 적힌 목록 (실제
       { ask: fakeAsk([place("posting", "근무지", "서울 강남구", "서울", "강남구"), place("posting", "근무지", "부산 해운대구", "부산", "해운대구")]) },
     );
     expect(verdict.code).toBe("NO_EVIDENCE");
+  });
+
+  it.each([
+    ["- 개발", "• 영업", "NO_EVIDENCE"],
+    ["개발직", "영업직", "NO_EVIDENCE"],
+    ["- 개발", "ㆍ개발", "CONFLICT"],
+  ])("공통 칸의 목록 기호와 정확히 대응하지 않는 직무명을 처리한다 (%s, %s)", async (one, two, code) => {
+    const posting = ["모집분야: 개발", "모집분야: 영업", "[근무조건]", `${one} 근무지: 서울 강남구`, `${two} 근무지: 부산 해운대구`].join("\n");
+    const { verdict } = await judgePosting(
+      { posting, condition: "location", asOf: AS_OF },
+      { ask: fakeAsk([place("posting", "근무지", "서울 강남구", "서울", "강남구"), place("posting", "근무지", "부산 해운대구", "부산", "해운대구")]) },
+    );
+    expect(verdict.code).toBe(code);
   });
 
   it.each([

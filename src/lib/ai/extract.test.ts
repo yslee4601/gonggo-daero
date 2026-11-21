@@ -185,6 +185,13 @@ describe("AI 요청 만들기 — 실제 AI 호출에서 찾은 것", () => {
     expect(entry()).toContain('이런 칸에 적힌 신입·경력 표기는 모두 where "지원자격"입니다');
   });
 
+  it("신입 지시문은 '응시자격' 칸도 지원자격으로 보고, 필요한 경력을 적은 줄이 여러 개면 줄마다 옮기라고 한다 (실제 공고 30건에서 찾음)", () => {
+    // 공공기관 채용정보는 이 칸을 '응시자격'이라고 부른다. 직급마다 '○년 이상 경력이 있는 자'를 나열한 공고에서
+    // AI가 그 줄들을 옮기지 않아, 채용구분 '신입+경력'만 보고 ①(신입 지원 가능)이 나왔다.
+    expect(entry()).toContain("지원자격(자격요건, 응시자격) 칸의 경력 문장");
+    expect(entry()).toContain("줄마다 후보를 하나씩 만듭니다. 한 줄만 고르거나 건너뛰지 않습니다.");
+  });
+
   it("신입 지원 가능 지시문은 칸 이름만 있는 줄을 옮기지 말라고 한다", () => {
     expect(entry()).toContain("칸 이름만 있는 줄");
   });
@@ -238,7 +245,7 @@ describe("AI 요청 만들기 — 고용형태·전환", () => {
               source: { type: "string", enum: ["posting", "comparison"] },
               where: { type: "string", enum: ["제목", "고용형태", "본문"] },
               text: { type: "string", description: "공고에 적힌 글자 그대로의 문장" },
-              value: { type: "string", enum: ["정규직", "계약직", "인턴", "비정규직", "기타", "표기없음"] },
+              value: { type: "string", enum: ["정규직", "계약직", "인턴", "비정규직", "무기계약직", "기타", "표기없음"] },
               conversion: { type: "string", enum: ["기준있음", "기준없음", ""] },
             },
             required: ["source", "where", "text", "value", "conversion"],
@@ -296,6 +303,13 @@ describe("AI 요청 만들기 — 고용형태·전환", () => {
     const { system } = employment();
     expect(system).toContain(`- "비정규직": '비정규직'이라고만 적혀 있을 때.`);
     expect(system).toContain("'계약직'이나 '기간제'라고 적혀 있으면 \"계약직\"입니다");
+  });
+
+  it("'무기계약직'이라고 적힌 칸은 기타가 아니라 무기계약직으로 옮기라고 한다 (11-21 두 사람이 정함)", () => {
+    const { system } = employment();
+    expect(system).toContain(`- "무기계약직": '무기계약직'이라고 적혀 있을 때.`);
+    expect(system).toContain(`- "기타": 공무직, 파견, 프리랜서, 아르바이트처럼 그 밖의 형태.`);
+    expect(system).not.toContain("무기계약직, 파견, 프리랜서");
   });
 });
 

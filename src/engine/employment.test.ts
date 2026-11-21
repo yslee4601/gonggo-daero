@@ -61,7 +61,7 @@ describe("판정 규칙 C: 고용형태·전환 — ① 확인", () => {
   });
 
   it("'기타' 표기는 이유에 '그 밖의 형태'라고 적는다", () => {
-    const verdict = judgeEmployment([mark("고용형태", "기타", "고용형태: 무기계약직")]);
+    const verdict = judgeEmployment([mark("고용형태", "기타", "고용형태: 파견")]);
 
     expect(verdict.code).toBe("CONFIRMED");
     expect(verdict.reason).toContain("고용형태는 '그 밖의 형태'입니다. 고용형태는 그 밖의 형태입니다.");
@@ -298,6 +298,72 @@ describe("판정 규칙 C: 고용형태·전환 — 인턴과 계약직 (실제 
   });
 });
 
+describe("판정 규칙 C: 고용형태·전환 — '무기계약직' (11-21 두 사람이 정함)", () => {
+  // 공공기관 채용정보의 고용형태 칸은 '정규직', '무기계약직', '비정규직'을 서로 다른 형태로 나눠 적는다.
+
+  it("고용형태 칸에 '무기계약직'만 적혀 있으면 ①이고, '그 밖의 형태'가 아니라 적힌 말 그대로 보여 준다", () => {
+    const verdict = judgeEmployment([mark("고용형태", "무기계약직", "무기계약직")]);
+
+    expect(verdict.code).toBe("CONFIRMED");
+    expect(verdict.reason).toContain("고용형태는 '무기계약직'입니다. 고용형태는 무기계약직입니다.");
+    expect(verdict.reason).not.toContain("그 밖의 형태");
+  });
+
+  it("서로 다른 문장의 '무기계약직'과 '비정규직'은 ② 불일치이고, 질문에 두 표기를 그대로 적는다", () => {
+    const verdict = judgeEmployment([
+      mark("제목", "비정규직", "비정규직 직원 채용 공고"),
+      mark("고용형태", "무기계약직", "무기계약직"),
+    ]);
+
+    expect(verdict.code).toBe("CONFLICT");
+    expect(verdict.reason).toBe(
+      "제목은 '비정규직', 고용형태는 '무기계약직'입니다. 공고 안에서 고용형태가 서로 다르게 적혀 있습니다.",
+    );
+    expect(verdict.questions).toEqual(["제목은 비정규직, 고용형태는 무기계약직으로 되어 있는데, 실제 고용형태는 무엇인가요?"]);
+    expect(texts(verdict)).toEqual(["비정규직 직원 채용 공고", "무기계약직"]);
+  });
+
+  it("두 게시본의 '무기계약직'과 '비정규직'도 ② 불일치다", () => {
+    const verdict = judgeEmployment([
+      mark("고용형태", "무기계약직", "고용형태: 무기계약직"),
+      mark("두 번째 게시본 고용형태", "비정규직", "고용형태: 비정규직", { sourceName: SECOND_SOURCE }),
+    ]);
+
+    expect(verdict.code).toBe("CONFLICT");
+  });
+
+  it.each(["정규직", "계약직", "인턴"] as const)("'무기계약직'과 '%s'도 ② 불일치다", (other) => {
+    const verdict = judgeEmployment([
+      mark("제목", other, `${other} 채용 공고`),
+      mark("고용형태", "무기계약직", "무기계약직"),
+    ]);
+
+    expect(verdict.code).toBe("CONFLICT");
+  });
+
+  it("'무기계약직'과 그 밖의 형태(공무직)는 ②로 알리지 않고 두 표기를 함께 보여 준다", () => {
+    // 공공기관은 무기계약직을 '공무직'이라고도 부른다. 어긋난다고 단정하지 않는다.
+    const verdict = judgeEmployment([
+      mark("제목", "기타", "공무직 채용 공고"),
+      mark("고용형태", "무기계약직", "무기계약직"),
+    ]);
+
+    expect(verdict.code).toBe("CONFIRMED");
+    expect(verdict.reason).toContain("이 공고에는 '무기계약직'과 '그 밖의 형태'가 함께 적혀 있습니다.");
+  });
+
+  it("'비정규직', '무기계약직', 그 밖의 형태가 서로 다른 문장에 있으면, 어긋나는 두 표기(비정규직·무기계약직)로 ②를 낸다", () => {
+    const verdict = judgeEmployment([
+      mark("제목", "기타", "공무직 채용 공고"),
+      mark("고용형태", "비정규직", "비정규직"),
+      mark("본문", "무기계약직", "채용 후 무기계약직으로 근무합니다."),
+    ]);
+
+    expect(verdict.code).toBe("CONFLICT");
+    expect(verdict.questions).toEqual(["고용형태는 비정규직, 본문은 무기계약직으로 되어 있는데, 실제 고용형태는 무엇인가요?"]);
+  });
+});
+
 describe("판정 규칙 C: 고용형태·전환 — 전환이 없다고 적힌 공고 (실제 공고에서 찾음)", () => {
   const NO_CONVERSION = "근무형태 : 체험형인턴 (기한의 정함이 있는 기간제근로자로 정규직 전환 해당없음)";
 
@@ -391,10 +457,10 @@ describe("판정 규칙 C: 고용형태·전환 — '비정규직' (실제 공�
     expect(verdict.questions).toEqual(["제목은 정규직, 고용형태는 비정규직으로 되어 있는데, 실제 고용형태는 무엇인가요?"]);
   });
 
-  it("서로 다른 문장의 '무기계약직'(그 밖의 형태)과 '비정규직'은 ②로 알리지 않는다", () => {
+  it("서로 다른 문장의 '파견'(그 밖의 형태)과 '비정규직'은 ②로 알리지 않는다", () => {
     // '그 밖의 형태'에는 파견·단시간처럼 비정규직에 드는 형태도 섞여 있다. 어긋난다고 단정하지 않는다.
     const verdict = judgeEmployment([
-      mark("제목", "기타", "공무직(무기계약직) 채용"),
+      mark("제목", "기타", "파견 사무보조 채용"),
       mark("고용형태", "비정규직", "비정규직"),
     ]);
 
@@ -405,12 +471,13 @@ describe("판정 규칙 C: 고용형태·전환 — '비정규직' (실제 공�
   it("한 문장에 '무기계약직,비정규직'이 나란히 적혀 있으면 ②가 아니라 ④다", () => {
     const verdict = judgeEmployment([
       mark("제목", "계약직", "기능직 및 기간제근로자 채용공고"),
-      mark("고용형태", "기타", "무기계약직,비정규직"),
+      mark("고용형태", "무기계약직", "무기계약직,비정규직"),
       mark("고용형태", "비정규직", "무기계약직,비정규직"),
     ]);
 
     expect(verdict.code).toBe("NO_EVIDENCE");
-    expect(verdict.reason).toContain("한 문장에 고용형태가 여러 가지 적혀 있습니다(그 밖의 형태, 비정규직)");
+    expect(verdict.reason).toContain("한 문장에 고용형태가 여러 가지 적혀 있습니다(무기계약직, 비정규직)");
+    expect(verdict.questions).toEqual(["고용형태가 무기계약직, 비정규직으로 적혀 있는데, 제가 지원하는 자리는 어느 쪽인가요?"]);
   });
 
   it("한 문장에 '비정규직,청년인턴(체험형)'이 나란히 적혀 있으면 ①이 아니라 ④다", () => {

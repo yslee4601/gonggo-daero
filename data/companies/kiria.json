@@ -1,0 +1,24 @@
+{
+  "id": "kiria",
+  "name": "한국로봇산업진흥원",
+  "aliases": [],
+  "lookalikes": [],
+  "type": "공공기관",
+  "fair": {
+    "booth": true,
+    "interview": false,
+    "online": false
+  },
+  "facts": [
+    {
+      "key": "hq_address",
+      "value": "대구광역시 북구 노원로 77(노원동 3가)",
+      "level": "official",
+      "sourceName": "한국로봇산업진흥원 ALIO 기관별 공시",
+      "sourceUrl": "https://www.alio.go.kr/organ/organDisclosureDtl.do?apbaId=C0450",
+      "asOf": "2026-11-20",
+      "checkedBy": "예소",
+      "checkedOn": "2026-11-21"
+    }
+  ]
+}
