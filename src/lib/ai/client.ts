@@ -23,10 +23,14 @@ export const DEFAULT_MODEL = "claude-haiku-5-5";
 const API_URL = "https://api.anthropic.com/v1/messages";
 const API_VERSION = "2026-10-21";
 /**
- * 문장 몇 개를 담을 만큼. 공고 한 건에서 뽑는 문장은 많지 않다.
- * 최신 모델은 생각(thinking)을 먼저 하고 그것도 이 한도에 들어가서 조금 넉넉히 둔다.
+ * AI가 한 번에 쓸 수 있는 답의 길이. 생각(thinking)도 이 한도에 들어간다.
+ * 실제 호출로 잰 값 (2026-11-22, EFFORT "high"):
+ *   모집분야 6곳, 약 2,700자 공고의 급여: 2,042토큰, 8.8초
+ *   모집분야 16곳, 약 8,000자 공고의 급여: 4,096토큰에서 잘려 판정 실패 ("AI가 공고를 읽지 못했습니다")
+ * 붙여 넣을 수 있는 글은 12,000자까지라(MAX_TEXT_LENGTH) 그 길이의 공고도 담을 만큼 둔다.
+ * 쓴 만큼만 값을 내므로 한도를 올려도 짧은 공고의 값은 그대로다.
  */
-const MAX_TOKENS = 4096;
+const MAX_TOKENS = 12_000;
 /**
  * 답하기 전에 얼마나 깊이 생각할지. 모델이 필요할 때만 더 생각한다 (쉬운 공고에서는 생각하지 않아 느려지지 않는다).
  * 실제 호출로 잰 값 (2026-11-21, 지어낸 공고 36건을 3번씩):
@@ -36,7 +40,11 @@ const MAX_TOKENS = 4096;
  * 놓치던 사례는 다른 문장에 '정규직'이 섞여 있을 때 '고용형태: 계약직' 줄을 건너뛴 것이었다.
  */
 const EFFORT = "high";
-const DEFAULT_TIMEOUT_MS = 20_000;
+/**
+ * AI 답을 기다리는 시간. 긴 공고는 답이 길어 20초를 넘는다 (위의 16곳 공고는 4,096토큰까지 14.3초).
+ * 화면은 판정 요청을 45초까지 기다린다(src/lib/judge-api.ts). 그보다 짧아야 화면이 실패 안내를 받을 수 있다.
+ */
+const DEFAULT_TIMEOUT_MS = 40_000;
 
 type FetchLike = (url: string, init: RequestInit) => Promise<Response>;
 

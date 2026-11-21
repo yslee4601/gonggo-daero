@@ -24,7 +24,7 @@ import {
 } from "@/engine/region";
 import type { AskModel } from "./ai/client";
 import { extractCandidates } from "./ai/extract";
-import { locationRoleLookup, STATES_WORKPLACE } from "./ai/location-role";
+import { linesQuoting, locationRoleLookup, STATES_WORKPLACE } from "./ai/location-role";
 import { maskContacts, type MaskCounts } from "./ai/mask";
 import {
   collapseSpace,
@@ -249,7 +249,7 @@ function bracketUnitLookup(source: string): (quote: string) => string[] {
     return { line, unit };
   });
   return (quote) => {
-    const units = new Set(rows.filter((row) => row.line.includes(quote)).map((row) => row.unit));
+    const units = new Set(linesQuoting(rows, quote).map((row) => row.unit));
     return [...units].filter((unit) => unit !== "").map((unit) => `bracket:${unit}`);
   };
 }
@@ -286,7 +286,7 @@ function employmentWithinUnits(marks: EmploymentMark[], texts: SourceTexts, verd
   /** 이 표기가 적힌 모집단위들. 제목과 모집단위 밖의 문장은 빈 목록이다. */
   const unitsOf = (mark: EmploymentMark): string[] => {
     if (mark.where.endsWith("제목")) return [];
-    const roles = lookups.get(mark.sourceName)?.contextFor(mark.text).roles ?? [];
+    const roles = lookups.get(mark.sourceName)?.rolesOf(mark.text) ?? [];
     const named = roles.filter((role) => role.startsWith("role:"));
     return named.length > 0 ? named : (brackets.get(mark.sourceName)?.(mark.text) ?? []);
   };

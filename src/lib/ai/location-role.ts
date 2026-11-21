@@ -8,6 +8,19 @@ const SECTION = /^(?:근무\s*(?:조건|환경|장소|지역|지)|모집\s*요�
 
 type Unit = { fields: Map<string, string>; workplaceTags: Set<string> };
 
+/**
+ * 문장(quote)이 적힌 줄들. 줄 전체이거나 칸의 값 전체로 적힌 줄('고용형태: 정규직'의 '정규직')이 있으면 그 줄들만 준다.
+ * 없으면 그 글자가 들어 있는 줄을 모두 준다. AI가 칸 이름 없이 값만 옮기면 '정규직'이라는 글자는
+ * '계약직 (정규직 전환 가능)' 줄에도 들어 있어서, 글자가 들어 있는 줄을 모두 세면 다른 자리의 줄까지 잡힌다.
+ */
+export function linesQuoting<Row extends { line: string }>(rows: readonly Row[], quote: string): Row[] {
+  const contains = rows.filter(({ line }) => line.includes(quote));
+  const whole = contains.filter(
+    ({ line }) => line === quote || (line.endsWith(quote) && /[:：\]】］|]\s*$/.test(line.slice(0, -quote.length))),
+  );
+  return whole.length > 0 ? whole : contains;
+}
+
 function roleKey(unit: Unit) {
   const fields = [...unit.fields].sort(([a], [b]) => a.localeCompare(b));
   // 한 속성만 적은 두 양식은 기존처럼 이름을 비교한다. 여러 속성은 모두 일치해야 한다.
@@ -109,11 +122,13 @@ export function locationRoleLookup(source: string, quotedWorkplaces: ReadonlySet
     const row = matches.length === 1 ? matches[0] : undefined;
     return {
       role: roles.size > 1 ? "ambiguous" : roles.values().next().value ?? "",
-      /** 이 문장이 적힌 자리 모두. 같은 줄이 여러 모집단위에 똑같이 적혀 있으면 둘 이상이다 (고용형태 판정에서 쓴다). */
-      roles: [...roles],
       sourceLine: row?.line ?? quote,
       inWorkplaceCell: Boolean(row?.workplaceCell && (row.workplaceCell.includes(quote) || quote.includes(row.workplaceCell))),
     };
   }
-  return { namedRoles, contextFor };
+  /** 문장이 적힌 자리 모두. 같은 줄이 여러 모집단위에 똑같이 적혀 있으면 둘 이상이다 (고용형태 판정에서 쓴다). */
+  function rolesOf(quote: string): string[] {
+    return [...new Set(linesQuoting(locatedRows, quote).map(({ role }) => role))];
+  }
+  return { namedRoles, contextFor, rolesOf };
 }
