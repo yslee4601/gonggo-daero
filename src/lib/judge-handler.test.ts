@@ -243,26 +243,75 @@ async function judgeLocation(posting: string, companies: readonly Company[], ext
   return { response, ask };
 }
 
+function officialEvidence(body: { verdict: { evidence: { kind: string }[] } }) {
+  return body.verdict.evidence.filter((item) => item.kind === "official");
+}
+
 describe("판정 주소 — 회사 사실 잇기", () => {
-  it("공고에 회사 이름이 하나 있으면 그 회사의 확인된 본사 주소로 근무지를 ① 확인한다", async () => {
+  it("공고에 회사 이름이 하나 있으면 후보로만 알리고, 그 회사의 공식 주소로 대조하지 않는다", async () => {
     const { response } = await judgeLocation(`[가나다전자] 회계 담당자\n${WORKPLACE}`, [GANADA, RAMABA]);
 
     expect(response.status).toBe(200);
     const body = await response.json();
-    expect(body.company).toEqual({ status: "matched", id: "ganada", name: "가나다전자", by: "name" });
+    expect(body.company).toEqual({ status: "candidates", candidates: [{ id: "ganada", name: "가나다전자" }] });
+    expect(officialEvidence(body)).toEqual([]);
+    expect(JSON.stringify(body.verdict)).not.toContain(GANADA_ADDRESS);
+    expect(body.verdict.code).toBe("NO_EVIDENCE");
+  });
+
+  it("다른 회사의 공고에 고객사 이름만 나와도 후보로만 알리고 그 회사 주소를 쓰지 않는다", async () => {
+    const { response } = await judgeLocation(
+      `[하늘상사] 영업 담당자\n우대: 가나다전자 프로젝트 수행 경험\n${WORKPLACE}`,
+      [GANADA, RAMABA],
+    );
+    const body = await response.json();
+
+    expect(body.company).toEqual({ status: "candidates", candidates: [{ id: "ganada", name: "가나다전자" }] });
+    expect(officialEvidence(body)).toEqual([]);
+    expect(body.verdict.code).not.toBe("CONFIRMED");
+  });
+
+  it("공고에 회사 이름이 둘 이상이면 목록 순서대로 후보 둘을 알리고, 확인된 주소가 없어 ④이다", async () => {
+    const { response } = await judgeLocation(
+      `[라마바화학] 가나다전자 협력사 채용\n${WORKPLACE}`,
+      [GANADA, RAMABA],
+    );
+    const body = await response.json();
+
+    expect(body.company).toEqual({
+      status: "candidates",
+      candidates: [
+        { id: "ganada", name: "가나다전자" },
+        { id: "ramaba", name: "라마바화학" },
+      ],
+    });
+    expect(officialEvidence(body)).toEqual([]);
+    expect(body.verdict.code).toBe("NO_EVIDENCE");
+    expect(body.verdict.reason).toContain("확인된 공식 주소가 없어");
+  });
+
+  it("고른 회사(companyId)가 있으면 그 회사의 확인된 본사 주소로 근무지를 ① 확인한다", async () => {
+    const { response } = await judgeLocation(`[가나다전자] 회계 담당자\n${WORKPLACE}`, [GANADA, RAMABA], {
+      companyId: "ganada",
+    });
+    const body = await response.json();
+
+    expect(body.company).toEqual({ status: "matched", id: "ganada", name: "가나다전자", by: "chosen" });
     expect(body.verdict.code).toBe("CONFIRMED");
     expect(body.verdict.evidence).toContainEqual(
       expect.objectContaining({ kind: "official", text: GANADA_ADDRESS }),
     );
   });
 
-  it("확인자가 없는 주소는 쓰지 않아 ④ 근거 부족이다", async () => {
+  it("고른 회사여도 확인자가 없는 주소는 쓰지 않아 ④ 근거 부족이다", async () => {
     const unchecked = makeCompany("ganada", "가나다전자", "");
 
-    const { response } = await judgeLocation(`[가나다전자] 회계 담당자\n${WORKPLACE}`, [unchecked]);
+    const { response } = await judgeLocation(`[가나다전자] 회계 담당자\n${WORKPLACE}`, [unchecked], {
+      companyId: "ganada",
+    });
     const body = await response.json();
 
-    expect(body.company).toMatchObject({ status: "matched", id: "ganada" });
+    expect(body.company).toMatchObject({ status: "matched", id: "ganada", by: "chosen" });
     expect(body.verdict.code).toBe("NO_EVIDENCE");
     expect(JSON.stringify(body.verdict.evidence)).not.toContain(GANADA_ADDRESS);
   });
@@ -302,18 +351,6 @@ describe("판정 주소 — 회사 사실 잇기", () => {
       message: "고른 회사를 찾지 못했습니다. 화면을 새로 고친 뒤 다시 시도해 주세요.",
     });
     expect(ask).not.toHaveBeenCalled();
-  });
-
-  it("공고에 회사 이름이 둘 이상이면 어느 회사인지 정하지 않고, 확인된 주소가 없어 ④이다", async () => {
-    const { response } = await judgeLocation(
-      `[가나다전자] 라마바화학 협력사 채용\n${WORKPLACE}`,
-      [GANADA, RAMABA],
-    );
-    const body = await response.json();
-
-    expect(body.company).toEqual({ status: "ambiguous", names: ["가나다전자", "라마바화학"] });
-    expect(body.verdict.code).toBe("NO_EVIDENCE");
-    expect(body.verdict.reason).toContain("확인된 공식 주소가 없어");
   });
 
   it("공고에서 회사를 찾지 못하면 none이고 ④이다", async () => {

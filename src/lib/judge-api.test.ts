@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 import type { Verdict } from "@/types";
-import { createLatestOnly, requestJudgement, type JudgeDraft } from "./judge-api";
+import {
+  createLatestOnly,
+  rejudgeIssue,
+  requestJudgement,
+  type JudgeDraft,
+  type JudgeNotes,
+  type JudgeOutcome,
+} from "./judge-api";
 
 const draft: JudgeDraft = {
   posting: "회계 담당자(신입)\n지원자격: 경력 3년 이상",
@@ -28,7 +35,7 @@ const serverAnswer = {
   ],
   aiFailed: false,
   tooLong: false,
-  company: { status: "matched", id: "ganada", name: "가나다전자", by: "name" },
+  company: { status: "matched", id: "ganada", name: "가나다전자", by: "chosen" },
 };
 
 interface Call {
@@ -106,7 +113,7 @@ describe("화면에서 판정 요청하기", () => {
         discarded: 1,
         aiFailed: false,
         tooLong: false,
-        company: { status: "matched", name: "가나다전자", by: "name" },
+        company: { status: "matched", id: "ganada", name: "가나다전자", by: "chosen" },
       },
     });
   });
@@ -199,26 +206,49 @@ describe("화면에서 판정 요청하기 — 어느 회사와 대조했나", (
     return outcome.ok ? outcome.notes.company : undefined;
   }
 
-  it("고른 회사와 대조했으면 이름과 고른 것임을 돌려준다 (id는 화면에 넘기지 않는다)", async () => {
+  it("고른 회사와 대조했으면 id와 이름, 고른 것임을 돌려준다", async () => {
     expect(await companyOf({ status: "matched", id: "ganada", name: "가나다전자", by: "chosen" })).toEqual({
       status: "matched",
+      id: "ganada",
       name: "가나다전자",
       by: "chosen",
     });
   });
 
-  it("공고의 회사 이름으로 찾았으면 그렇게 돌려준다", async () => {
-    expect(await companyOf({ status: "matched", id: "ganada", name: "가나다전자", by: "name" })).toEqual({
-      status: "matched",
-      name: "가나다전자",
-      by: "name",
-    });
+  it("공고에서 찾은 회사 후보를 순서대로 id와 이름으로 돌려준다", async () => {
+    const candidates = [
+      { id: "ganada", name: "가나다전자" },
+      { id: "ramaba", name: "라마바화학" },
+    ];
+    expect(await companyOf({ status: "candidates", candidates })).toEqual({ status: "candidates", candidates });
   });
 
-  it("회사 이름이 여러 개라 정하지 못했으면 그 이름들을 돌려준다", async () => {
-    expect(await companyOf({ status: "ambiguous", names: ["가나다전자", "라마바화학"] })).toEqual({
-      status: "ambiguous",
-      names: ["가나다전자", "라마바화학"],
+  it("후보가 하나뿐이어도 후보로 돌려준다", async () => {
+    expect(
+      await companyOf({ status: "candidates", candidates: [{ id: "ganada", name: "가나다전자" }] }),
+    ).toEqual({ status: "candidates", candidates: [{ id: "ganada", name: "가나다전자" }] });
+  });
+
+  it("모양이 틀린 후보는 버리고 맞는 후보만 남긴다", async () => {
+    const company = {
+      status: "candidates",
+      candidates: [
+        { id: "ganada", name: "가나다전자" },
+        { id: "Ramaba", name: "라마바화학" },
+        { id: "ramaba", name: " " },
+        { id: "a".repeat(65), name: "긴이름상사" },
+        { id: "-sacha", name: "사차산업" },
+        { name: "아자차물산" },
+        "ramaba",
+        { id: "haneul", name: "하늘상사", extra: "버림" },
+      ],
+    };
+    expect(await companyOf(company)).toEqual({
+      status: "candidates",
+      candidates: [
+        { id: "ganada", name: "가나다전자" },
+        { id: "haneul", name: "하늘상사" },
+      ],
     });
   });
 
@@ -230,12 +260,14 @@ describe("화면에서 판정 요청하기 — 어느 회사와 대조했나", (
     ["회사가 빠진 답", undefined],
     ["회사가 글자인 답", "matched"],
     ["상태를 모르는 답", { status: "guessed", name: "가나다전자" }],
-    ["matched에 이름이 없는 답", { status: "matched", id: "ganada", by: "name" }],
-    ["matched의 이름이 빈 답", { status: "matched", id: "ganada", name: " ", by: "name" }],
-    ["찾은 방법을 모르는 답", { status: "matched", id: "ganada", name: "가나다전자", by: "ai" }],
-    ["ambiguous의 이름이 목록이 아닌 답", { status: "ambiguous", names: "가나다전자, 라마바화학" }],
-    ["ambiguous의 이름이 하나뿐인 답", { status: "ambiguous", names: ["가나다전자"] }],
-    ["ambiguous의 이름에 숫자가 섞인 답", { status: "ambiguous", names: ["가나다전자", 3] }],
+    ["matched에 이름이 없는 답", { status: "matched", id: "ganada", by: "chosen" }],
+    ["matched의 이름이 빈 답", { status: "matched", id: "ganada", name: " ", by: "chosen" }],
+    ["matched에 id가 없는 답", { status: "matched", name: "가나다전자", by: "chosen" }],
+    ["공고 이름으로 정했다는 옛 답", { status: "matched", id: "ganada", name: "가나다전자", by: "name" }],
+    ["예전의 ambiguous 답", { status: "ambiguous", names: ["가나다전자", "라마바화학"] }],
+    ["후보가 목록이 아닌 답", { status: "candidates", candidates: { id: "ganada", name: "가나다전자" } }],
+    ["후보가 비어 있는 답", { status: "candidates", candidates: [] }],
+    ["맞는 후보가 하나도 없는 답", { status: "candidates", candidates: [{ id: "GANADA", name: "가나다전자" }] }],
   ])("%s은 회사를 찾지 못한 것(none)으로 본다", async (_name, company) => {
     expect(await companyOf(company)).toEqual({ status: "none" });
   });
@@ -273,5 +305,42 @@ describe("가장 마지막 요청만 받기", () => {
     const ticket = latest.start();
 
     expect(latest.isCurrent(ticket)).toBe(true);
+  });
+});
+
+describe("결과 화면에서 다시 받은 답을 쓸지 정하기 (검토에서 찾음)", () => {
+  const notes = (change: Partial<JudgeNotes> = {}): JudgeNotes => ({
+    masked: { phone: 0, email: 0, name: 0 },
+    discarded: 0,
+    aiFailed: false,
+    tooLong: false,
+    company: { status: "none" },
+    ...change,
+  });
+  const verdict: Verdict = {
+    condition: "location",
+    code: "NO_EVIDENCE",
+    reason: "이유",
+    evidence: [],
+    questions: [],
+    aiWritten: [],
+  };
+
+  it("판정을 받았으면 그 답을 쓴다 (안내 없음)", () => {
+    const outcome: JudgeOutcome = { ok: true, verdict, notes: notes() };
+
+    expect(rejudgeIssue(outcome)).toBeUndefined();
+  });
+
+  it("요청이 실패했으면 앞의 판정을 두고 그 안내를 보여 준다", () => {
+    expect(rejudgeIssue({ ok: false, message: "판정 요청을 보내지 못했어요." })).toBe("판정 요청을 보내지 못했어요.");
+  });
+
+  it("AI가 공고를 다시 읽지 못한 답이면, 앞의 판정을 그 답으로 바꾸지 않고 안내를 보여 준다", () => {
+    const outcome: JudgeOutcome = { ok: true, verdict, notes: notes({ aiFailed: true }) };
+
+    expect(rejudgeIssue(outcome)).toBe(
+      "AI가 공고를 다시 읽지 못했어요. 앞의 판정을 그대로 두었어요. 잠시 뒤 다시 시도해 주세요.",
+    );
   });
 });

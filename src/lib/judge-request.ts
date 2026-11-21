@@ -31,6 +31,11 @@ const ALL_CONDITIONS: readonly Condition[] = ["entry", "location", "employment",
 const COMPANY_ID_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const MAX_COMPANY_ID_LENGTH = 64;
 
+/** 회사 id 모양이 맞는지 (영문 소문자·숫자·붙임표, 64자까지). 화면 쪽(judge-api.ts)도 이 규칙을 쓴다. */
+export function isCompanyId(value: unknown): value is string {
+  return typeof value === "string" && value.length <= MAX_COMPANY_ID_LENGTH && COMPANY_ID_PATTERN.test(value);
+}
+
 const fail = (status: 400, message: string): ParseResult => ({ ok: false, status, message });
 
 export function parseJudgeRequest(body: unknown): ParseResult {
@@ -53,14 +58,7 @@ export function parseJudgeRequest(body: unknown): ParseResult {
   if (typeof comparison === "string" && comparison.length > MAX_INPUT_LENGTH) return fail(400, tooLong);
 
   const hasCompanyId = companyId !== undefined && companyId !== null;
-  if (
-    hasCompanyId &&
-    !(
-      typeof companyId === "string" &&
-      companyId.length <= MAX_COMPANY_ID_LENGTH &&
-      COMPANY_ID_PATTERN.test(companyId)
-    )
-  ) {
+  if (hasCompanyId && !isCompanyId(companyId)) {
     return fail(400, "고른 회사를 읽지 못했습니다. 화면을 새로 고친 뒤 다시 시도해 주세요.");
   }
 
