@@ -1275,6 +1275,10 @@ describe("공고 판정 — 근무지 칸에 여러 줄로 적힌 목록 (실제
     ["모집분야: 개발\n[근무조건]", "[서울] 개발자 채용", "서울", "CONFLICT"],
     ["모집분야: 개발\n[모집요강]", "[경기] 개발자 채용", "경기", "CONFIRMED"],
     ["직무: 백엔드 개발\n모집분야: 신입 공채", "[서울] 개발자 채용", "서울", "CONFLICT"],
+    ["모집분야: 신입 공채\n고용형태: 정규직\n직무: 백엔드 개발", "[서울] 개발자 채용", "서울", "CONFLICT"],
+    ["모집분야: 신입 공채\n[담당업무]\n모집인원: 1명\n직무: 백엔드 개발", "[경기] 개발자 채용", "경기", "CONFIRMED"],
+    ["모집분야: 개발\n[채용 개요]", "[서울] 개발자 채용", "서울", "CONFLICT"],
+    ["모집분야: 개발\n[근무 안내]", "[경기] 개발자 채용", "경기", "CONFIRMED"],
     ["모집분야: 신입 공채\n직무: 백엔드 개발", "[서울] 개발자 채용", "서울", "CONFLICT"],
   ])("직무와 함께 적힌 표제나 속성은 별도 자리가 아니다 (%s)", async (fields, title, sido, code) => {
     const detail = "근무지: 경기 성남시 분당구";
@@ -1333,6 +1337,16 @@ describe("공고 판정 — 근무지 칸에 여러 줄로 적힌 목록 (실제
     const second = "근무지: 부산 해운대구";
     const { verdict } = await judgePosting(
       { posting: `모집분야: 영업\n${first}`, comparison: `모집분야: 개발\n${second}`, condition: "location", asOf: AS_OF },
+      { ask: fakeAsk([place("posting", "근무지", first, "서울", "강남구"), place("comparison", "근무지", second, "부산", "해운대구")]) },
+    );
+    expect(verdict.code).toBe("NO_EVIDENCE");
+  });
+
+  it("직무명이 같아도 한 게시본에서만 본사 모집단위를 지정하면 같은 자리인지 묻는다", async () => {
+    const first = "근무지: 서울 강남구";
+    const second = "근무지: 부산 해운대구";
+    const { verdict } = await judgePosting(
+      { posting: `직무: 영업\n${first}`, comparison: `모집단위: 본사\n직무: 영업\n${second}`, condition: "location", asOf: AS_OF },
       { ask: fakeAsk([place("posting", "근무지", first, "서울", "강남구"), place("comparison", "근무지", second, "부산", "해운대구")]) },
     );
     expect(verdict.code).toBe("NO_EVIDENCE");
