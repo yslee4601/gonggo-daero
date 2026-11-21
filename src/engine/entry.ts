@@ -89,21 +89,31 @@ export function judgeEntry(marks: EntryMark[]): Verdict {
   };
 }
 
-/** 경력 표기에서 'N년 이상' 요건을 읽는 식. '년차', '년제'처럼 다른 말이 끼면 읽지 않는다. */
-const YEARS_AT_LEAST = /(\d+)\s*년\s*이상/g;
+/**
+ * 경력 표기에서 'N년 이상' 요건을 읽는 식. 연수가 '경력'에 바로 붙어 있을 때만 읽는다
+ * ('경력 3년 이상', '경력: 3년 이상', '경력이 3년 이상', '3년 이상 경력자', '3년 이상의 경력').
+ * '창립 30년 이상 중견기업 경력사원'처럼 다른 말에 붙은 연수는 경력 요건이 아니라 읽지 않는다.
+ * '년차', '년제'처럼 다른 말이 끼어도 읽지 않는다.
+ */
+const YEARS_AT_LEAST =
+  /경력(?:이|은)?\s*[:：]?\s*(?:최소|만|총)?\s*(\d+)\s*년\s*이상|(\d+)\s*년\s*이상\s*(?:의\s*)?경력/g;
+
+/** 꼭 갖춰야 하는 요건이 아니라 더 쳐 주는 조건임을 알리는 말 */
+const PREFERRED = /우대|선호|가점|가산점|우선/;
 
 /**
  * '경력만' ①의 첫 줄. '경력만' 표기의 원문에서 코드가 'N년 이상'을 읽는다.
- * - 쉼표·괄호·빗금 등으로 나눈 마디 가운데 '우대'가 들어 있는 마디는 요건이 아니므로 읽지 않는다.
+ * - 쉼표·괄호·빗금 등으로 나눈 마디 가운데 '우대'·'선호'·'가점'·'우선'이 들어 있는 마디는 요건이 아니므로 읽지 않는다.
  * - 읽은 N이 꼭 하나일 때만 연수를 적는다. 없거나 서로 다르면 '경력 필수'.
+ *   연수를 읽지 못해도 '경력 필수'는 판정과 같은 답이다. 틀린 연수를 적는 것보다 낫다.
  */
 function careerHeadline(marks: EntryMark[]): string {
   const years = new Set<number>();
   for (const mark of marks) {
     if (mark.value !== "경력만") continue;
     for (const clause of mark.text.split(/[,，/()（）[\]·;\n]/)) {
-      if (clause.includes("우대")) continue;
-      for (const match of clause.matchAll(YEARS_AT_LEAST)) years.add(Number(match[1]));
+      if (PREFERRED.test(clause)) continue;
+      for (const match of clause.matchAll(YEARS_AT_LEAST)) years.add(Number(match[1] ?? match[2]));
     }
   }
   return years.size === 1 ? `경력 ${[...years][0]}년 이상 필수` : "경력 필수";
