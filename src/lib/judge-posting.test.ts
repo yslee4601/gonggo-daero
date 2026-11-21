@@ -769,6 +769,82 @@ describe("공고 판정 — 고용형태·전환", () => {
     expect(verdict.evidence.map((item) => item.text)).toEqual([title, "고용형태: 무기계약직"]);
   });
 
+  it("모집분야마다 고용형태가 다르게 적힌 공고는 ②가 아니라 ④이고, 지원할 모집단위의 형태를 묻는다 (검토에서 찾음)", async () => {
+    // 모집단위 원칙(기준 문서 4-2): ②는 같은 모집단위의 표기끼리 어긋날 때만 낸다.
+    const posting = ["2026년 하반기 직원 채용", "모집분야: 영업", "고용형태: 정규직", "모집분야: 개발", "고용형태: 계약직"].join("\n");
+    const ask = fakeAsk([
+      candidate("고용형태", "고용형태: 정규직", "정규직"),
+      candidate("고용형태", "고용형태: 계약직", "계약직"),
+    ]);
+
+    const { verdict } = await judgePosting({ posting, condition: "employment", asOf: AS_OF }, { ask });
+
+    expect(verdict.code).toBe("NO_EVIDENCE");
+    expect(verdict.reason).toBe(
+      "고용형태가 모집단위마다 다르게 적혀 있습니다. 어느 형태가 지원할 모집단위에 적용되는지 공고만으로 확인할 수 없습니다.",
+    );
+    expect(verdict.questions).toEqual(["제가 지원하는 모집단위의 고용형태는 무엇인가요?"]);
+    expect(verdict.evidence.map((item) => item.text)).toEqual(["고용형태: 정규직", "고용형태: 계약직"]);
+  });
+
+  it("제목은 '정규직'이고 모집분야마다 형태가 다르면, 제목이 어느 모집단위의 것인지 알 수 없어 ④다", async () => {
+    const title = "정규직 직원 채용 공고";
+    const posting = [title, "모집분야: 영업", "고용형태: 정규직", "모집분야: 개발", "고용형태: 계약직"].join("\n");
+    const ask = fakeAsk([
+      candidate("제목", title, "정규직"),
+      candidate("고용형태", "고용형태: 정규직", "정규직"),
+      candidate("고용형태", "고용형태: 계약직", "계약직"),
+    ]);
+
+    const { verdict } = await judgePosting({ posting, condition: "employment", asOf: AS_OF }, { ask });
+
+    expect(verdict.code).toBe("NO_EVIDENCE");
+    expect(verdict.questions).toEqual(["제가 지원하는 모집단위의 고용형태는 무엇인가요?"]);
+  });
+
+  it("같은 모집분야 아래의 두 줄이 어긋나면, 모집단위가 여럿이어도 그 두 줄을 근거로 ②다", async () => {
+    const posting = [
+      "2026년 하반기 직원 채용",
+      "모집분야: 개발",
+      "고용형태: 정규직",
+      "근무조건: 1년 계약직으로 근무",
+      "모집분야: 영업",
+      "고용형태: 인턴",
+    ].join("\n");
+    const ask = fakeAsk([
+      candidate("고용형태", "고용형태: 정규직", "정규직"),
+      candidate("본문", "근무조건: 1년 계약직으로 근무", "계약직"),
+      candidate("고용형태", "고용형태: 인턴", "인턴"),
+    ]);
+
+    const { verdict } = await judgePosting({ posting, condition: "employment", asOf: AS_OF }, { ask });
+
+    expect(verdict.code).toBe("CONFLICT");
+    expect(verdict.evidence.map((item) => item.text)).toEqual(["고용형태: 정규직", "근무조건: 1년 계약직으로 근무"]);
+  });
+
+  it("모집분야 표제가 하나뿐이면 제목과 고용형태 칸이 어긋날 때 전과 같이 ②다", async () => {
+    const title = "정규직 개발자 채용 공고";
+    const posting = [title, "모집분야: 개발", "고용형태: 계약직"].join("\n");
+    const ask = fakeAsk([candidate("제목", title, "정규직"), candidate("고용형태", "고용형태: 계약직", "계약직")]);
+
+    const { verdict } = await judgePosting({ posting, condition: "employment", asOf: AS_OF }, { ask });
+
+    expect(verdict.code).toBe("CONFLICT");
+  });
+
+  it("모집분야가 여럿이어도 형태가 모두 같으면 ①이다", async () => {
+    const posting = ["직원 채용", "모집분야: 영업", "고용형태: 정규직 (영업)", "모집분야: 개발", "고용형태: 정규직 (개발)"].join("\n");
+    const ask = fakeAsk([
+      candidate("고용형태", "고용형태: 정규직 (영업)", "정규직"),
+      candidate("고용형태", "고용형태: 정규직 (개발)", "정규직"),
+    ]);
+
+    const { verdict } = await judgePosting({ posting, condition: "employment", asOf: AS_OF }, { ask });
+
+    expect(verdict.code).toBe("CONFIRMED");
+  });
+
   it("고용형태 칸에 '무기계약직'만 적힌 공고는 ①이고 '무기계약직'이라고 적는다", async () => {
     const posting = ["시설관리원 채용", "고용형태", "무기계약직"].join("\n");
     const ask = fakeAsk([candidate("고용형태", "무기계약직", "무기계약직")]);
