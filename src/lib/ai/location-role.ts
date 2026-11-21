@@ -63,12 +63,24 @@ export function locationRoleLookup(source: string) {
     return { line, unit: rowUnit, tag: rowTag, workplaceCell };
   });
 
-  const namedRoles = new Set(units.map(roleKey));
+  const namedRoles = new Set<string>();
+  const roleByFieldValue = new Map<string, string>();
+  for (const unit of units) {
+    const role = roleKey(unit);
+    namedRoles.add(role);
+    for (const value of unit.fields.values()) {
+      const previous = roleByFieldValue.get(value);
+      roleByFieldValue.set(value, previous && previous !== role ? "ambiguous" : role);
+    }
+  }
   const locatedRows = rows.map((row) => {
     const parent = row.unit ? roleKey(row.unit) : "";
     // 한 모집단위 안의 대괄호 표제 하나는 별도 모집단위의 증거가 아니다.
     const separateTag = row.tag && (!row.unit || row.unit.tags.size > 1);
-    const role = separateTag ? "tag:" + JSON.stringify([parent, row.tag]) : parent;
+    // 공통 근무조건란의 '개발 근무지: …'는 위의 마지막 직무보다 해당 줄의 직무명이 우선한다.
+    const qualifier = /^(.+?)\s+근무(?:지(?:역)?|\s*장소|처)\s*[:：]/.exec(row.line)?.[1];
+    const explicitRole = qualifier && roleByFieldValue.get(qualifier);
+    const role = explicitRole || (separateTag ? "tag:" + JSON.stringify([parent, row.tag]) : parent);
     if (separateTag && WORKPLACE.test(row.line.replace(/^\[[^\]]+\]\s*/, ""))) namedRoles.add(role);
     return { ...row, role };
   });

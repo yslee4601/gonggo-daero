@@ -1040,12 +1040,36 @@ describe("공고 판정 — 근무지 칸에 여러 줄로 적힌 목록 (실제
     expect(verdict.code).toBe("NO_EVIDENCE");
   });
 
+  it.each([
+    ["[근무조건]", "영업", "NO_EVIDENCE"],
+    ["", "영업", "NO_EVIDENCE"],
+    ["[근무조건]", "개발", "CONFLICT"],
+  ])("직무별 근무지를 아래에 모아 적으면 각 줄에 명시된 모집분야를 따른다 (%s, %s)", async (heading, secondRole, code) => {
+    const posting = ["모집분야: 개발", "담당업무: 웹 개발", "모집분야: 영업", "담당업무: 매장 판매",
+      heading, "개발 근무지: 서울 강남구", `${secondRole} 근무지: 부산 해운대구`].join("\n");
+    const { verdict } = await judgePosting(
+      { posting, condition: "location", asOf: AS_OF },
+      { ask: fakeAsk([place("posting", "근무지", "서울 강남구", "서울", "강남구"), place("posting", "근무지", "부산 해운대구", "부산", "해운대구")]) },
+    );
+    expect(verdict.code).toBe(code);
+  });
+
   it("직무명이 같아도 한 게시본에서만 본사 모집단위를 지정하면 같은 자리인지 묻는다", async () => {
     const first = "근무지: 서울 강남구";
     const second = "근무지: 부산 해운대구";
     const { verdict } = await judgePosting(
       { posting: `직무: 영업\n${first}`, comparison: `모집단위: 본사\n직무: 영업\n${second}`, condition: "location", asOf: AS_OF },
       { ask: fakeAsk([place("posting", "근무지", first, "서울", "강남구"), place("comparison", "근무지", second, "부산", "해운대구")]) },
+    );
+    expect(verdict.code).toBe("NO_EVIDENCE");
+  });
+
+  it("공통 칸의 직무 이름이 두 모집단위에 겹치면 마지막 단위에 배정하지 않는다", async () => {
+    const posting = ["모집단위: 본사", "직무: 영업", "모집단위: 지사", "직무: 영업",
+      "[근무조건]", "영업 근무지: 서울 강남구", "영업 근무지: 부산 해운대구"].join("\n");
+    const { verdict } = await judgePosting(
+      { posting, condition: "location", asOf: AS_OF },
+      { ask: fakeAsk([place("posting", "근무지", "서울 강남구", "서울", "강남구"), place("posting", "근무지", "부산 해운대구", "부산", "해운대구")]) },
     );
     expect(verdict.code).toBe("NO_EVIDENCE");
   });
