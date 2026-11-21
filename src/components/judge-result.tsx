@@ -6,12 +6,12 @@ import { DemoResults } from "./demo-results";
 import { CompanySheet } from "./company-sheet";
 import type { PostingSample } from "../../data/samples/postings";
 
-/** 근무지는 공식 주소, 보수는 E3 연결 후 공시 보수와 대조할 수 있어 회사 선택을 제공한다. */
+/** 현재 공식 자료를 판정에 쓰는 조건에만 회사 선택을 제공한다. */
 const USES_COMPANY_FACTS: Record<Condition, boolean> = {
   entry: false,
   location: true,
   employment: false,
-  pay: true,
+  pay: false,
 };
 
 /**

@@ -116,7 +116,9 @@ function candidatesFromPosting(posting: string, companies: readonly Company[]): 
       const facts = showableFacts(company).filter((fact) => fact.level === "official");
       const detail = ["hq_address", "industry"].flatMap((key) => {
         const fact = facts.find((item) => item.key === key);
-        return fact ? [`${key === "hq_address" ? "본사" : "업종"} · ${fact.value} (${fact.asOf})`] : [];
+        if (!fact) return [];
+        const label = key === "hq_address" ? "본사" : "업종";
+        return [`${label} · ${fact.value} (기준일 ${fact.asOf}, 확인일 ${fact.checkedOn || "미기록"})`];
       });
       if (company.lookalikes.length) detail.push(`닮은 이름 · ${company.lookalikes.map((other) => other.name).join(", ")}`);
       return { id: company.id, name: company.name, ...(detail.length ? { detail: detail.join(" / ") } : {}) };
