@@ -39,6 +39,7 @@ export function judgeEntry(marks: EntryMark[]): Verdict {
       evidence: marks.map(postingEvidence),
       questions: ["신입도 지원할 수 있나요?"],
       aiWritten: [],
+      headline: "신입 지원 여부를 확인해야 해요",
     };
   }
 
@@ -63,6 +64,7 @@ export function judgeEntry(marks: EntryMark[]): Verdict {
         `${withTopic(first.where)} ${LABELS[first.value]}, ${withTopic(second.where)} ${withDirection(LABELS[second.value])} 되어 있는데, 신입도 지원할 수 있나요?`,
       ],
       aiWritten: [],
+      headline: "신입 지원 여부가 다르게 적혀 있어요",
     };
   }
 
@@ -83,5 +85,26 @@ export function judgeEntry(marks: EntryMark[]): Verdict {
     evidence,
     questions: [],
     aiWritten: [],
+    headline: firstCareerOnly ? careerHeadline(marked) : "경력 요건상 신입 지원 가능",
   };
+}
+
+/** 경력 표기에서 'N년 이상' 요건을 읽는 식. '년차', '년제'처럼 다른 말이 끼면 읽지 않는다. */
+const YEARS_AT_LEAST = /(\d+)\s*년\s*이상/g;
+
+/**
+ * '경력만' ①의 첫 줄. '경력만' 표기의 원문에서 코드가 'N년 이상'을 읽는다.
+ * - 쉼표·괄호·빗금 등으로 나눈 마디 가운데 '우대'가 들어 있는 마디는 요건이 아니므로 읽지 않는다.
+ * - 읽은 N이 꼭 하나일 때만 연수를 적는다. 없거나 서로 다르면 '경력 필수'.
+ */
+function careerHeadline(marks: EntryMark[]): string {
+  const years = new Set<number>();
+  for (const mark of marks) {
+    if (mark.value !== "경력만") continue;
+    for (const clause of mark.text.split(/[,，/()（）[\]·;\n]/)) {
+      if (clause.includes("우대")) continue;
+      for (const match of clause.matchAll(YEARS_AT_LEAST)) years.add(Number(match[1]));
+    }
+  }
+  return years.size === 1 ? `경력 ${[...years][0]}년 이상 필수` : "경력 필수";
 }

@@ -1,5 +1,5 @@
 import type { Verdict } from "@/types";
-import { withDirection, withTopic } from "./korean";
+import { withDirection, withObject, withTopic } from "./korean";
 import { postingEvidence, type PostingMark } from "./marks";
 
 /**
@@ -93,6 +93,7 @@ export function judgeEmployment(marks: EmploymentMark[]): Verdict {
       evidence: marks.map(postingEvidence),
       questions: [NO_MARK_QUESTION],
       aiWritten: [],
+      headline: "고용형태를 확인해야 해요",
     };
   }
 
@@ -108,6 +109,7 @@ export function judgeEmployment(marks: EmploymentMark[]): Verdict {
       evidence,
       questions: [`고용형태가 ${forms} 적혀 있는데, 제가 지원하는 자리는 어느 쪽인가요?`],
       aiWritten: [],
+      headline: `${withObject(listed.join("·"))} 함께 모집 · 지원할 자리의 형태는 공고에 없어요`,
     };
   }
 
@@ -127,6 +129,7 @@ export function judgeEmployment(marks: EmploymentMark[]): Verdict {
         `${withTopic(first.where)} ${LABELS[first.value]}, ${withTopic(second.where)} ${withDirection(LABELS[second.value])} 되어 있는데, 실제 고용형태는 무엇인가요?`,
       ],
       aiWritten: [],
+      headline: "고용형태가 다르게 적혀 있어요",
     };
   }
 
@@ -148,20 +151,28 @@ export function judgeEmployment(marks: EmploymentMark[]): Verdict {
   const saysNone = conversions.some((mark) => mark.conversion === "없음");
   const saysPossible = conversions.some((mark) => mark.conversion !== "없음");
   let conversionNote = "";
+  let conversionHeadline = "";
   let questions: string[] = [];
   if (saysNone && saysPossible) {
     conversionNote = " 정규직 전환에 대해서는 문장마다 다르게 적혀 있습니다(근거 부족).";
+    conversionHeadline = "정규직 전환 여부가 다르게 적혀 있어요";
     questions = [CONVERSION_CONFLICT_QUESTION];
   } else if (saysNone) {
     // 공고에 이미 답이 있다. 전환 기준을 묻지 않는다.
     conversionNote = " 공고에 정규직 전환은 없다고 적혀 있습니다.";
+    conversionHeadline = "정규직 전환 없음";
   } else if (conversions.some((mark) => mark.conversion === "기준있음")) {
     conversionNote = " 정규직 전환 기준은 공고에 적혀 있습니다.";
+    conversionHeadline = "정규직 전환 기준이 적혀 있어요";
   } else if (conversions.length > 0) {
     conversionNote =
       " 정규직 전환을 말하는 문장이 있지만, 전환 기준은 공고에 적혀 있지 않습니다(근거 부족).";
+    conversionHeadline = "정규직 전환 기준은 공고에 없어요";
     questions = [...CONVERSION_QUESTIONS];
   }
+  // 첫 줄: 형태(인턴과 계약직이 함께 적혔으면 둘 다)와 전환
+  const formHeadline = mixed ? "인턴·계약직" : LABELS[first.value];
+  const headline = conversionHeadline ? `${formHeadline} · ${conversionHeadline}` : formHeadline;
 
   // 근거: 형태가 적힌 문장과, 형태는 없지만 전환을 말하는 문장. 공고 순서대로.
   const shown = marks.filter((mark) => mark.value !== "표기없음" || mark.conversion !== undefined);
@@ -173,5 +184,6 @@ export function judgeEmployment(marks: EmploymentMark[]): Verdict {
     evidence: shown.map(postingEvidence),
     questions,
     aiWritten: [],
+    headline,
   };
 }

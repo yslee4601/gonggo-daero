@@ -336,3 +336,90 @@ describe("판정 규칙 C: 고용형태·전환 — 전환이 없다고 적힌 �
     expect(verdict.questions).toHaveLength(1);
   });
 });
+
+describe("판정 규칙 C: 고용형태·전환 — 첫 줄", () => {
+  it("정규직만 적힌 ①의 첫 줄은 '정규직'이다", () => {
+    const verdict = judgeEmployment([
+      mark("제목", "정규직", "회계 담당자 정규직 채용"),
+      mark("고용형태", "정규직", "고용형태: 정규직"),
+    ]);
+
+    expect(verdict.code).toBe("CONFIRMED");
+    expect(verdict.headline).toBe("정규직");
+  });
+
+  it("인턴과 계약직이 함께 적히고 전환이 없으면 첫 줄은 '인턴·계약직 · 정규직 전환 없음'이다", () => {
+    const verdict = judgeEmployment([
+      mark("고용형태", "인턴", "고용형태: 청년인턴(체험형)"),
+      mark("근무분야", "계약직", "근무분야: 계약직"),
+      mark("본문", "표기없음", "정규직 전환 해당없음", { conversion: "없음" }),
+    ]);
+
+    expect(verdict.code).toBe("CONFIRMED");
+    expect(verdict.headline).toBe("인턴·계약직 · 정규직 전환 없음");
+  });
+
+  it("전환 기준 없이 전환을 말하면 첫 줄은 '계약직 · 정규직 전환 기준은 공고에 없어요'다", () => {
+    const verdict = judgeEmployment([
+      mark("고용형태", "계약직", "고용형태: 계약직(정규직 전환 가능)", { conversion: "기준없음" }),
+    ]);
+
+    expect(verdict.headline).toBe("계약직 · 정규직 전환 기준은 공고에 없어요");
+  });
+
+  it("전환 기준이 적혀 있으면 첫 줄은 '인턴 · 정규직 전환 기준이 적혀 있어요'다", () => {
+    const verdict = judgeEmployment([
+      mark("고용형태", "인턴", "고용형태: 인턴(6개월 근무 후 평가를 거쳐 정규직 전환)", { conversion: "기준있음" }),
+    ]);
+
+    expect(verdict.headline).toBe("인턴 · 정규직 전환 기준이 적혀 있어요");
+  });
+
+  it("전환이 없다는 문장과 있다는 문장이 함께 있으면 첫 줄에 전환 여부가 다르게 적혀 있다고 쓴다", () => {
+    const verdict = judgeEmployment([
+      mark("고용형태", "계약직", "고용형태: 계약직(정규직 전환 가능)", { conversion: "기준없음" }),
+      mark("본문", "표기없음", "정규직 전환 해당없음", { conversion: "없음" }),
+    ]);
+
+    expect(verdict.headline).toBe("계약직 · 정규직 전환 여부가 다르게 적혀 있어요");
+  });
+
+  it("그 밖의 형태만 적힌 ①의 첫 줄은 '그 밖의 형태'다", () => {
+    expect(judgeEmployment([mark("고용형태", "기타", "고용형태: 파견직")]).headline).toBe("그 밖의 형태");
+  });
+
+  it("②의 첫 줄은 '고용형태가 다르게 적혀 있어요'다", () => {
+    const verdict = judgeEmployment([
+      mark("제목", "정규직", "회계 담당자 정규직 채용"),
+      mark("고용형태", "계약직", "고용형태: 계약직"),
+    ]);
+
+    expect(verdict.code).toBe("CONFLICT");
+    expect(verdict.headline).toBe("고용형태가 다르게 적혀 있어요");
+  });
+
+  it("표기가 없는 ④의 첫 줄은 '고용형태를 확인해야 해요'다", () => {
+    expect(judgeEmployment([]).headline).toBe("고용형태를 확인해야 해요");
+  });
+
+  it("한 문장에 여러 형태가 적힌 ④의 첫 줄은 함께 모집한다고 적고 지원할 자리의 형태가 없다고 쓴다", () => {
+    const text = "고용형태: 정규직, 계약직";
+    const verdict = judgeEmployment([
+      mark("고용형태", "정규직", text),
+      mark("고용형태", "계약직", text),
+    ]);
+
+    expect(verdict.code).toBe("NO_EVIDENCE");
+    expect(verdict.headline).toBe("정규직·계약직을 함께 모집 · 지원할 자리의 형태는 공고에 없어요");
+  });
+
+  it("목록의 마지막이 받침 없는 말이면 '를'을 붙인다", () => {
+    const text = "고용형태: 정규직, 파견";
+    const verdict = judgeEmployment([
+      mark("고용형태", "정규직", text),
+      mark("고용형태", "기타", text),
+    ]);
+
+    expect(verdict.headline).toBe("정규직·그 밖의 형태를 함께 모집 · 지원할 자리의 형태는 공고에 없어요");
+  });
+});

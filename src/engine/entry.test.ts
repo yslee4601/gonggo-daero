@@ -223,3 +223,66 @@ describe("판정 규칙 A: 신입 지원 가능", () => {
     );
   });
 });
+
+describe("판정 규칙 A: 신입 지원 가능 — 첫 줄", () => {
+  it("경력 3년 이상만 받는 공고의 첫 줄은 '경력 3년 이상 필수'다", () => {
+    const verdict = judgeEntry([
+      mark("제목", "경력만", "회계 담당자 경력직 채용"),
+      mark("지원자격", "경력만", "지원자격: 경력 3년 이상"),
+    ]);
+
+    expect(verdict.code).toBe("CONFIRMED");
+    expect(verdict.headline).toBe("경력 3년 이상 필수");
+  });
+
+  it.each([
+    ["관련 경력 2년 이상", "경력 2년 이상 필수"],
+    ["경력 5년이상", "경력 5년 이상 필수"],
+    ["경력 3년 이상 (5년 이상 우대)", "경력 3년 이상 필수"],
+  ])("경력만 표기 '%s'에서 연수를 읽어 첫 줄을 '%s'로 적는다", (text, headline) => {
+    expect(judgeEntry([mark("지원자격", "경력만", text)]).headline).toBe(headline);
+  });
+
+  it("연수가 적히지 않은 경력만 공고의 첫 줄은 '경력 필수'다", () => {
+    expect(judgeEntry([mark("제목", "경력만", "경력직 채용")]).headline).toBe("경력 필수");
+  });
+
+  it("두 표기의 연수가 서로 다르면 연수를 적지 않고 '경력 필수'다", () => {
+    const verdict = judgeEntry([
+      mark("제목", "경력만", "경력 2년 이상 채용"),
+      mark("지원자격", "경력만", "경력 3년 이상"),
+    ]);
+
+    expect(verdict.headline).toBe("경력 필수");
+  });
+
+  it("'우대' 문장의 연수는 요건으로 읽지 않는다", () => {
+    expect(judgeEntry([mark("지원자격", "경력만", "경력 3년 이상 우대")]).headline).toBe("경력 필수");
+  });
+
+  it("신입이나 경력 무관 표기만 있으면 첫 줄은 '경력 요건상 신입 지원 가능'이다", () => {
+    const verdict = judgeEntry([
+      mark("제목", "신입가능", "2027년 신입 공채"),
+      mark("지원자격", "무관", "경력 무관"),
+    ]);
+
+    expect(verdict.headline).toBe("경력 요건상 신입 지원 가능");
+  });
+
+  it("신입과 경력이 섞인 ②의 첫 줄은 '신입 지원 여부가 다르게 적혀 있어요'다", () => {
+    const verdict = judgeEntry([
+      mark("제목", "신입가능", "[판교] 회계 담당자(신입)"),
+      mark("지원자격", "경력만", "경력 3년 이상"),
+    ]);
+
+    expect(verdict.code).toBe("CONFLICT");
+    expect(verdict.headline).toBe("신입 지원 여부가 다르게 적혀 있어요");
+  });
+
+  it("표기가 없는 ④의 첫 줄은 '신입 지원 여부를 확인해야 해요'다", () => {
+    const verdict = judgeEntry([]);
+
+    expect(verdict.code).toBe("NO_EVIDENCE");
+    expect(verdict.headline).toBe("신입 지원 여부를 확인해야 해요");
+  });
+});

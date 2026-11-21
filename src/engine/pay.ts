@@ -190,6 +190,7 @@ export function judgePay(marks: PayMark[], facts: CompanyFact[], asOf: string): 
       evidence: postingEvidenceOf(amounts),
       questions: [`급여가 ${joined} 적혀 있는데, 제가 지원하는 자리의 금액은 어느 것인가요?`],
       aiWritten: [],
+      headline: "급여가 여러 개 적혀 있어요 · 지원할 자리의 금액을 확인해야 해요",
     };
   }
 
@@ -206,6 +207,7 @@ export function judgePay(marks: PayMark[], facts: CompanyFact[], asOf: string): 
         `${withTopic(a.where)} ${moneyOf(a)}, ${withTopic(b.where)} ${withDirection(moneyOf(b))} 되어 있는데, 어느 쪽이 맞나요?`,
       ],
       aiWritten: [],
+      headline: "급여가 다르게 적혀 있어요",
     };
   }
 
@@ -225,6 +227,7 @@ function probationOnly(probation: Paid, amounts: Paid[]): Verdict {
     evidence: postingEvidenceOf(amounts),
     questions: [PROBATION_AFTER_QUESTION],
     aiWritten: [],
+    headline: `수습 기간 ${moneyOf(probation)} · 수습 뒤 급여는 공고에 없어요`,
   };
 }
 
@@ -238,6 +241,7 @@ function withoutUnit(marks: (PayMark & { amount: number })[]): Verdict {
     evidence: postingEvidenceOf(marks),
     questions: [`공고에 적힌 ${amounts.join(", ")}은 시급·월급·연봉 가운데 어느 것인가요?`],
     aiWritten: [],
+    headline: `${amounts.join(", ")} · 시급·월급·연봉 가운데 어느 것인지 공고에 없어요`,
   };
 }
 
@@ -263,6 +267,7 @@ function withoutAmount(marks: PayMark[], facts: CompanyFact[]): Verdict {
       evidence,
       questions,
       aiWritten: [],
+      headline: NO_AMOUNT_HEADLINE,
     };
   }
 
@@ -279,7 +284,19 @@ function withoutAmount(marks: PayMark[], facts: CompanyFact[]): Verdict {
     evidence: [...evidence, ...payFacts.map(factEvidence)],
     questions,
     aiWritten: [],
+    headline: `${NO_AMOUNT_HEADLINE} · ${referenceOnly(payFacts)}`,
   };
+}
+
+const NO_AMOUNT_HEADLINE = "공고에 급여 금액이 없어요";
+
+/** 공식 자료의 보수 값이 있을 때 첫 줄의 뒷부분. 어느 값인지 이름을 붙인다. */
+function referenceOnly(payFacts: CompanyFact[]): string {
+  const keys = new Set(payFacts.map((fact) => fact.key));
+  if (keys.size > 1) return "공시된 보수 값은 참고만 할 수 있어요";
+  return keys.has("new_hire_pay")
+    ? "기관 공시 초임은 참고만 할 수 있어요"
+    : "회사 전체 평균 급여는 참고만 할 수 있어요";
 }
 
 /** 이 공고 문장들이 말하는 주 근무시간. 없거나 문장마다 다르면 undefined와 그 까닭 */
@@ -340,19 +357,29 @@ function compareWithMinimumWage(mark: Paid, probation: Paid | undefined, marks: 
     }
     return { ...verdict, reason: verdict.reason + note, questions };
   };
-  const notComparable = (reason: string, questions: string[], extra: Evidence[] = []): Verdict =>
-    withProbation({ condition: "pay", code: "NOT_COMPARABLE", reason, evidence: [...posting, ...extra], questions, aiWritten: [] });
+  const notComparable = (reason: string, questions: string[], why: string, extra: Evidence[] = []): Verdict =>
+    withProbation({
+      condition: "pay",
+      code: "NOT_COMPARABLE",
+      reason,
+      evidence: [...posting, ...extra],
+      questions,
+      aiWritten: [],
+      headline: `${stated} · ${why}`,
+    });
 
   if (mark.includesFixedPay) {
     return notComparable(
       `공고의 급여는 ${stated}입니다. 이 금액에는 고정 연장수당 같은 수당이 들어 있다고 적혀 있습니다. 최저임금과 견줄 금액(기본급)을 가려낼 수 없어 견주지 못했습니다.`,
       [FIXED_PAY_QUESTION],
+      "수당 포함 금액이라 최저임금과 견주지 못했어요",
     );
   }
   if (!current) {
     return notComparable(
       `공고의 급여는 ${statedWithHours}입니다. 기준일(${asOf})에 적용되는 최저임금 값이 없어 견주지 못했습니다.`,
       [BELOW_QUESTION],
+      "기준일의 최저임금 값이 없어 견주지 못했어요",
     );
   }
   const official = wageEvidence(current);
@@ -360,6 +387,7 @@ function compareWithMinimumWage(mark: Paid, probation: Paid | undefined, marks: 
     return notComparable(
       `공고의 급여는 ${stated}입니다. 일급은 하루 근무시간과 한 달 근무일수를 알아야 최저임금과 견줄 수 있어 견주지 못했습니다.`,
       [DAILY_QUESTION],
+      "하루 근무시간과 근무일수를 확인해야 해요",
       [official],
     );
   }
@@ -380,6 +408,7 @@ function compareWithMinimumWage(mark: Paid, probation: Paid | undefined, marks: 
       return notComparable(
         `공고의 급여는 ${stated}입니다.${annualNote} ${why} 최저임금 월 환산액과 견주지 못했습니다.`,
         [HOURS_QUESTION],
+        differ ? "주 근무시간이 다르게 적혀 있어요" : "주 근무시간을 확인해야 해요",
         [...calc, official],
       );
     }
@@ -387,6 +416,7 @@ function compareWithMinimumWage(mark: Paid, probation: Paid | undefined, marks: 
       return notComparable(
         `공고의 급여는 ${statedWithHours}입니다.${annualNote} 최저임금 월 환산액은 주 ${FULL_WEEK_HOURS}시간(월 ${MONTHLY_HOURS}시간) 기준이라, 주 ${hours}시간 근무의 월 급여와는 견주지 못했습니다.`,
         [OTHER_HOURS_QUESTION],
+        `주 ${hours}시간 근무라 최저임금과 견주지 못했어요`,
         [...calc, official],
       );
     }
@@ -398,6 +428,8 @@ function compareWithMinimumWage(mark: Paid, probation: Paid | undefined, marks: 
   const unitLabel = hourly ? "시급" : "월";
   const kindLabel = hourly ? "시급" : "월 환산액";
   const rangeNote = mark.amountMax !== undefined ? RANGE_NOTE : "";
+  // 범위는 가장 낮은 금액으로 견주므로, 적다고 할 때 첫 줄에도 그렇게 적는다.
+  const lowest = mark.amountMax !== undefined && mark.amountMax !== mark.amount ? "가장 낮은 금액이 " : "";
   const line = (wage: MinimumWage): Evidence => {
     const threshold = thresholdOf(wage, mark.unit);
     return {
@@ -421,6 +453,7 @@ function compareWithMinimumWage(mark: Paid, probation: Paid | undefined, marks: 
       evidence: [...posting, ...calc, line(current), official],
       questions: [BELOW_QUESTION],
       aiWritten: [],
+      headline: `${stated} · ${lowest}${current.year}년 최저임금 ${kindLabel}보다 ${won(currentThreshold - value)}원 적어요`,
     });
   }
 
@@ -438,6 +471,7 @@ function compareWithMinimumWage(mark: Paid, probation: Paid | undefined, marks: 
       evidence: [...posting, ...calc, line(current), official],
       questions: [],
       aiWritten: [],
+      headline: `${stated} · ${current.year}년 최저임금 이상`,
     });
   }
 
@@ -456,6 +490,7 @@ function compareWithMinimumWage(mark: Paid, probation: Paid | undefined, marks: 
       evidence,
       questions: [],
       aiWritten: [],
+      headline: `${stated} · ${current.year}·${next.year}년 최저임금 이상`,
     });
   }
 
@@ -468,5 +503,6 @@ function compareWithMinimumWage(mark: Paid, probation: Paid | undefined, marks: 
     evidence,
     questions: [START_QUESTION, `${next.year}년에도 일한다면 그때의 급여는 얼마인가요?`],
     aiWritten: [],
+    headline: `${stated} · ${current.year}년 최저임금 이상, ${lowest}${next.year}년 값보다 ${won(nextThreshold - value)}원 적어요`,
   });
 }
