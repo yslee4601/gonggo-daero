@@ -105,13 +105,26 @@ const NO_CONVERSION_AFTER = new RegExp(
 );
 
 /**
+ * '전환' 앞에 붙어, 전환되지 않는 경우를 좁히는 말. 예: '평가 70점 미만 시', '부적격자는', '탈락하면'.
+ * 이런 말이 붙은 '전환 불가'는 '어떤 경우에는 전환되지 않는다'이지 '전환이 없다'가 아니다.
+ */
+const CONDITION_BEFORE =
+  /미달|미만|미흡|부적격|탈락|불합격|저조|이하|(?:경우|때)(?:에는|에도|에|는|만)?\s|\s시(?:에는|에|는)?\s|(?:이|하|되|으)면\s|에\s*한(?:해|하여)|에\s*따라/;
+
+/**
  * 문장이 정규직 전환이 없다고 적었는지. 문장에 나오는 '전환'마다 바로 뒤의 말을 본다.
  * 모두 없다는 말이어야 한다. '전환 가능, 단 평가 미달 시 전환 불가'처럼 하나라도 다르면 아니다.
  * (실제 공고의 '정규직 전환 해당없음'을 AI가 '기준없음'이라고 답해, 이미 답이 있는 전환 기준을 물었다.)
+ * '전환' 앞쪽(같은 마디 안)에 조건을 다는 말이 있어도 아니다. 그때는 AI가 답한 값을 그대로 둔다.
  */
 function saysNoConversion(text: string): boolean {
-  const afterEach = text.split("전환").slice(1);
-  return afterEach.length > 0 && afterEach.every((after) => NO_CONVERSION_AFTER.test(after));
+  const parts = text.split("전환");
+  if (parts.length < 2) return false;
+  return parts.slice(1).every((after, index) => {
+    // 이 '전환' 앞의 글 가운데 같은 마디(마침표·쌍반점·줄바꿈·괄호 뒤)만 본다.
+    const clauseBefore = parts[index].split(/[.;\n()]/).pop() ?? "";
+    return NO_CONVERSION_AFTER.test(after) && !CONDITION_BEFORE.test(clauseBefore);
+  });
 }
 
 /** 나란히 적은 목록을 가르는 말 */
@@ -353,11 +366,11 @@ function statesForm(value: EmploymentValue, text: string): boolean {
   const words = EMPLOYMENT_WORDS[value];
   if (words === undefined) return true;
   const compact = text.replace(/\s/g, "");
-  // 다른 말 안에 든 글자는 그 형태를 적은 것이 아니다: '정규직 전환'·'비정규직'의 정규직, '무기계약직'의 계약직.
+  // 다른 말 안에 든 글자는 그 형태를 적은 것이 아니다: '정규직 전환'·'정규직으로 전환'·'비정규직'의 정규직, '무기계약직'의 계약직.
   // '무기계약직 전환'의 무기계약직도 바뀐 뒤의 형태다.
   const checked =
     value === "정규직"
-      ? compact.replaceAll("비정규직", "").replaceAll("정규직전환", "")
+      ? compact.replaceAll("비정규직", "").replace(/정규직(?:으로)?전환/g, "")
       : value === "계약직"
         ? compact.replaceAll("무기계약직", "")
         : value === "무기계약직"
