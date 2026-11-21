@@ -20,7 +20,7 @@ describe("판정 카드", () => {
   it("공고와 공식 자료 각각의 출처와 기준일을 표시한다", () => {
     const html = renderToStaticMarkup(<DemoResults verdict={verdict} />);
     expect(html).toContain('공고 · 공고 기준일 <time dateTime="2026-11-01">2026-11-01</time>');
-    expect(html).toContain('<a href="https://example.org/report">공시</a> · 자료 기준일 <time dateTime="2025-12-31">2025-12-31</time>');
+    expect(html).toContain('<a href="https://example.org/report" target="_blank" rel="noreferrer">공시</a> · 자료 기준일 <time dateTime="2025-12-31">2025-12-31</time>');
     expect(html).not.toContain("AI가 만든 설명");
   });
 
