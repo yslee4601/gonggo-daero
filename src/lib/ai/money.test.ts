@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PayUnit } from "@/engine/pay";
-import { amountSpansIn, amountsIn, unitWritten, unitWrittenAt, weeklyHoursIn } from "./money";
+import { amountSpansIn, amountsIn, statesFixedPay, unitWritten, unitWrittenAt, weeklyHoursIn } from "./money";
 
 // 공고 문장은 모두 지어낸 것이다.
 
@@ -304,5 +304,63 @@ describe("급여 단위는 그 금액 조각 바로 앞이나 바로 뒤에서�
 
     expect(at("연봉", text, 1)).toBe(true);
     expect(at("월급", text, 1)).toBe(false);
+  });
+});
+
+describe("고정 수당이 들어 있다고 적은 말 — 포괄임금제를 쓰지 않는다는 문장은 아니다 (검토에서 찾음. 11-22)", () => {
+  it.each([
+    "월 250만원(포괄임금제 미적용)",
+    "급여: 월 250만원 (포괄임금제 아님)",
+    "월 250만원, 비포괄임금제",
+    "연봉 3,000만원 (포괄임금제를 적용하지 않습니다)",
+    "연봉 3,000만원 (포괄임금제 폐지, 연장근로수당 별도 지급)",
+  ])("'%s'는 고정 수당이 들어 있다는 말이 아니다", (text) => {
+    expect(statesFixedPay(text)).toBe(false);
+  });
+
+  it.each([
+    "월 250만원(포괄임금제)",
+    "월 250만원 (포괄임금제 적용)",
+    "연봉 3,000만원, 포괄임금",
+    "월 250만원 (고정OT 포함)",
+    "월 250만원 (연장수당(월 20시간) 포함)",
+  ])("'%s'는 전과 같이 고정 수당이 들어 있다는 말이다", (text) => {
+    expect(statesFixedPay(text)).toBe(true);
+  });
+});
+
+describe("주 근무시간 읽기 — 근무일 수의 한도 (검토에서 찾음. 11-22)", () => {
+  it.each(["1일 8시간, 주 5일 이내", "하루 8시간, 최대 주 5일", "1일 8시간 (주 5일 이하 근무)"])(
+    "'%s'의 '주 5일'은 한도라서 주 40시간으로 읽지 않는다",
+    (text) => {
+      expect(weeklyHoursIn(text)).toBeUndefined();
+    },
+  );
+
+  it("한도가 아닌 '1일 8시간, 주 5일'은 전과 같이 40시간이다", () => {
+    expect(weeklyHoursIn("1일 8시간, 주 5일")).toBe(40);
+  });
+});
+
+describe("급여 단위 — 금액 바로 뒤에 다른 단위가 붙어 있으면 앞 금액의 단위를 잇지 않는다 (검토에서 찾음. 11-22)", () => {
+  const at = (unit: PayUnit, text: string, index: number) => unitWrittenAt(unit, text, amountSpansIn(text), index);
+
+  it("'연봉 3,000만원, 250만원/월'의 250만원은 연봉이 아니라 월급이다", () => {
+    const text = "연봉 3,000만원, 250만원/월";
+
+    expect(at("연봉", text, 1)).toBe(false);
+    expect(at("월급", text, 1)).toBe(true);
+    expect(at("연봉", text, 0)).toBe(true);
+  });
+
+  it("'시급 11,000원, 88,000원(일급)'의 88,000원은 시급이 아니라 일급이다", () => {
+    const text = "시급 11,000원, 88,000원(일급)";
+
+    expect(at("시급", text, 1)).toBe(false);
+    expect(at("일급", text, 1)).toBe(true);
+  });
+
+  it("뒤에 단위가 붙지 않은 '사원 월 230만원, 대리 250만원'의 250만원은 전과 같이 월급이다", () => {
+    expect(at("월급", "사원 월 230만원, 대리 250만원", 1)).toBe(true);
   });
 });
