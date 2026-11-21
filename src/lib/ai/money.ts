@@ -227,14 +227,19 @@ export function unitWritten(unit: PayUnit, text: string): boolean {
  * 금액 바로 뒤에 붙여 적은 단위 ('2,250,000원/월', '2,250,000원 (월급)', '3,000만원(연봉)').
  * 단위 말 뒤에 숫자가 오면 뒤에 오는 다른 금액의 단위다 ('연봉 2,400만원 (월 200만원)'의 '(월 200').
  */
-// 단위 말 바로 뒤는 낱말의 끝이어야 한다 (닫는 괄호, 쉼표, 빗금, 여는 괄호, 문장 끝, '기준'·'단위').
+// 단위 말 바로 뒤는 낱말의 끝이어야 한다 (닫는 괄호, 쉼표, 빗금, 여는 괄호, 마침표, 가운뎃점, 쌍반점, 문장 끝, '기준'·'단위').
 // '(연장근로수당 별도)'의 '연', '(시간외수당 별도)'의 '시간', '(월요일 지급)'의 '월'은 단위 말이 아니다.
-const UNIT_END = "(?=\\s*(?:[),/(]|$|기준|단위))";
+const UNIT_END = "(?=\\s*(?:[),/(.·;]|$|기준|단위))";
+// 빗금 뒤에 적은 단위('원/월')는 뜻이 분명해서 띄어 쓴 다른 말이 와도 받는다 ('원/월 지급').
+// 숫자가 오면 다음 금액의 단위다 ('3,000만원/월 250만원'). 괄호 안에서는 받지 않는다 ('(시간 외 수당 별도)').
+const SLASH_END = `(?:${UNIT_END}|(?=\\s+[^\\s\\d]))`;
+const unitAfter = (words: string): RegExp =>
+  new RegExp(`^\\s*(?:/\\s*(?:${words})${SLASH_END}|\\(\\s*(?:${words})${UNIT_END})`);
 const UNIT_AFTER: Record<PayUnit, RegExp> = {
-  시급: new RegExp(`^\\s*[/(]\\s*(?:시급|시간급|시간당|시간)${UNIT_END}`),
-  일급: new RegExp(`^\\s*[/(]\\s*(?:일급|일당|일)${UNIT_END}`),
-  월급: new RegExp(`^\\s*[/(]\\s*(?:월급|월)${UNIT_END}`),
-  연봉: new RegExp(`^\\s*[/(]\\s*(?:연봉|연간|연|년)${UNIT_END}`),
+  시급: unitAfter("시급|시간급|시간당|시간"),
+  일급: unitAfter("일급|일당|일"),
+  월급: unitAfter("월급|월"),
+  연봉: unitAfter("연봉|연간|연|년"),
 };
 
 const ALL_UNITS = Object.keys(UNIT_WORDS) as PayUnit[];
