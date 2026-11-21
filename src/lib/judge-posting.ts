@@ -107,9 +107,11 @@ function judge(
   const postingRole = locationRoleLookup(texts.posting);
   const comparisonRole = locationRoleLookup(texts.comparison ?? "");
   const groups = groupBy(marks, (mark) =>
-    (mark.sourceName === SOURCE_NAMES.posting ? postingRole : comparisonRole)(mark.text) ?? "ambiguous",
+    (mark.sourceName === SOURCE_NAMES.posting ? postingRole : comparisonRole).roleFor(mark.text) ?? "ambiguous",
   );
-  if (groups.size > 1 || groups.has("ambiguous")) {
+  const namedRoles = new Set([...postingRole.namedRoles, ...comparisonRole.namedRoles, ...groups.keys()]);
+  namedRoles.delete("");
+  if (groups.size > 1 || groups.has("ambiguous") || (groups.has("") && namedRoles.size > 1)) {
     // 모든 직무에 같은 지역이 명시되었으면 평소처럼 공식 주소와 대조할 수 있다.
     const first = readableRegion(marks[0]);
     if (first && marks.every((mark) => {
@@ -121,11 +123,11 @@ function judge(
       const result = judgeLocationGroup(group, facts, dropped, true);
       if (result.verdict.code === "CONFLICT") return result;
     }
-    // 이름이 붙은 모집단위가 하나뿐이면(나머지는 제목처럼 표제가 없는 표기) 서로 다른 모집단위라는 근거가 없다.
-    // 제목과 상세 근무지를 평소처럼 함께 본다. 같은 모집단위라고 확인된 것도 아니므로 hasRole은 false다
-    // (표제 없는 상세 문장끼리 다른 곳을 말하면 ④).
-    const named = [...groups.keys()].filter((key) => key !== "");
-    if (named.length === 1 && !groups.has("ambiguous")) return judgeLocationGroup(marks, facts, dropped, false);
+    // 제목이나 다른 게시본에 직무 표기가 빠진 경우, 원문에 직무가 하나면 함께 비교한다.
+    // 같은 직무로 확인되지 않은 상세 문장 두 개까지 충돌로 확정하지는 않는다.
+    if (namedRoles.size === 1 && !groups.has("ambiguous")) {
+      return judgeLocationGroup(marks, facts, dropped, false);
+    }
     return {
       verdict: {
         condition: "location",
