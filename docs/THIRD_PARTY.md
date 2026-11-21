@@ -91,12 +91,12 @@ Linux 전용 sharp 패키지는 프로젝트 의존성을 바꾸지 않고 검�
 위 자료는 AI 수집안에서 시작했다. 주소 7개는 두 사람이 원문을 확인해 `data/companies`로 옮겼고(2026-11-21) 앱의 근무지 판정에 쓰인다. 이용·배포 조건은 사람이 확인했고 재배포할 수 있다고 예소가 알려 왔다(2026-11-21). 자료별 근거(약관·조건의 이름과 주소)는 위 표의 ☐에 사람이 적는다. 주소가 아닌 나머지 사실은 확인 전이고 앱에서 읽지 않는다.
 원문 URL·찾을 절·관찰일·제출일은 [D1 출처 목록](research/d1-sources.json)에 있다.
 
-### 판정에 참조한 공적 기준
+### 판정에 참고한 고시와 행정구역 자료
 
-| 이름 | 원문·기준일 | 사용하는 범위와 확인 상태 |
+| 이름 | 원문과 기준일 | 사용 범위와 확인 사항 |
 |---|---|---|
-| 고용노동부 최저임금 고시 | [2026년 적용](https://www.moel.go.kr/info/lawinfo/instruction/view.do?bbs_seq=20250800121), [2027년 적용](https://www.moel.go.kr/info/lawinfo/instruction/view.do?bbs_seq=20260800150) | 예소가 2026-11-21에 두 고시를 확인했다. [상수 파일](../data/constants/minimum-wage.json)에 시급·월 환산액·적용 기간과 출처를 적었다. |
-| 행정구역 현황 및 개편 근거 | [KOSIS](https://kosis.kr) 통계표 TX_315_2009_H1009(2025년), [전남광주통합특별시법 제7조](https://www.law.go.kr/lsLinkCommonInfo.do?chrClsCd=010202&lsJoLnkSeq=1033748503), [인천광역시 개편 안내](https://www.incheon.go.kr/IC01070101) | 2025년 행정구역 이름과 2026년 개편 자료를 [근무지 주소 비교](../src/engine/region.ts)에 참조했다. 통계표의 이용 조건과 개편 근거의 사람 재확인 상태는 [작업 기록](TASKS.md)과 함께 제출 시 대조한다. |
+| 고용노동부 최저임금 고시 | [2026년 적용](https://www.moel.go.kr/info/lawinfo/instruction/view.do?bbs_seq=20250800121), [2027년 적용](https://www.moel.go.kr/info/lawinfo/instruction/view.do?bbs_seq=20260800150) | 예소가 2026년 11월 21일 두 고시를 확인했다. 연도별 시급과 월 환산액, 적용 기간, 출처는 [상수 파일](../data/constants/minimum-wage.json)에 기록했다. |
+| 행정구역 현황 및 개편 근거 | [KOSIS](https://kosis.kr) 통계표 TX_315_2009_H1009(2025년), [전남광주통합특별시법 제7조](https://www.law.go.kr/lsLinkCommonInfo.do?chrClsCd=010202&lsJoLnkSeq=1033748503), [인천광역시 개편 안내](https://www.incheon.go.kr/IC01070101) | [근무지 주소를 비교하는 코드](../src/engine/region.ts)에서 2025년 행정구역 명칭과 2026년 개편 내용을 참고했다. 통계표 이용 조건과 2026년 개편 내용은 제출 전에 팀원이 다시 확인해야 한다. [작업 기록](TASKS.md) |
 
 ## 이미지·글꼴·그 밖의 자원
 
@@ -104,7 +104,7 @@ Linux 전용 sharp 패키지는 프로젝트 의존성을 바꾸지 않고 검�
 |---|---|---|---|
 | (없음. 글꼴은 기기에 있는 기본 글꼴을 씁니다) | | | |
 
-위 표는 앱 기준이다. [W3 별첨](W3_APPENDIX.md)의 항목은 주최 측 [프로젝트 소개서 지정 양식](https://drive.google.com/file/d/15gESCgdavnFcTF9xTV_3R2nZyhGbgC-P/view) 12쪽을 따랐다. 별첨 PDF에는 [나눔고딕](https://github.com/google/fonts/tree/main/ofl/nanumgothic)의 Regular·Bold를 사용하고 SIL OFL 1.1 저작권 및 라이선스 전문을 PDF 안에 첨부했다.
+웹 화면에는 기기에 설치된 글꼴을 쓴다. [소개서 별첨](W3_APPENDIX.md)은 [주최 측 양식](https://drive.google.com/file/d/15gESCgdavnFcTF9xTV_3R2nZyhGbgC-P/view) 12쪽에 맞춰 작성했다. 별첨 PDF에는 [나눔고딕](https://github.com/google/fonts/tree/main/ofl/nanumgothic) 보통체와 굵은체를 사용했으며, 저작권 표시와 SIL OFL 1.1 전문을 파일에 첨부했다.
 
 ## Claude 자동 검토에 쓰는 도구
 
@@ -119,4 +119,6 @@ Linux 전용 sharp 패키지는 프로젝트 의존성을 바꾸지 않고 검�
 
 어떤 AI를 어디에 썼는지는 [AI_USAGE_LOG.md](AI_USAGE_LOG.md)에 적습니다.
 
-W3 표에 쓴 도구의 출처는 [OpenAI 정책](https://openai.com/policies/) 및 [Codex CLI](https://github.com/openai/codex)(Apache-2.0), [Anthropic API 상용 약관](https://www.anthropic.com/legal/commercial-terms) 및 [Claude 이용 약관](https://www.anthropic.com/legal/consumer-terms), [CodeRabbit 약관](https://www.coderabbit.ai/legal/terms-of-service)이다. 서비스는 계정에 해당하는 조건을 적용한다. 공개 서비스는 [Vercel](https://vercel.com/legal/terms)에 배포하고 검사는 [GitHub Actions](https://docs.github.com/en/site-policy/github-terms/github-terms-of-service)에서 실행한다. 초기 앱은 MIT인 [create-next-app 16.4.6](https://github.com/vercel/next.js/tree/canary/packages/create-next-app)으로 만들었다.
+ChatGPT와 Codex 사용에는 [OpenAI의 계정별 정책](https://openai.com/policies/)이 적용된다. [Codex CLI](https://github.com/openai/codex)의 소프트웨어 라이선스는 Apache-2.0이다. Anthropic의 [API 상용 약관](https://www.anthropic.com/legal/commercial-terms)과 [Claude 이용 약관](https://www.anthropic.com/legal/consumer-terms), [CodeRabbit 이용 약관](https://www.coderabbit.ai/legal/terms-of-service)은 서비스와 계정에 따라 적용된다.
+
+앱은 MIT 라이선스의 [create-next-app 16.4.6](https://github.com/vercel/next.js/tree/canary/packages/create-next-app)으로 만들었다. 호스팅에는 [Vercel](https://vercel.com/legal/terms)을, 코드와 라이선스 검사에는 [GitHub Actions](https://docs.github.com/en/site-policy/github-terms/github-terms-of-service)를 사용한다.
