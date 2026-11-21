@@ -596,6 +596,80 @@ describe("원문 일치 검사 — 다른 말 안에 든 고용형태 글자", (
   });
 });
 
+describe("원문 일치 검사 — '무기계약직'은 문장에 그 말이 있을 때만 (11-21 두 사람이 정함)", () => {
+  const posting = [
+    "사무보조 채용",
+    "고용형태: 무기계약직",
+    "무기 계약직 근로자를 뽑습니다",
+    "공무직(무기계약직) 채용 공고",
+    "고용형태: 계약직(2년 근무 후 무기계약직 전환 가능)",
+    "무기계약직, 파견",
+    "공무직 채용 공고",
+  ].join("\n");
+  const texts = { posting };
+  const candidate = (text: string, value: string) => ({ source: "posting", where: "본문", text, value, conversion: "" });
+  const values = (candidates: unknown[]) => verifyEmployment(candidates, texts, "2026-11-21").marks.map((mark) => mark.value);
+
+  it.each(["고용형태: 무기계약직", "무기 계약직 근로자를 뽑습니다", "공무직(무기계약직) 채용 공고"])(
+    "'%s'를 무기계약직이라고 하면 받는다",
+    (text) => {
+      const { marks, dropped } = verifyEmployment([candidate(text, "무기계약직")], texts, "2026-11-21");
+
+      expect(marks.map((mark) => mark.value)).toEqual(["무기계약직"]);
+      expect(dropped).toEqual([]);
+    },
+  );
+
+  it("'무기계약' 말이 없는 문장을 무기계약직이라고 하면 버린다", () => {
+    const { marks, dropped } = verifyEmployment([candidate("사무보조 채용", "무기계약직")], texts, "2026-11-21");
+
+    expect(marks).toEqual([]);
+    expect(dropped).toEqual([{ text: "사무보조 채용", reason: "value-not-in-text", field: "value" }]);
+  });
+
+  it("'무기계약직 전환'의 무기계약직은 바뀐 뒤의 형태라서, 그 말뿐이면 무기계약직으로 받지 않는다", () => {
+    const text = "고용형태: 계약직(2년 근무 후 무기계약직 전환 가능)";
+
+    expect(values([candidate(text, "무기계약직")])).toEqual([]);
+    expect(values([candidate(text, "계약직")])).toEqual(["계약직"]);
+    // 기타라고 답해도 무기계약직으로 고치지 않는다.
+    expect(values([candidate(text, "기타")])).toEqual(["기타"]);
+  });
+
+  it("'공무직(무기계약직)'을 기타라고 하면 무기계약직으로 받는다 (같은 자리를 두 말로 적은 문장)", () => {
+    expect(values([candidate("공무직(무기계약직) 채용 공고", "기타")])).toEqual(["무기계약직"]);
+  });
+
+  it("'공무직(무기계약직)'을 AI가 두 후보로 나눠 답해도 표기 하나(무기계약직)로 읽는다 (실제 AI 호출에서 찾음)", () => {
+    const text = "공무직(무기계약직) 채용 공고";
+
+    expect(values([candidate(text, "기타"), candidate(text, "무기계약직")])).toEqual(["무기계약직"]);
+  });
+
+  it("같은 문장을 같은 형태로 두 번 옮긴 후보는 하나만 남긴다", () => {
+    const text = "고용형태: 무기계약직";
+
+    expect(values([candidate(text, "무기계약직"), candidate(text, "무기계약직")])).toEqual(["무기계약직"]);
+  });
+
+  it("같은 문장이라도 형태가 다르면 둘 다 남긴다 (목록으로 읽혀야 한다)", () => {
+    const text = "무기계약직, 파견";
+
+    expect(values([candidate(text, "무기계약직"), candidate(text, "기타"), candidate(text, "기타")])).toEqual(["무기계약직", "기타"]);
+  });
+
+  it("'무기계약직, 파견'처럼 다른 형태가 함께 적힌 문장의 기타는 그대로 둔다 (목록으로 읽히게)", () => {
+    const text = "무기계약직, 파견";
+
+    expect(values([candidate(text, "무기계약직"), candidate(text, "기타")])).toEqual(["무기계약직", "기타"]);
+  });
+
+  it("'공무직'만 적힌 문장은 그대로 기타다 ('무기계약직'이라고 적혀 있지 않다)", () => {
+    expect(values([candidate("공무직 채용 공고", "기타")])).toEqual(["기타"]);
+    expect(values([candidate("공무직 채용 공고", "무기계약직")])).toEqual([]);
+  });
+});
+
 describe("원문 일치 검사 — '기타'는 그 밖의 형태를 가리키는 말이 있을 때만 (실제 AI 호출에서 찾음)", () => {
   // AI가 고용형태 말이 없는 제목('사무보조 채용')을 '기타'라고 답한 일이 있었다.
   const posting = [
@@ -731,79 +805,5 @@ describe("원문 일치 검사 — 인턴 문장을 AI가 계약직이라고만 
 
     expect(marks.map((mark) => mark.value)).toEqual(["인턴"]);
     expect(dropped).toEqual([]);
-  });
-});
-
-describe("원문 일치 검사 — '무기계약직'은 문장에 그 말이 있을 때만 (11-21 두 사람이 정함)", () => {
-  const posting = [
-    "사무보조 채용",
-    "고용형태: 무기계약직",
-    "무기 계약직 근로자를 뽑습니다",
-    "공무직(무기계약직) 채용 공고",
-    "고용형태: 계약직(2년 근무 후 무기계약직 전환 가능)",
-    "무기계약직, 파견",
-    "공무직 채용 공고",
-  ].join("\n");
-  const texts = { posting };
-  const candidate = (text: string, value: string) => ({ source: "posting", where: "본문", text, value, conversion: "" });
-  const values = (candidates: unknown[]) => verifyEmployment(candidates, texts, "2026-11-21").marks.map((mark) => mark.value);
-
-  it.each(["고용형태: 무기계약직", "무기 계약직 근로자를 뽑습니다", "공무직(무기계약직) 채용 공고"])(
-    "'%s'를 무기계약직이라고 하면 받는다",
-    (text) => {
-      const { marks, dropped } = verifyEmployment([candidate(text, "무기계약직")], texts, "2026-11-21");
-
-      expect(marks.map((mark) => mark.value)).toEqual(["무기계약직"]);
-      expect(dropped).toEqual([]);
-    },
-  );
-
-  it("'무기계약' 말이 없는 문장을 무기계약직이라고 하면 버린다", () => {
-    const { marks, dropped } = verifyEmployment([candidate("사무보조 채용", "무기계약직")], texts, "2026-11-21");
-
-    expect(marks).toEqual([]);
-    expect(dropped).toEqual([{ text: "사무보조 채용", reason: "value-not-in-text", field: "value" }]);
-  });
-
-  it("'무기계약직 전환'의 무기계약직은 바뀐 뒤의 형태라서, 그 말뿐이면 무기계약직으로 받지 않는다", () => {
-    const text = "고용형태: 계약직(2년 근무 후 무기계약직 전환 가능)";
-
-    expect(values([candidate(text, "무기계약직")])).toEqual([]);
-    expect(values([candidate(text, "계약직")])).toEqual(["계약직"]);
-    // 기타라고 답해도 무기계약직으로 고치지 않는다.
-    expect(values([candidate(text, "기타")])).toEqual(["기타"]);
-  });
-
-  it("'공무직(무기계약직)'을 기타라고 하면 무기계약직으로 받는다 (같은 자리를 두 말로 적은 문장)", () => {
-    expect(values([candidate("공무직(무기계약직) 채용 공고", "기타")])).toEqual(["무기계약직"]);
-  });
-
-  it("'공무직(무기계약직)'을 AI가 두 후보로 나눠 답해도 표기 하나(무기계약직)로 읽는다 (실제 AI 호출에서 찾음)", () => {
-    const text = "공무직(무기계약직) 채용 공고";
-
-    expect(values([candidate(text, "기타"), candidate(text, "무기계약직")])).toEqual(["무기계약직"]);
-  });
-
-  it("같은 문장을 같은 형태로 두 번 옮긴 후보는 하나만 남긴다", () => {
-    const text = "고용형태: 무기계약직";
-
-    expect(values([candidate(text, "무기계약직"), candidate(text, "무기계약직")])).toEqual(["무기계약직"]);
-  });
-
-  it("같은 문장이라도 형태가 다르면 둘 다 남긴다 (목록으로 읽혀야 한다)", () => {
-    const text = "무기계약직, 파견";
-
-    expect(values([candidate(text, "무기계약직"), candidate(text, "기타"), candidate(text, "기타")])).toEqual(["무기계약직", "기타"]);
-  });
-
-  it("'무기계약직, 파견'처럼 다른 형태가 함께 적힌 문장의 기타는 그대로 둔다 (목록으로 읽히게)", () => {
-    const text = "무기계약직, 파견";
-
-    expect(values([candidate(text, "무기계약직"), candidate(text, "기타")])).toEqual(["무기계약직", "기타"]);
-  });
-
-  it("'공무직'만 적힌 문장은 그대로 기타다 ('무기계약직'이라고 적혀 있지 않다)", () => {
-    expect(values([candidate("공무직 채용 공고", "기타")])).toEqual(["기타"]);
-    expect(values([candidate("공무직 채용 공고", "무기계약직")])).toEqual([]);
   });
 });
