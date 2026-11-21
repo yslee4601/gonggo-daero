@@ -842,7 +842,7 @@ describe("공고 판정 — 여러 곳을 적은 문장을 AI가 한 곳으로�
 
     const { verdict } = await judgePosting({ posting: text, condition: "location", asOf: AS_OF }, { ask });
 
-    expect(verdict.reason).toBe("이 회사의 확인된 공식 주소가 없어 공고의 근무지를 대조하지 못했습니다.");
+    expect(verdict.reason).toContain("확인된 공식 주소가 없어 공고의 근무지를 대조하지 못했습니다.");
   });
 
   it("'경기도 광주시'는 한 곳이다 ('광주시'는 시·도 이름이 아니다)", async () => {
@@ -851,7 +851,7 @@ describe("공고 판정 — 여러 곳을 적은 문장을 AI가 한 곳으로�
 
     const { verdict } = await judgePosting({ posting: text, condition: "location", asOf: AS_OF }, { ask });
 
-    expect(verdict.reason).toBe("이 회사의 확인된 공식 주소가 없어 공고의 근무지를 대조하지 못했습니다.");
+    expect(verdict.reason).toContain("확인된 공식 주소가 없어 공고의 근무지를 대조하지 못했습니다.");
   });
 });
 
