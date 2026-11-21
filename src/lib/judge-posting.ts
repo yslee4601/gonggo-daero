@@ -524,6 +524,7 @@ function unprovenConflict(marks: LocationMark[], conflict: Verdict): Verdict | u
     evidence: conflict.evidence,
     questions: conflict.questions,
     aiWritten: [],
+    headline: "근무지를 확인해야 해요",
   };
 }
 
@@ -566,6 +567,7 @@ function titleApartFromList(others: LocationMark[], listed: LocationMark[]): Ver
       evidence: [title, ...listed].map(postingEvidence),
       questions: [`${withTopic(title.where)} ${label}, 근무지는 ${asked} 되어 있는데, 실제로 일하는 곳은 어디인가요?`],
       aiWritten: [],
+      headline: "근무지가 다르게 적혀 있어요",
     };
   }
   return undefined;

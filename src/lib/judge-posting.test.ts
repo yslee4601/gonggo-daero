@@ -1917,3 +1917,38 @@ describe("공고 판정 — 첫 줄", () => {
     expect(verdict.headline).toBe("글이 너무 길어요");
   });
 });
+
+describe("공고 판정 — 첫 줄 (11-21 통화에서 정한 근무지 판정)", () => {
+  const place = (where: string, text: string, sido: string, sigungu = "") => ({
+    source: "posting",
+    where,
+    text,
+    sido,
+    sigungu,
+    vague: "",
+  });
+
+  it("제목의 지역이 근무지 목록 어디와도 달라 ②면 첫 줄은 '근무지가 다르게 적혀 있어요'다", async () => {
+    const head = "[대구] 영업직 채용";
+    const text = "근무지: 서울 또는 부산";
+    const { verdict } = await judgePosting(
+      { posting: [head, text].join("\n"), condition: "location", asOf: AS_OF },
+      { ask: fakeAsk([place("제목", head, "대구"), place("근무지", text, "서울"), place("근무지", text, "부산")]) },
+    );
+
+    expect(verdict.code).toBe("CONFLICT");
+    expect(verdict.headline).toBe("근무지가 다르게 적혀 있어요");
+  });
+
+  it("AI가 문장의 지역을 덜 읽었을 수 있어 ④로 둔 판정의 첫 줄은 '근무지를 확인해야 해요'다", async () => {
+    const head = "[부산] 영업관리 채용";
+    const text = "근무지: 서울 강남구 또는 부산 해운대구";
+    const { verdict } = await judgePosting(
+      { posting: [head, text].join("\n"), condition: "location", asOf: AS_OF },
+      { ask: fakeAsk([place("제목", head, "부산"), place("근무지", text, "서울", "강남구")]) },
+    );
+
+    expect(verdict.code).toBe("NO_EVIDENCE");
+    expect(verdict.headline).toBe("근무지를 확인해야 해요");
+  });
+});
