@@ -101,9 +101,20 @@ function moneyOf(mark: Paid): string {
     : money(mark.unit, mark.amount);
 }
 
-/** 같은 급여인지 견줄 때 쓰는 월 금액. 시급은 월 209시간을 곱한다. 일급은 바꿀 수 없다. */
-function monthlyOf(unit: PayUnit, amount: number): number | undefined {
-  if (unit === "시급") return amount * MONTHLY_HOURS;
+/**
+ * 시급을 월 금액으로 바꿀 때 곱하는 월 시간. 주 근무시간이 40시간보다 적다고 적혀 있으면
+ * (주 근무시간 + 주휴시간) × 365/7/12. 주휴시간은 주 15시간 이상이면 주 근무시간의 1/5, 15시간보다 적으면 0이다.
+ * 주 근무시간이 40시간이거나 없거나 문장마다 다르면 월 209시간이다.
+ */
+function monthlyHoursFor(weeklyHours: number | undefined): number {
+  if (weeklyHours === undefined || weeklyHours >= FULL_WEEK_HOURS) return MONTHLY_HOURS;
+  const paidRest = weeklyHours >= 15 ? weeklyHours / 5 : 0;
+  return ((weeklyHours + paidRest) * 365) / 7 / 12;
+}
+
+/** 같은 급여인지 견줄 때 쓰는 월 금액. 시급은 월 시간(monthlyHoursFor)을 곱한다. 일급은 바꿀 수 없다. */
+function monthlyOf(unit: PayUnit, amount: number, monthlyHours: number): number | undefined {
+  if (unit === "시급") return amount * monthlyHours;
   if (unit === "월급") return amount;
   if (unit === "연봉") return amount / 12;
   return undefined;
@@ -122,11 +133,11 @@ function closeMonthly(a: number | undefined, b: number | undefined): boolean {
  * 같은 급여인지. 단위가 같으면 금액이(범위면 낮은 값과 높은 값이 모두) 같아야 한다.
  * '연봉 3,000만원 (월 250만원)'처럼 같은 급여를 두 단위로 적은 것도 같다고 본다 (월 금액으로 바꿔 0.5% 안).
  */
-function samePay(a: Paid, b: Paid): boolean {
+function samePay(a: Paid, b: Paid, monthlyHours: number): boolean {
   if (a.unit === b.unit) return a.amount === b.amount && highOf(a) === highOf(b);
   return (
-    closeMonthly(monthlyOf(a.unit, a.amount), monthlyOf(b.unit, b.amount)) &&
-    closeMonthly(monthlyOf(a.unit, highOf(a)), monthlyOf(b.unit, highOf(b)))
+    closeMonthly(monthlyOf(a.unit, a.amount, monthlyHours), monthlyOf(b.unit, b.amount, monthlyHours)) &&
+    closeMonthly(monthlyOf(a.unit, highOf(a), monthlyHours), monthlyOf(b.unit, highOf(b), monthlyHours))
   );
 }
 
@@ -135,12 +146,13 @@ const overlaps = (a: Paid, b: Paid): boolean => a.amount <= highOf(b) && b.amoun
 
 /**
  * 한 게시본에 적힌 서로 다른 급여 (적힌 순서). 같은 급여를 두 단위로 적었으면 견주기 쉬운 쪽을 남긴다
- * (시급 > 월급 > 연봉).
+ * (시급 > 월급 > 연봉). weeklyHours는 공고에 적힌 주 근무시간이다 (시급의 월 금액을 셈할 때 쓴다).
  */
-function distinctPays(marks: Paid[]): Paid[] {
+function distinctPays(marks: Paid[], weeklyHours: number | undefined): Paid[] {
+  const monthlyHours = monthlyHoursFor(weeklyHours);
   const result: Paid[] = [];
   for (const mark of marks) {
-    const at = result.findIndex((other) => samePay(other, mark));
+    const at = result.findIndex((other) => samePay(other, mark, monthlyHours));
     if (at === -1) result.push(mark);
     else if (KEEP_ORDER.indexOf(mark.unit) < KEEP_ORDER.indexOf(result[at].unit)) result[at] = mark;
   }
@@ -179,12 +191,14 @@ export function judgePay(marks: PayMark[], facts: CompanyFact[], asOf: string): 
   }
 
   // 게시본마다 서로 다른 급여를 수습 금액과 보통 금액으로 나눠 모은다. 기준 공고가 먼저다.
+  // 문장마다 주 근무시간이 다르면 hours는 비어 있고, 시급의 월 금액은 월 209시간으로 셈한다.
+  const weeklyHours = weeklyHoursOf(marks).hours;
   const sources = [amounts.filter((mark) => !fromSecond(mark)), amounts.filter(fromSecond)]
     .filter((group) => group.length > 0)
     .map((group) => ({
       second: fromSecond(group[0]),
-      pays: distinctPays(group.filter((mark) => !mark.probation)),
-      probation: distinctPays(group.filter((mark) => mark.probation === true)),
+      pays: distinctPays(group.filter((mark) => !mark.probation), weeklyHours),
+      probation: distinctPays(group.filter((mark) => mark.probation === true), weeklyHours),
     }));
 
   // 한 게시본 안에 서로 다른 보통 금액이 둘 이상: 목록

@@ -402,6 +402,61 @@ describe("판정 규칙 D: 보수 — 금액이 여러 개일 때", () => {
     expect(verdict.reason).toContain("공고의 급여는 시급 10,320원입니다.");
   });
 
+  it("주 20시간 공고가 시급과 그 시간에 맞춘 월 금액(시급 10,320원, 월 1,078,440원)을 함께 적었으면 여러 가지로 보지 않고 시급으로 견준다", () => {
+    // 주 20시간 + 주휴 4시간 = 24시간, × 365/7/12 ≈ 월 104.3시간. 10,320원 × 104.3시간은 1,078,440원과 0.5% 안이다.
+    const text = "급여: 시급 10,320원 (월 1,078,440원)";
+    const verdict = judgePay(
+      [paid("급여", "시급", 10_320, text), paid("급여", "월급", 1_078_440, text), plain("근무시간", "근무시간: 주 20시간", 20)],
+      [],
+      AS_OF,
+    );
+
+    expect(verdict.code).toBe("NOT_COMPARABLE");
+    expect(verdict.reason).toContain("공고의 급여는 시급 10,320원입니다.");
+    expect(verdict.reason).not.toContain("여러 가지");
+  });
+
+  it("주 15시간보다 적으면 주휴 없이 월 시간을 셈한다 (주 10시간, 시급 11,000원, 월 478,000원)", () => {
+    // 주 10시간 × 365/7/12 ≈ 월 43.5시간. 11,000원 × 43.5시간 ≈ 477,976원
+    const text = "급여: 시급 11,000원 (월 478,000원)";
+    const verdict = judgePay(
+      [paid("급여", "시급", 11_000, text), paid("급여", "월급", 478_000, text), plain("근무시간", "근무시간: 주 10시간", 10)],
+      [],
+      AS_OF,
+    );
+
+    expect(verdict.code).toBe("CONFIRMED");
+    expect(verdict.reason).toContain("공고의 급여는 시급 11,000원입니다.");
+  });
+
+  it("주 20시간 공고의 월 금액이 그 시간에 맞지 않으면(시급 10,320원, 월 2,156,880원) 여러 가지로 본다", () => {
+    const text = "급여: 시급 10,320원 (월 2,156,880원)";
+    const verdict = judgePay(
+      [paid("급여", "시급", 10_320, text), paid("급여", "월급", 2_156_880, text), plain("근무시간", "근무시간: 주 20시간", 20)],
+      [],
+      AS_OF,
+    );
+
+    expect(verdict.code).toBe("NO_EVIDENCE");
+    expect(verdict.reason).toContain("시급 10,320원, 월 2,156,880원");
+  });
+
+  it("주 근무시간이 문장마다 다르면 월 209시간으로 셈한다 (시급 10,320원, 월 2,156,880원은 하나)", () => {
+    const text = "급여: 시급 10,320원 (월 2,156,880원)";
+    const verdict = judgePay(
+      [
+        paid("급여", "시급", 10_320, text),
+        paid("급여", "월급", 2_156_880, text),
+        plain("근무시간", "근무시간: 주 20시간", 20),
+        plain("우대사항", "주 30시간 근무 가능자", 30),
+      ],
+      [],
+      AS_OF,
+    );
+
+    expect(verdict.reason).not.toContain("여러 가지");
+  });
+
   it("시급을 209시간으로 곱한 값과 월급이 다르면(시급 10,320원, 월 300만원) 여러 가지로 본다", () => {
     const text = "급여: 시급 10,320원, 월 3,000,000원";
     const verdict = judgePay(
