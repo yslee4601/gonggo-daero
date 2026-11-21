@@ -89,31 +89,37 @@ function judge(
   }
   const { marks: verified, dropped } = verifyLocation(candidates, texts, input.asOf);
   // 제목에 적힌 채용설명회·박람회 장소는 근무지 표기가 아니다 (11-21 통화). 다른 문장과 견주지 않는다.
-  const marks = verified.filter((mark) => !isEventPlaceTitle(mark));
+  const verifiedMarks = verified.filter((mark) => !isEventPlaceTitle(mark));
   const facts = input.facts ?? [];
   const postingRole = locationRoleLookup(texts.posting);
   const comparisonRole = locationRoleLookup(texts.comparison ?? "");
-  const groups = groupBy(marks, (mark) =>
-    (mark.sourceName === SOURCE_NAMES.posting ? postingRole : comparisonRole).roleFor(mark.text) ?? "ambiguous",
-  );
+  const marks = verifiedMarks.map((mark) => {
+    const lookup = mark.sourceName === SOURCE_NAMES.posting ? postingRole : comparisonRole;
+    return { ...mark, ...lookup.contextFor(mark.text) };
+  });
+  const groups = groupBy(marks, (mark) => mark.role);
   const namedRoles = new Set([...postingRole.namedRoles, ...comparisonRole.namedRoles, ...groups.keys()]);
   namedRoles.delete("");
+  const explicitSources = new Set<string>();
+  for (const [sourceName, lookup] of [[SOURCE_NAMES.posting, postingRole], [SOURCE_NAMES.comparison, comparisonRole]] as const) {
+    if ([...lookup.namedRoles].some((role) => role.startsWith("role:"))) explicitSources.add(sourceName);
+  }
   if (groups.size > 1 || groups.has("ambiguous") || (groups.has("") && namedRoles.size > 1)) {
     // 모든 직무에 같은 지역이 명시되었으면 평소처럼 공식 주소와 대조할 수 있다.
     const first = readableRegion(marks[0]);
     if (first && marks.every((mark) => {
       const region = readableRegion(mark);
       return region && describeRegion(region) === describeRegion(first);
-    })) return judgeLocationGroup(marks, facts, dropped, false);
+    })) return judgeLocationGroup(marks, facts, dropped);
     for (const [role, group] of groups) {
       if (!role.startsWith("role:") || group.length < 2) continue;
-      const result = judgeLocationGroup(group, facts, dropped, true);
+      const result = judgeLocationGroup(group, facts, dropped, explicitSources);
       if (result.verdict.code === "CONFLICT") return result;
     }
     // 제목이나 다른 게시본에 직무 표기가 빠진 경우, 원문에 직무가 하나면 함께 비교한다.
-    // 같은 직무로 확인되지 않은 상세 문장 두 개까지 충돌로 확정하지는 않는다.
+    // 상세 문장끼리는 해당 게시본 자체에 직무가 명시됐을 때만 같은 자리로 본다.
     if (namedRoles.size === 1 && !groups.has("ambiguous")) {
-      return judgeLocationGroup(marks, facts, dropped, false);
+      return judgeLocationGroup(marks, facts, dropped, explicitSources);
     }
     return {
       verdict: {
@@ -128,14 +134,16 @@ function judge(
     };
   }
   const role = groups.keys().next().value;
-  return judgeLocationGroup(marks, facts, dropped, role?.startsWith("role:") ?? false);
+  return judgeLocationGroup(marks, facts, dropped, namedRoles.size <= 1 || role?.startsWith("role:") ? explicitSources : undefined);
 }
 
+type LocatedMark = LocationMark & { sourceLine: string; inWorkplaceCell: boolean };
+
 function judgeLocationGroup(
-  marks: LocationMark[],
+  marks: LocatedMark[],
   facts: CompanyFact[],
   dropped: Dropped[],
-  hasRole: boolean,
+  explicitSources: ReadonlySet<string> = new Set(),
 ): { verdict: Verdict; dropped: Dropped[] } {
 
   // 1. 여러 곳을 적은 목록은 엔진에 넘기지 않는다.
@@ -143,7 +151,7 @@ function judgeLocationGroup(
   //    (나) 같은 칸 안의 여러 줄이 서로 다른 지역을 적은 경우 (근무지 아래에 줄마다 한 곳씩 적은 목록)
   //    엔진의 불일치 규칙은 문장마다 한 곳을 말한다고 보고 서로 견주기 때문에, 그대로 넘기면
   //    목록 안의 지역끼리 '서로 다르다'는 틀린 ②가 나온다.
-  const list = placesListed(marks, hasRole);
+  const list = placesListed(marks, explicitSources);
   if (list) {
     // 목록을 빼고도 다른 칸의 문장들이 서로 어긋나면, 그 불일치(②)는 그대로 알린다.
     const others = marks.filter((mark) => !list.marks.has(mark));
@@ -224,8 +232,8 @@ function judgeLocationGroup(
 }
 
 /** 같은 출처의 같은 문장인지 가리는 열쇠 */
-function sentenceKey(mark: LocationMark): string {
-  return JSON.stringify([mark.sourceName, mark.text]);
+function sentenceKey(mark: LocatedMark): string {
+  return JSON.stringify([mark.sourceName, mark.sourceLine]);
 }
 
 /** 시·도 이름 뒤에 붙을 수 있는 조사 (긴 것부터). '로'는 '세종로' 같은 길 이름 때문에 넣지 않는다. */
@@ -334,8 +342,8 @@ function pointApart(marks: LocationMark[]): boolean {
  */
 const STATES_WORKPLACE = /근무지|근무\s*장소|근무처|근무\s*예정지|에서\s*근무|에\s*근무|근무합니다|근무하게|근무하며|근무함/;
 
-function groupBy(marks: LocationMark[], key: (mark: LocationMark) => string): Map<string, LocationMark[]> {
-  const groups = new Map<string, LocationMark[]>();
+function groupBy<T extends LocationMark>(marks: T[], key: (mark: T) => string): Map<string, T[]> {
+  const groups = new Map<string, T[]>();
   for (const mark of marks) {
     const id = key(mark);
     const existing = groups.get(id);
@@ -362,8 +370,8 @@ function groupBy(marks: LocationMark[], key: (mark: LocationMark) => string): Ma
  * 같은 칸에 있어도, 앞의 한 줄은 남아 제목과 견줄 수 있다.
  */
 function placesListed(
-  marks: LocationMark[],
-  hasRole: boolean,
+  marks: LocatedMark[],
+  explicitSources: ReadonlySet<string>,
 ): { places: string[]; marks: Set<LocationMark>; acrossLines: boolean } | undefined {
   const listed = new Set<LocationMark>();
   for (const sentence of groupBy(marks, sentenceKey).values()) {
@@ -373,7 +381,7 @@ function placesListed(
   const rest = marks.filter((mark) => !listed.has(mark));
   for (const field of groupBy(rest, fieldKey).values()) {
     // 곳만 적은 줄이 없으면(모두 근무지라고 말하는 문장이면) 목록이 아니다.
-    const stating = field.filter((mark) => STATES_WORKPLACE.test(mark.text));
+    const stating = field.filter((mark) => mark.inWorkplaceCell || STATES_WORKPLACE.test(mark.sourceLine));
     if (stating.length === field.length) continue;
     // 명시적 근무지 두 줄은 모집단위를 확인할 때까지 남겨 둔다.
     if (pointApart(stating)) continue;
@@ -383,14 +391,15 @@ function placesListed(
   }
   // 직무 근거가 없는 같은 게시본에서는 '근무지'와 '본문'이 서로 다른 자리를
   // 설명할 수 있다. 앞에서 찾은 목록을 제외한 뒤 제목과 상세 표기는 따로 보존한다.
-  if (!hasRole) {
-    const remaining = rest.filter((mark) => !listed.has(mark));
-    const fields = groupBy(remaining, (mark) => JSON.stringify([mark.sourceName, isTitleMark(mark)]));
-    for (const group of fields.values()) {
-      if (!pointApart(group)) continue;
-      group.forEach((mark) => listed.add(mark));
-      acrossLines = true;
-    }
+  const remaining = rest.filter((mark) => !listed.has(mark) && !explicitSources.has(mark.sourceName));
+  const fields = groupBy(remaining, (mark) => {
+    const title = mark.where.endsWith("제목") && !/^근무(?:지|\s*장소|처)\s*[:：]/.test(mark.text);
+    return JSON.stringify([mark.sourceName, title]);
+  });
+  for (const group of fields.values()) {
+    if (!pointApart(group)) continue;
+    group.forEach((mark) => listed.add(mark));
+    acrossLines = true;
   }
   if (listed.size === 0) return undefined;
 
