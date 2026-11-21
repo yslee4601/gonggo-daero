@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { amountSpansIn, amountsIn, unitWritten, weeklyHoursIn } from "./money";
+import type { PayUnit } from "@/engine/pay";
+import { amountSpansIn, amountsIn, unitWritten, unitWrittenAt, weeklyHoursIn } from "./money";
 
 // 공고 문장은 모두 지어낸 것이다.
 
@@ -188,5 +189,62 @@ describe("금액 조각 읽기 — 범위는 한 조각으로", () => {
   it("범위를 두 금액으로 읽는 amountsIn은 그대로다", () => {
     expect(amountsIn("월 250만원~300만원")).toEqual([2_500_000, 3_000_000]);
     expect(amountsIn("월 250만 ~ 300만 원")).toEqual([2_500_000, 3_000_000]);
+  });
+});
+
+describe("급여 단위는 그 금액 조각 바로 앞이나 바로 뒤에서만 찾는다 (검토에서 찾음)", () => {
+  /** 문장의 index번째 금액 조각에 그 단위가 적혀 있는지 */
+  const at = (unit: PayUnit, text: string, index: number) => unitWrittenAt(unit, text, amountSpansIn(text), index);
+
+  it.each([
+    ["시급", "시급 11,000원"],
+    ["시급", "시간당 11,000원"],
+    ["일급", "일당 9만원"],
+    ["월급", "급여: 월 2,250,000원"],
+    ["월급", "월250만원"],
+    ["월급", "매월 250만원 지급"],
+    ["월급", "2,250,000원/월"],
+    ["월급", "급여: 2,250,000원 (월급)"],
+    ["월급", "급여: 월 250~300만원"],
+    ["연봉", "연봉 3,000만원"],
+    ["연봉", "연 3,000만원"],
+    ["연봉", "3,000만원(연봉)"],
+  ] as const)("%s: '%s'의 첫 금액", (unit, text) => {
+    expect(at(unit, text, 0)).toBe(true);
+  });
+
+  it("연봉과 월 금액을 함께 적은 문장에서 단위는 금액마다 따로 본다", () => {
+    const text = "급여: 연봉 3,000만원 (월 250만원)";
+
+    expect(at("연봉", text, 0)).toBe(true);
+    expect(at("월급", text, 1)).toBe(true);
+    expect(at("월급", text, 0)).toBe(false);
+    expect(at("연봉", text, 1)).toBe(false);
+  });
+
+  it("연봉 금액을 월급이라고 하면 받지 않는다 ('연봉 2,400만원 (월 200만원)'의 2,400만원)", () => {
+    expect(at("월급", "급여: 연봉 2,400만원 (월 200만원)", 0)).toBe(false);
+  });
+
+  it("뒤에 오는 다른 금액의 단위 말은 이 금액의 단위가 아니다 ('연봉 3,000만원 월 250만원')", () => {
+    expect(at("월급", "연봉 3,000만원 월 250만원", 0)).toBe(false);
+  });
+
+  it("수습 금액과 그 뒤 금액은 각자 앞의 단위 말을 본다", () => {
+    const text = "급여: 수습 3개월간 월 230만원, 이후 월 250만원";
+
+    expect(at("월급", text, 0)).toBe(true);
+    expect(at("월급", text, 1)).toBe(true);
+  });
+
+  it("앞 토막에 단위 말이 하나도 없으면 바로 앞 금액의 단위를 이어 쓴다 ('사원 월 230만원, 대리 250만원')", () => {
+    const text = "급여: 사원 월 230만원, 대리 250만원";
+
+    expect(at("월급", text, 1)).toBe(true);
+    expect(at("연봉", text, 1)).toBe(false);
+  });
+
+  it("단위 말이 문장 어디에도 없으면 받지 않는다", () => {
+    expect(at("연봉", "급여: 3,000만원", 0)).toBe(false);
   });
 });

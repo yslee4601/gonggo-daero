@@ -771,6 +771,82 @@ describe("공고 판정 — 고용형태·전환", () => {
     expect(verdict.evidence.map((item) => item.text)).toEqual([title, "고용형태: 무기계약직"]);
   });
 
+  it("모집분야마다 고용형태가 다르게 적힌 공고는 ②가 아니라 ④이고, 지원할 모집단위의 형태를 묻는다 (검토에서 찾음)", async () => {
+    // 모집단위 원칙(기준 문서 4-2): ②는 같은 모집단위의 표기끼리 어긋날 때만 낸다.
+    const posting = ["2026년 하반기 직원 채용", "모집분야: 영업", "고용형태: 정규직", "모집분야: 개발", "고용형태: 계약직"].join("\n");
+    const ask = fakeAsk([
+      candidate("고용형태", "고용형태: 정규직", "정규직"),
+      candidate("고용형태", "고용형태: 계약직", "계약직"),
+    ]);
+
+    const { verdict } = await judgePosting({ posting, condition: "employment", asOf: AS_OF }, { ask });
+
+    expect(verdict.code).toBe("NO_EVIDENCE");
+    expect(verdict.reason).toBe(
+      "고용형태가 모집단위마다 다르게 적혀 있습니다. 어느 형태가 지원할 모집단위에 적용되는지 공고만으로 확인할 수 없습니다.",
+    );
+    expect(verdict.questions).toEqual(["제가 지원하는 모집단위의 고용형태는 무엇인가요?"]);
+    expect(verdict.evidence.map((item) => item.text)).toEqual(["고용형태: 정규직", "고용형태: 계약직"]);
+  });
+
+  it("제목은 '정규직'이고 모집분야마다 형태가 다르면, 제목이 어느 모집단위의 것인지 알 수 없어 ④다", async () => {
+    const title = "정규직 직원 채용 공고";
+    const posting = [title, "모집분야: 영업", "고용형태: 정규직", "모집분야: 개발", "고용형태: 계약직"].join("\n");
+    const ask = fakeAsk([
+      candidate("제목", title, "정규직"),
+      candidate("고용형태", "고용형태: 정규직", "정규직"),
+      candidate("고용형태", "고용형태: 계약직", "계약직"),
+    ]);
+
+    const { verdict } = await judgePosting({ posting, condition: "employment", asOf: AS_OF }, { ask });
+
+    expect(verdict.code).toBe("NO_EVIDENCE");
+    expect(verdict.questions).toEqual(["제가 지원하는 모집단위의 고용형태는 무엇인가요?"]);
+  });
+
+  it("같은 모집분야 아래의 두 줄이 어긋나면, 모집단위가 여럿이어도 그 두 줄을 근거로 ②다", async () => {
+    const posting = [
+      "2026년 하반기 직원 채용",
+      "모집분야: 개발",
+      "고용형태: 정규직",
+      "근무조건: 1년 계약직으로 근무",
+      "모집분야: 영업",
+      "고용형태: 인턴",
+    ].join("\n");
+    const ask = fakeAsk([
+      candidate("고용형태", "고용형태: 정규직", "정규직"),
+      candidate("본문", "근무조건: 1년 계약직으로 근무", "계약직"),
+      candidate("고용형태", "고용형태: 인턴", "인턴"),
+    ]);
+
+    const { verdict } = await judgePosting({ posting, condition: "employment", asOf: AS_OF }, { ask });
+
+    expect(verdict.code).toBe("CONFLICT");
+    expect(verdict.evidence.map((item) => item.text)).toEqual(["고용형태: 정규직", "근무조건: 1년 계약직으로 근무"]);
+  });
+
+  it("모집분야 표제가 하나뿐이면 제목과 고용형태 칸이 어긋날 때 전과 같이 ②다", async () => {
+    const title = "정규직 개발자 채용 공고";
+    const posting = [title, "모집분야: 개발", "고용형태: 계약직"].join("\n");
+    const ask = fakeAsk([candidate("제목", title, "정규직"), candidate("고용형태", "고용형태: 계약직", "계약직")]);
+
+    const { verdict } = await judgePosting({ posting, condition: "employment", asOf: AS_OF }, { ask });
+
+    expect(verdict.code).toBe("CONFLICT");
+  });
+
+  it("모집분야가 여럿이어도 형태가 모두 같으면 ①이다", async () => {
+    const posting = ["직원 채용", "모집분야: 영업", "고용형태: 정규직 (영업)", "모집분야: 개발", "고용형태: 정규직 (개발)"].join("\n");
+    const ask = fakeAsk([
+      candidate("고용형태", "고용형태: 정규직 (영업)", "정규직"),
+      candidate("고용형태", "고용형태: 정규직 (개발)", "정규직"),
+    ]);
+
+    const { verdict } = await judgePosting({ posting, condition: "employment", asOf: AS_OF }, { ask });
+
+    expect(verdict.code).toBe("CONFIRMED");
+  });
+
   it("고용형태 칸에 '무기계약직'만 적힌 공고는 ①이고 '무기계약직'이라고 적는다", async () => {
     const posting = ["시설관리원 채용", "고용형태", "무기계약직"].join("\n");
     const ask = fakeAsk([candidate("고용형태", "무기계약직", "무기계약직")]);
@@ -1257,6 +1333,29 @@ describe("공고 판정 — 보수", () => {
 
     expect(result.verdict.code).toBe("NOT_COMPARABLE");
     expect(result.verdict.questions).toEqual(["기본급과 고정 연장수당은 각각 얼마인가요?"]);
+  });
+
+  it("시급과 그 월 금액을 함께 적은 급여를 AI가 금액마다 답해도 여러 가지로 보지 않고 시급으로 견준다", async () => {
+    const text = "급여: 시급 10,320원 (월 2,156,880원)";
+    const ask = fakeAsk([pay("급여", text, "시급", 10_320), pay("급여", text, "월급", 2_156_880)]);
+
+    const result = await judgePosting({ posting: text, condition: "pay", asOf: AS_OF }, { ask });
+
+    expect(result.verdict.code).toBe("NOT_COMPARABLE");
+    expect(result.verdict.reason).toContain("공고의 급여는 시급 10,320원입니다.");
+    expect(result.verdict.reason).not.toContain("여러 가지");
+  });
+
+  it("연봉 금액을 AI가 월급이라고 답하면(연봉 2,400만원 (월 200만원)의 2,400만원) 월 2,400만원으로 견주지 않는다", async () => {
+    const text = "급여: 연봉 2,400만원 (월 200만원)";
+    const posting = `${text}\n근무시간: 주 40시간`;
+    const ask = fakeAsk([pay("급여", text, "월급", 24_000_000), pay("근무시간", "근무시간: 주 40시간", "", 0, 40)]);
+
+    const result = await judgePosting({ posting, condition: "pay", asOf: AS_OF }, { ask });
+
+    expect(result.verdict.code).not.toBe("CONFIRMED");
+    expect(result.verdict.reason).not.toContain("월 24,000,000원");
+    expect(result.dropped).toContainEqual({ text, reason: "value-not-in-text", field: "unit" });
   });
 
   it("AI에 보내는 보수 요청에도 연락처가 가려져 있다", async () => {

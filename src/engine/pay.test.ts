@@ -384,6 +384,36 @@ describe("판정 규칙 D: 보수 — 금액이 여러 개일 때", () => {
     expect(verdict.reason).toContain("연봉 30,000,000원, 월 2,000,000원");
   });
 
+  it("시급 10,320원과 월 2,156,880원을 함께 적었으면 여러 가지로 보지 않고 시급으로 견준다", () => {
+    // 10,320원 × 209시간 = 2,156,880원. 주 근무시간이 없어도 시급은 견줄 수 있다.
+    const text = "급여: 시급 10,320원 (월 2,156,880원)";
+    const verdict = judgePay([paid("급여", "시급", 10_320, text), paid("급여", "월급", 2_156_880, text)], [], AS_OF);
+
+    expect(verdict.code).toBe("NOT_COMPARABLE");
+    expect(verdict.reason).toContain("공고의 급여는 시급 10,320원입니다.");
+    expect(verdict.reason).not.toContain("여러 가지");
+  });
+
+  it("월 금액을 먼저 적고 시급을 뒤에 적어도(월 2,156,880원, 시급 10,320원) 시급으로 견준다", () => {
+    const text = "급여: 월 2,156,880원 (시급 10,320원)";
+    const verdict = judgePay([paid("급여", "월급", 2_156_880, text), paid("급여", "시급", 10_320, text)], [], AS_OF);
+
+    expect(verdict.code).toBe("NOT_COMPARABLE");
+    expect(verdict.reason).toContain("공고의 급여는 시급 10,320원입니다.");
+  });
+
+  it("시급을 209시간으로 곱한 값과 월급이 다르면(시급 10,320원, 월 300만원) 여러 가지로 본다", () => {
+    const text = "급여: 시급 10,320원, 월 3,000,000원";
+    const verdict = judgePay(
+      [paid("급여", "시급", 10_320, text), paid("급여", "월급", 3_000_000, text), HOURS_40],
+      [],
+      AS_OF,
+    );
+
+    expect(verdict.code).toBe("NO_EVIDENCE");
+    expect(verdict.reason).toContain("시급 10,320원, 월 3,000,000원");
+  });
+
   it("다른 칸에 같은 금액이 적혀 있으면 엇갈림이 아니라 그대로 견준다", () => {
     const verdict = judgePay(
       [
@@ -793,6 +823,54 @@ describe("판정 규칙 D: 보수 — 범위", () => {
 
     expect(verdict.code).toBe("CONFIRMED");
     expect(verdict.reason).toContain("공고의 급여는 월 2,500,000~3,000,000원(주 40시간)입니다.");
+  });
+
+  it("두 게시본의 금액이 겹쳐도(월 250~300만원과 월 200~300만원) 두 게시본 가운데 가장 낮은 금액으로 견주고, 어느 게시본의 금액인지 적는다", () => {
+    const verdict = judgePay(
+      [
+        paid("급여", "월급", 2_500_000, "급여: 월 250~300만원", { amountMax: 3_000_000 }),
+        paid("두 번째 게시본 급여", "월급", 2_000_000, "급여: 월 200~300만원", {
+          sourceName: SECOND_SOURCE,
+          amountMax: 3_000_000,
+        }),
+        HOURS_40,
+      ],
+      [],
+      ON,
+    );
+
+    expect(verdict.code).toBe("CONFLICT");
+    expect(verdict.reason).toContain(
+      "공고의 급여는 월 2,500,000~3,000,000원, 두 번째 게시본의 급여는 월 2,000,000~3,000,000원(주 40시간)입니다. 두 게시본 가운데 가장 낮은 금액(두 번째 게시본)으로 견주었습니다.",
+    );
+    expect(verdict.reason).toContain("156,880원 적습니다.");
+    expect(verdict.evidence.map((item) => [item.text, item.sourceName])).toEqual(
+      expect.arrayContaining([
+        ["급여: 월 250~300만원", POSTING_SOURCE],
+        ["급여: 월 200~300만원", SECOND_SOURCE],
+      ]),
+    );
+  });
+
+  it("두 게시본의 금액이 겹치고 두 번째 게시본의 금액이 더 낮아도 최저임금 이상이면 ①이고, 어느 게시본의 금액으로 견주었는지 적는다", () => {
+    const verdict = judgePay(
+      [
+        paid("급여", "월급", 3_000_000, "급여: 월 300만원"),
+        paid("두 번째 게시본 급여", "월급", 2_500_000, "급여: 월 250~300만원", {
+          sourceName: SECOND_SOURCE,
+          amountMax: 3_000_000,
+        }),
+        HOURS_40,
+      ],
+      [],
+      ON,
+    );
+
+    expect(verdict.code).toBe("CONFIRMED");
+    expect(verdict.reason).toContain(
+      "공고의 급여는 월 3,000,000원, 두 번째 게시본의 급여는 월 2,500,000~3,000,000원(주 40시간)입니다. 두 게시본 가운데 가장 낮은 금액(두 번째 게시본)으로 견주었습니다.",
+    );
+    expect(verdict.evidence.some((item) => item.text === "월 2,500,000원 ≥ 2,156,880원(2026년 최저임금 월 환산액)")).toBe(true);
   });
 
   it("두 게시본의 범위가 겹치지 않으면(월 250~300만원과 월 320만원) ②이고 범위를 그대로 적는다", () => {

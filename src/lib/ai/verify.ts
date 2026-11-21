@@ -7,7 +7,7 @@ import type { EmploymentMark, EmploymentValue } from "@/engine/employment";
 import type { EntryMark, EntryValue } from "@/engine/entry";
 import type { LocationMark } from "@/engine/location";
 import type { PayMark, PayUnit } from "@/engine/pay";
-import { amountSpansIn, isProbationSpan, statesFixedPay, unitWritten, weeklyHoursIn } from "./money";
+import { amountSpansIn, isProbationSpan, statesFixedPay, unitWrittenAt, weeklyHoursIn } from "./money";
 
 export type CandidateSource = "posting" | "comparison";
 
@@ -121,13 +121,26 @@ const NO_CONVERSION_AFTER = new RegExp(
 );
 
 /**
+ * '전환' 앞에 붙어, 전환되지 않는 경우를 좁히는 말. 예: '평가 70점 미만 시', '부적격자는', '탈락하면'.
+ * 이런 말이 붙은 '전환 불가'는 '어떤 경우에는 전환되지 않는다'이지 '전환이 없다'가 아니다.
+ */
+const CONDITION_BEFORE =
+  /미달|미만|미흡|부적격|탈락|불합격|저조|이하|(?:경우|때)(?:에는|에도|에|는|만)?\s|\s시(?:에는|에|는)?\s|(?:이|하|되|으)면\s|에\s*한(?:해|하여)|에\s*따라/;
+
+/**
  * 문장이 정규직 전환이 없다고 적었는지. 문장에 나오는 '전환'마다 바로 뒤의 말을 본다.
  * 모두 없다는 말이어야 한다. '전환 가능, 단 평가 미달 시 전환 불가'처럼 하나라도 다르면 아니다.
  * (실제 공고의 '정규직 전환 해당없음'을 AI가 '기준없음'이라고 답해, 이미 답이 있는 전환 기준을 물었다.)
+ * '전환' 앞쪽(같은 마디 안)에 조건을 다는 말이 있어도 아니다. 그때는 AI가 답한 값을 그대로 둔다.
  */
 function saysNoConversion(text: string): boolean {
-  const afterEach = text.split("전환").slice(1);
-  return afterEach.length > 0 && afterEach.every((after) => NO_CONVERSION_AFTER.test(after));
+  const parts = text.split("전환");
+  if (parts.length < 2) return false;
+  return parts.slice(1).every((after, index) => {
+    // 이 '전환' 앞의 글 가운데 같은 마디(마침표·쌍반점·줄바꿈·괄호 뒤)만 본다.
+    const clauseBefore = parts[index].split(/[.;\n()]/).pop() ?? "";
+    return NO_CONVERSION_AFTER.test(after) && !CONDITION_BEFORE.test(clauseBefore);
+  });
 }
 
 /** 나란히 적은 목록을 가르는 말 */
@@ -369,11 +382,11 @@ function statesForm(value: EmploymentValue, text: string): boolean {
   const words = EMPLOYMENT_WORDS[value];
   if (words === undefined) return true;
   const compact = text.replace(/\s/g, "");
-  // 다른 말 안에 든 글자는 그 형태를 적은 것이 아니다: '정규직 전환'·'비정규직'의 정규직, '무기계약직'의 계약직.
+  // 다른 말 안에 든 글자는 그 형태를 적은 것이 아니다: '정규직 전환'·'정규직으로 전환'·'비정규직'의 정규직, '무기계약직'의 계약직.
   // '무기계약직 전환'의 무기계약직도 바뀐 뒤의 형태다.
   const checked =
     value === "정규직"
-      ? compact.replaceAll("비정규직", "").replaceAll("정규직전환", "")
+      ? compact.replaceAll("비정규직", "").replace(/정규직(?:으로)?전환/g, "")
       : value === "계약직"
         ? compact.replaceAll("무기계약직", "")
         : value === "무기계약직"
@@ -466,7 +479,8 @@ function isCount(value: unknown, integer: boolean): value is number {
  * - 금액은 코드가 문장에서 읽은 금액 조각(amountSpansIn)의 금액이거나, 범위의 높은 금액이어야 한다.
  *   아니면 금액과 단위를 버린다 (field "amount"). 범위면 amount는 늘 낮은 금액이고 amountMax에 높은 금액을 넣는다.
  * - 수습 기간의 금액인지(probation)와 고정 수당이 들어 있다고 적었는지(includesFixedPay)는 코드가 문장에서 읽는다.
- * - 단위는 그 단위를 가리키는 말이 문장에 있어야 한다. 없으면 단위만 버리고 (field "unit"), 문장에서 확인한 금액은 남긴다.
+ * - 단위는 그 단위를 가리키는 말이 그 금액 조각 바로 앞 토막이나 바로 뒤('원/월')에 있어야 한다 (unitWrittenAt).
+ *   문장의 다른 금액 앞에 적힌 단위 말은 받지 않는다. 없으면 단위만 버리고 (field "unit"), 문장에서 확인한 금액은 남긴다.
  *   엔진은 단위 없는 금액을 최저임금과 견주지 않고, 어느 단위인지 묻는다 ('급여: 3,000만원').
  * - 주 근무시간은 AI의 답을 쓰지 않고 코드가 문장에서 읽는다(weeklyHoursIn). AI가 시간을 답했는데
  *   코드가 다른 값을 읽거나 읽지 못하면 dropped에 적는다 (field "weeklyHours").
@@ -502,7 +516,7 @@ export function verifyPay(candidates: readonly unknown[], texts: SourceTexts, as
         const span = spans[index];
         mark.amount = span.amount;
         if (span.max !== undefined) mark.amountMax = span.max;
-        if (unit !== "" && unitWritten(unit as PayUnit, checked.text)) mark.unit = unit as PayUnit;
+        if (unit !== "" && unitWrittenAt(unit as PayUnit, checked.text, spans, index)) mark.unit = unit as PayUnit;
         else if (unit !== "") removed("unit");
         if (isProbationSpan(checked.text, spans, index)) mark.probation = true;
         if (statesFixedPay(checked.text)) mark.includesFixedPay = true;

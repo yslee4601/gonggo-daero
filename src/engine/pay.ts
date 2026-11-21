@@ -101,12 +101,16 @@ function moneyOf(mark: Paid): string {
     : money(mark.unit, mark.amount);
 }
 
-/** 월 금액으로 바꾼 값. 월급과 연봉만 바꿀 수 있다. */
+/** 같은 급여인지 견줄 때 쓰는 월 금액. 시급은 월 209시간을 곱한다. 일급은 바꿀 수 없다. */
 function monthlyOf(unit: PayUnit, amount: number): number | undefined {
+  if (unit === "시급") return amount * MONTHLY_HOURS;
   if (unit === "월급") return amount;
   if (unit === "연봉") return amount / 12;
   return undefined;
 }
+
+/** 같은 급여를 두 단위로 적었을 때 남길 순서. 시급은 주 근무시간 없이도 견줄 수 있어 가장 앞이다. */
+const KEEP_ORDER: PayUnit[] = ["시급", "월급", "연봉", "일급"];
 
 /** 두 월 금액이 0.5% 안에서 같은지 */
 function closeMonthly(a: number | undefined, b: number | undefined): boolean {
@@ -129,13 +133,16 @@ function samePay(a: Paid, b: Paid): boolean {
 /** 같은 단위의 두 급여가 겹치는지. 범위면 [낮은 값, 높은 값]으로 본다 ('월 250~300만원'과 '월 300만원'은 겹친다). */
 const overlaps = (a: Paid, b: Paid): boolean => a.amount <= highOf(b) && b.amount <= highOf(a);
 
-/** 한 게시본에 적힌 서로 다른 급여 (적힌 순서). 같은 급여를 두 단위로 적었으면 견주기 쉬운 월급 쪽을 남긴다. */
+/**
+ * 한 게시본에 적힌 서로 다른 급여 (적힌 순서). 같은 급여를 두 단위로 적었으면 견주기 쉬운 쪽을 남긴다
+ * (시급 > 월급 > 연봉).
+ */
 function distinctPays(marks: Paid[]): Paid[] {
   const result: Paid[] = [];
   for (const mark of marks) {
     const at = result.findIndex((other) => samePay(other, mark));
     if (at === -1) result.push(mark);
-    else if (result[at].unit === "연봉" && mark.unit === "월급") result[at] = mark;
+    else if (KEEP_ORDER.indexOf(mark.unit) < KEEP_ORDER.indexOf(result[at].unit)) result[at] = mark;
   }
   return result;
 }
@@ -155,12 +162,14 @@ const fromSecond = (mark: PayMark) => mark.where.startsWith("두 번째 게시�
  * 3. 금액과 단위가 적힌 문장이 있을 때. 게시본마다 수습 기간의 금액과 그 밖의 금액(보통 금액)을 나눈다.
  *    - 한 게시본 안에 서로 다른 보통 금액이 둘 이상이면(직급별 금액, 제목의 최대 금액 등)
  *      어느 것이 지원하는 자리의 금액인지 알 수 없어 ④. 한 게시본 안의 다른 금액은 ②로 알리지 않는다.
- *      '연봉 3,000만원 (월 250만원)'처럼 같은 급여를 두 단위로 적은 것은 하나로 센다.
+ *      '연봉 3,000만원 (월 250만원)', '시급 10,320원 (월 2,156,880원)'처럼 같은 급여를 두 단위로 적은 것은 하나로 센다.
  *      수습 금액은 '여러 가지'로 세지 않는다.
  *    - 기준 공고와 두 번째 게시본이 같은 단위의 보통 금액을 적었고 두 금액(범위면 [낮은 값, 높은 값])이
  *      겹치지 않으면 ②. 수습 금액끼리나 수습 금액과는 견주지 않는다.
  *    - 보통 금액이 없고 수습 금액만 있으면 ③. 수습이 끝난 뒤의 급여를 묻는다.
  *    - 그 밖에는 보통 금액을 최저임금과 견준다 (compareWithMinimumWage). 수습 금액은 이유에 함께 적는다.
+ *      두 게시본이 같은 단위로 겹치는 금액을 적었으면 두 게시본 가운데 가장 낮은 금액으로 견준다.
+ *      단위가 다르면(월급과 연봉) 기준 공고의 금액으로 견준다.
  */
 export function judgePay(marks: PayMark[], facts: CompanyFact[], asOf: string): Verdict {
   const amounts = marks.filter(hasAmount);
@@ -215,6 +224,10 @@ export function judgePay(marks: PayMark[], facts: CompanyFact[], asOf: string): 
   const main = sources.find((source) => source.pays.length > 0);
   const probation = main?.probation[0] ?? sources.find((source) => source.probation.length > 0)?.probation[0];
   if (!main) return probationOnly(probation as Paid, amounts);
+  // 같은 단위로 겹치는 두 게시본의 금액은 두 게시본 가운데 가장 낮은 금액으로 견준다 (4-2 D 첫째 줄).
+  if (a && b && a.unit === b.unit && b.amount < a.amount) {
+    return compareWithMinimumWage(b, probation, marks, asOf, a);
+  }
   return compareWithMinimumWage(main.pays[0], probation, marks, asOf);
 }
 
@@ -336,13 +349,31 @@ const RANGE_NOTE = " 범위의 가장 낮은 금액으로 견주었습니다.";
  * - 범위는 가장 낮은 금액으로 견준다.
  * - 수습 금액이 따로 있으면 이유에 적고, 같은 방식으로 견줘 올해 최저임금보다 적으면 그 사실과 질문을 덧붙인다.
  *   판정은 바꾸지 않는다 (수습 기간에는 최저임금을 달리 적용하는 경우가 있다).
+ * - higherBase: mark가 두 번째 게시본의 금액이고, 같은 단위로 겹치는 기준 공고의 금액이 더 높을 때 그 금액.
+ *   이유에 두 금액을 함께 적고, 두 번째 게시본의 금액(가장 낮은 금액)으로 견주었다고 적는다.
  */
-function compareWithMinimumWage(mark: Paid, probation: Paid | undefined, marks: PayMark[], asOf: string): Verdict {
+function compareWithMinimumWage(
+  mark: Paid,
+  probation: Paid | undefined,
+  marks: PayMark[],
+  asOf: string,
+  higherBase?: Paid,
+): Verdict {
   const { hours, differ } = weeklyHoursOf(marks);
   const hourMarks = marks.filter((other) => other.weeklyHours !== undefined);
-  const posting = postingEvidenceOf([mark, ...(probation ? [probation] : []), ...hourMarks]);
+  const posting = postingEvidenceOf([
+    ...(higherBase ? [higherBase] : []),
+    mark,
+    ...(probation ? [probation] : []),
+    ...hourMarks,
+  ]);
   const stated = moneyOf(mark);
   const statedWithHours = hours !== undefined && mark.unit !== "시급" ? `${stated}(주 ${hours}시간)` : stated;
+  /** 이유의 첫 문장. 두 게시본의 금액을 함께 적을 때는 어느 게시본의 금액으로 견주었는지 적는다. */
+  const opening = (text: string): string =>
+    higherBase
+      ? `공고의 급여는 ${moneyOf(higherBase)}, 두 번째 게시본의 급여는 ${text}입니다. 두 게시본 가운데 가장 낮은 금액(두 번째 게시본)으로 견주었습니다.`
+      : `공고의 급여는 ${text}입니다.`;
   const current = minimumWageOn(asOf);
 
   // 수습 금액을 이유와 질문에 덧붙인다. 판정은 바꾸지 않는다.
@@ -370,14 +401,14 @@ function compareWithMinimumWage(mark: Paid, probation: Paid | undefined, marks: 
 
   if (mark.includesFixedPay) {
     return notComparable(
-      `공고의 급여는 ${stated}입니다. 이 금액에는 고정 연장수당 같은 수당이 들어 있다고 적혀 있습니다. 최저임금과 견줄 금액(기본급)을 가려낼 수 없어 견주지 못했습니다.`,
+      `${opening(stated)} 이 금액에는 고정 연장수당 같은 수당이 들어 있다고 적혀 있습니다. 최저임금과 견줄 금액(기본급)을 가려낼 수 없어 견주지 못했습니다.`,
       [FIXED_PAY_QUESTION],
       "수당 포함 금액이라 최저임금과 견주지 못했어요",
     );
   }
   if (!current) {
     return notComparable(
-      `공고의 급여는 ${statedWithHours}입니다. 기준일(${asOf})에 적용되는 최저임금 값이 없어 견주지 못했습니다.`,
+      `${opening(statedWithHours)} 기준일(${asOf})에 적용되는 최저임금 값이 없어 견주지 못했습니다.`,
       [BELOW_QUESTION],
       "기준일의 최저임금 값이 없어 견주지 못했어요",
     );
@@ -385,7 +416,7 @@ function compareWithMinimumWage(mark: Paid, probation: Paid | undefined, marks: 
   const official = wageEvidence(current);
   if (mark.unit === "일급") {
     return notComparable(
-      `공고의 급여는 ${stated}입니다. 일급은 하루 근무시간과 한 달 근무일수를 알아야 최저임금과 견줄 수 있어 견주지 못했습니다.`,
+      `${opening(stated)} 일급은 하루 근무시간과 한 달 근무일수를 알아야 최저임금과 견줄 수 있어 견주지 못했습니다.`,
       [DAILY_QUESTION],
       "하루 근무시간과 근무일수를 확인해야 해요",
       [official],
@@ -406,7 +437,7 @@ function compareWithMinimumWage(mark: Paid, probation: Paid | undefined, marks: 
     if (hours === undefined) {
       const why = differ ? "주 근무시간이 문장마다 다르게 적혀 있어" : "주 근무시간이 공고에 적혀 있지 않아";
       return notComparable(
-        `공고의 급여는 ${stated}입니다.${annualNote} ${why} 최저임금 월 환산액과 견주지 못했습니다.`,
+        `${opening(stated)}${annualNote} ${why} 최저임금 월 환산액과 견주지 못했습니다.`,
         [HOURS_QUESTION],
         differ ? "주 근무시간이 다르게 적혀 있어요" : "주 근무시간을 확인해야 해요",
         [...calc, official],
@@ -414,7 +445,7 @@ function compareWithMinimumWage(mark: Paid, probation: Paid | undefined, marks: 
     }
     if (hours !== FULL_WEEK_HOURS) {
       return notComparable(
-        `공고의 급여는 ${statedWithHours}입니다.${annualNote} 최저임금 월 환산액은 주 ${FULL_WEEK_HOURS}시간(월 ${MONTHLY_HOURS}시간) 기준이라, 주 ${hours}시간 근무의 월 급여와는 견주지 못했습니다.`,
+        `${opening(statedWithHours)}${annualNote} 최저임금 월 환산액은 주 ${FULL_WEEK_HOURS}시간(월 ${MONTHLY_HOURS}시간) 기준이라, 주 ${hours}시간 근무의 월 급여와는 견주지 못했습니다.`,
         [OTHER_HOURS_QUESTION],
         `주 ${hours}시간 근무라 최저임금과 견주지 못했어요`,
         [...calc, official],
@@ -449,7 +480,7 @@ function compareWithMinimumWage(mark: Paid, probation: Paid | undefined, marks: 
     return withProbation({
       condition: "pay",
       code: "CONFLICT",
-      reason: `공고의 급여는 ${statedWithHours}입니다. ${current.year}년 최저임금 ${kindLabel} ${won(currentThreshold)}원보다 ${won(currentThreshold - value)}원 적습니다.${rangeNote} ${assumption}`,
+      reason: `${opening(statedWithHours)} ${current.year}년 최저임금 ${kindLabel} ${won(currentThreshold)}원보다 ${won(currentThreshold - value)}원 적습니다.${rangeNote} ${assumption}`,
       evidence: [...posting, ...calc, line(current), official],
       questions: [BELOW_QUESTION],
       aiWritten: [],
@@ -467,7 +498,7 @@ function compareWithMinimumWage(mark: Paid, probation: Paid | undefined, marks: 
     return withProbation({
       condition: "pay",
       code: "CONFIRMED",
-      reason: `공고의 급여는 ${statedWithHours}입니다. ${standard}과 같거나 많습니다.${rangeNote}${annualNote} 이 판정은 최저임금 이상인지만 견준 것입니다.`,
+      reason: `${opening(statedWithHours)} ${standard}과 같거나 많습니다.${rangeNote}${annualNote} 이 판정은 최저임금 이상인지만 견준 것입니다.`,
       evidence: [...posting, ...calc, line(current), official],
       questions: [],
       aiWritten: [],
@@ -486,7 +517,7 @@ function compareWithMinimumWage(mark: Paid, probation: Paid | undefined, marks: 
     return withProbation({
       condition: "pay",
       code: "CONFIRMED",
-      reason: `공고의 급여는 ${statedWithHours}입니다. ${both}${rangeNote}${annualNote} 이 판정은 최저임금 이상인지만 견준 것입니다.`,
+      reason: `${opening(statedWithHours)} ${both}${rangeNote}${annualNote} 이 판정은 최저임금 이상인지만 견준 것입니다.`,
       evidence,
       questions: [],
       aiWritten: [],
@@ -499,7 +530,7 @@ function compareWithMinimumWage(mark: Paid, probation: Paid | undefined, marks: 
   return withProbation({
     condition: "pay",
     code: "NOT_COMPARABLE",
-    reason: `공고의 급여는 ${statedWithHours}입니다. ${current.year}년 최저임금 ${kindLabel} ${won(currentThreshold)}원${thisYear}, ${dateLabel(next.from)}부터 적용되는 ${kindLabel} ${won(nextThreshold)}원보다 ${won(nextThreshold - value)}원 적습니다. 일하는 해에 따라 결과가 달라 확정하지 않았습니다.${rangeNote}${annualNote}`,
+    reason: `${opening(statedWithHours)} ${current.year}년 최저임금 ${kindLabel} ${won(currentThreshold)}원${thisYear}, ${dateLabel(next.from)}부터 적용되는 ${kindLabel} ${won(nextThreshold)}원보다 ${won(nextThreshold - value)}원 적습니다. 일하는 해에 따라 결과가 달라 확정하지 않았습니다.${rangeNote}${annualNote}`,
     evidence,
     questions: [START_QUESTION, `${next.year}년에도 일한다면 그때의 급여는 얼마인가요?`],
     aiWritten: [],

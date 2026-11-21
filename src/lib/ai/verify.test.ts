@@ -741,8 +741,41 @@ describe("원문 일치 검사 — 전환이 없다고 적힌 문장 (실제 공
     ["계약직 (별도 심사 없이 정규직 전환)", "기준있음"],
     ["인턴 6개월 근무 후 평가 80점 이상이면 정규직 전환", "기준있음"],
     ["계약직(정규직 전환 가능)", "기준없음"],
+    // 조건이 '전환' 앞에 붙은 문장은 '어떤 경우에는 전환되지 않는다'이지 '전환이 없다'가 아니다 (검토에서 찾음).
+    ["인턴 근무 후 평가 70점 미만 시 정규직 전환 불가", "기준있음"],
+    ["계약직 (근무평가 부적격자는 정규직 전환 불가)", "기준있음"],
+    ["인턴 (수습 평가 미흡자는 정규직 전환되지 않음)", "기준있음"],
+    ["계약직: 평가 결과 C등급 이하인 경우 정규직 전환 대상 아님", "기준있음"],
+    ["인턴 평가에서 탈락하면 정규직 전환 없음", "기준없음"],
   ])("'%s'는 전환 없음으로 바꾸지 않고 AI의 값(%s)을 둔다", (text, conversion) => {
     expect(conversionOf(text, text.includes("인턴") ? "인턴" : "계약직", conversion)).toBe(conversion);
+  });
+});
+
+describe("원문 일치 검사 — '정규직으로 전환'의 정규직 (검토에서 찾음)", () => {
+  it.each(["고용형태: 계약직(6개월 후 정규직으로 전환 가능)", "인턴 수료 후 정규직으로 전환"])(
+    "'%s'의 정규직은 바뀐 뒤의 형태라서, 정규직이라고 하면 버린다",
+    (text) => {
+      const { marks, dropped } = verifyEmployment(
+        [{ source: "posting", where: "본문", text, value: "정규직", conversion: "기준없음" }],
+        { posting: text },
+        AS_OF,
+      );
+
+      expect(marks).toEqual([]);
+      expect(dropped).toEqual([{ text, reason: "value-not-in-text", field: "value" }]);
+    },
+  );
+
+  it("'정규직으로 뽑고 3개월 뒤 팀을 전환 배치'처럼 정규직과 전환이 떨어져 있으면 정규직으로 받는다", () => {
+    const text = "정규직으로 뽑고 3개월 뒤 팀을 전환 배치합니다";
+    const { marks } = verifyEmployment(
+      [{ source: "posting", where: "본문", text, value: "정규직", conversion: "" }],
+      { posting: text },
+      AS_OF,
+    );
+
+    expect(marks.map((mark) => mark.value)).toEqual(["정규직"]);
   });
 });
 
@@ -875,6 +908,31 @@ describe("원문 일치 검사 — 보수", () => {
     expect(marks[0].amount).toBe(30_000_000);
     expect(marks[0].unit).toBeUndefined();
     expect(dropped).toEqual([{ text: "급여: 3,000만원", reason: "value-not-in-text", field: "unit" }]);
+  });
+
+  it("단위 말이 다른 금액 앞에만 있으면 그 단위를 받지 않는다 ('연봉 2,400만원 (월 200만원)'의 2,400만원을 월급이라고 답한 경우)", () => {
+    const text = "급여: 연봉 2,400만원 (월 200만원)";
+    const { marks, dropped } = verifyPay([candidate("급여", text, "월급", 24_000_000)], { posting: text }, AS_OF);
+
+    expect(marks).toHaveLength(1);
+    expect(marks[0].amount).toBe(24_000_000);
+    expect(marks[0].unit).toBeUndefined();
+    expect(dropped).toEqual([{ text, reason: "value-not-in-text", field: "unit" }]);
+  });
+
+  it("연봉과 월 금액을 금액마다 맞는 단위로 답하면 둘 다 받는다", () => {
+    const text = "급여: 연봉 3,000만원 (월 250만원)";
+    const { marks, dropped } = verifyPay(
+      [candidate("급여", text, "연봉", 30_000_000), candidate("급여", text, "월급", 2_500_000)],
+      { posting: text },
+      AS_OF,
+    );
+
+    expect(marks.map((mark) => [mark.amount, mark.unit])).toEqual([
+      [30_000_000, "연봉"],
+      [2_500_000, "월급"],
+    ]);
+    expect(dropped).toEqual([]);
   });
 
   it("금액이 있는데 AI가 단위를 비워 두면, 금액만 남긴다 (버린 값은 없다)", () => {
