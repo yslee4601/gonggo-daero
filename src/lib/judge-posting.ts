@@ -202,22 +202,51 @@ const TITLE_WORD = /채용|모집|공고|공채|선발|초빙/;
 const ROLE_LABEL = /^(?:모집|채용)?(?:단위|분야|부문|직무|직종)$/;
 
 /**
- * 대괄호 표제 가운데 모집단위 이름이 아니라 공고의 칸 이름이나 알림말인 것 ('[근무조건]', '[지원자격]', '[기타사항]', '[공통]').
- * 이런 표제 아래의 글은 한 자리 안의 항목이다. 대괄호가 여러 개라는 것만으로 자리를 나누지 않는다.
- * 띄어쓰기를 뺀 글자로 견준다.
+ * 공고의 칸 이름과 알림말로 잘 알려진 낱말 (띄어쓰기를 뺀 글자).
+ * 대괄호 표제가 이 낱말 그대로이거나 이 낱말들을 이어 붙인 것일 때만 칸 이름으로 본다
+ * ('[근무조건]', '[공통 근무조건]', '[근무조건 및 복리후생]', '[채용 절차 안내]').
+ * 끝말로 짐작하지 않는다. '전형', '대상', '시간', '경력'으로 끝난다고 칸 이름으로 보면 '[일반전형]', '[고졸 대상]',
+ * '[단시간]', '[경력]'처럼 자리를 나누는 이름이 칸 이름이 되어, 서로 다른 자리의 형태를 견주는 틀린 ②가 난다 (#33 검토).
+ * 여기에 없는 칸 이름은 모집단위 이름일 수도 있는 것으로 다룬다(bracketUnitLookup). 그때는 ②를 놓치고 ④가 될 뿐이다.
  */
-const SECTION_LABEL = new RegExp(
-  "^(?:" +
-    [
-      // 칸 이름 그대로: 담당업무, 주요업무, 직무내용, 모집요강, 채용공고 …
-      "(?:모집|채용|담당|수행|주요|직무|업무)(?:인원|업무|내용|요강|개요|공고)?",
-      // 끝말로 알 수 있는 칸 이름: 근무조건, 지원자격, 우대사항, 전형절차, 접수방법, 제출서류, 복리후생, 고용형태, 급여 …
-      ".*(?:조건|자격|요건|사항|절차|방법|서류|후생|형태|급여|보수|임금|연봉|시간|기간|일정|일시|안내|문의|혜택|소개|개요|요강|대상|전형|복지|처우|휴무|휴가|휴일|근무지|장소|위치|주소|연락처|경력|학력|직급|직위|직책|인원|요일)",
-      // 알림말
-      "(?:공통|기타|참고|주의|유의|중요|필독|공지|알림|비고|필수|우대|급구|긴급|마감)",
-    ].join("|") +
-    ")$",
-);
+const SECTION_WORDS: readonly string[] = [
+  // 근무 조건
+  "근무조건", "근무환경", "근무형태", "근무시간", "근무지", "근무장소", "근무지역", "근무처", "근무요일", "근무기간", "계약기간",
+  "고용형태", "채용형태", "계약형태", "급여조건", "급여", "보수", "임금", "연봉", "복리후생", "복지", "혜택", "처우",
+  // 자격
+  "지원자격", "자격요건", "응시자격", "자격조건", "필수자격", "필수요건", "필수사항", "우대사항", "우대조건", "우대요건",
+  // 업무와 소개
+  "담당업무", "주요업무", "수행업무", "직무내용", "업무내용", "직무소개", "업무소개", "모집요강", "채용개요", "모집개요",
+  "회사소개", "기업소개", "조직소개", "팀소개", "모집인원", "채용인원",
+  // 절차와 접수
+  "전형절차", "채용절차", "전형방법", "전형일정", "채용일정", "접수기간", "모집기간", "접수방법", "지원방법", "제출서류", "구비서류",
+  "문의처", "접수처", "문의",
+  // 알림말과 묶는 말
+  "기타사항", "유의사항", "참고사항", "안내사항", "주의사항", "공통사항", "공통", "기타", "필수", "우대", "공지", "안내", "알림", "비고",
+  "중요", "필독", "참고", "주의", "유의", "급구", "긴급", "마감", "일정", "절차", "세부", "상세", "추가",
+];
+
+/** 이름(띄어쓰기 없음)을 SECTION_WORDS의 낱말만으로 남김없이 나눌 수 있는가 ('공통근무조건' = 공통 + 근무조건) */
+function madeOfSectionWords(name: string): boolean {
+  const reachable = [true, ...Array<boolean>(name.length).fill(false)];
+  for (let at = 0; at < name.length; at += 1) {
+    if (!reachable[at]) continue;
+    for (const word of SECTION_WORDS) {
+      if (name.startsWith(word, at)) reachable[at + word.length] = true;
+    }
+  }
+  return name.length > 0 && reachable[name.length];
+}
+
+/**
+ * 대괄호 표제가 모집단위 이름이 아니라 공고의 칸 이름이나 알림말인가 ('[근무조건]', '[지원자격]', '[기타사항]', '[공통]').
+ * 이런 표제 아래의 글은 한 자리 안의 항목이다. 대괄호가 여러 개라는 것만으로 자리를 나누지 않는다.
+ * '및', 가운뎃점, 빗금, 쉼표로 이은 이름은 마디마다 본다 ('[근무조건 및 복리후생]').
+ */
+function isSectionLabel(name: string): boolean {
+  const parts = name.split(/및|[·ㆍ/,&]/).filter((part) => part !== "");
+  return parts.length > 0 && parts.every(madeOfSectionWords);
+}
 
 /** 표의 머리 칸 가운데 고용형태 열을 알리는 이름 ('고용형태', '채용형태', '근무형태', '채용구분'). 띄어쓰기를 뺀 글자로 견준다. */
 const FORM_COLUMN = /형태$|^(?:채용|고용)구분$/;
@@ -235,7 +264,7 @@ const FORM_COLUMN = /형태$|^(?:채용|고용)구분$/;
  *   (모든 칸을 대괄호로 적는 양식: '[모집분야] 영업', '[고용형태] 정규직'). 근무지의 '모집분야: …' 읽기와 같다.
  *   모집단위들 뒤에 붙은 공통 칸은 마지막 모집단위에 붙어 읽힌다.
  * - 같은 문장이 여러 모집단위에 똑같이 적혀 있으면 그 모집단위를 모두 돌려준다.
- * 모집단위 이름인지 칸 이름인지는 SECTION_LABEL의 낱말로 가른다. 목록에 없는 칸 이름은 모집단위로 읽힌다.
+ * 칸 이름인지는 잘 알려진 낱말(SECTION_WORDS) 그대로일 때만 안다. 목록에 없는 칸 이름은 모집단위 이름일 수도 있는 것으로 다룬다.
  * 그때는 두 칸의 형태가 어긋나도 ②가 아니라 ④가 된다(놓치는 ②). 틀린 ②보다 낫다고 보았다.
  */
 function bracketUnitLookup(
@@ -253,7 +282,7 @@ function bracketUnitLookup(
     return { line, name, shown: collapseSpace(heading[1]), rest: heading[2].trim(), role: ROLE_LABEL.test(name) };
   });
   const found = headings.flatMap((heading) => (heading ? [heading] : []));
-  // '[모집분야] 영업'처럼 칸 이름으로 모집단위를 알리는 글이면, 다른 대괄호는 모두 칸 이름이다 ('[근무지역] 서울').
+  // '[모집분야] 영업'처럼 칸 이름으로 모집단위를 알리는 글인가.
   // 값 없이 '[모집분야]'만 한 번 적힌 것은 모집분야를 늘어놓는 칸의 제목이라 세지 않는다.
   const roleLabels = found.filter((heading) => heading.role);
   const declared = roleLabels.some((heading) => heading.rest !== "") || roleLabels.length >= 2;
@@ -270,7 +299,7 @@ function bracketUnitLookup(
     (titles.some((title) => title.includes(heading.line) || (heading.line.includes(title) && title.includes(heading.shown))) ||
       (announcing.length === 1 && TITLE_WORD.test(heading.rest)));
   const isCandidate = (heading: (typeof found)[number]) =>
-    !declared && !heading.role && !SECTION_LABEL.test(heading.name) && !isTitle(heading);
+    !heading.role && !isSectionLabel(heading.name) && !isTitle(heading);
   const count = new Map<string, number>();
   for (const heading of found.filter(isCandidate)) count.set(heading.name, (count.get(heading.name) ?? 0) + 1);
 
@@ -287,11 +316,11 @@ function bracketUnitLookup(
   let nameOnNextLine = false; // '[모집분야]'만 적힌 줄 다음 줄이 모집단위 이름이다
   let table: { roleColumn: number; columns: number } | undefined; // 읽고 있는 표
   const unitNow = () => {
-    if (declared) return declaredUnit === "" ? "" : JSON.stringify(declaredUnit);
-    if (once !== "" && repeated !== "") return JSON.stringify([once, repeated]);
+    // '[모집분야] 영업' 안을 다시 '[신입]', '[경력]'으로 나눈 글도 있다. 걸려 있는 이름을 모두 열쇠에 넣는다.
+    const names = [declaredUnit, once, repeated].filter((name) => name !== "");
     // 이름이 하나뿐이면 '모집분야: 영업'으로 적은 모집단위와 같은 열쇠가 된다(location-role.ts의 roleKey).
     // 기준 공고는 '모집분야: 영업', 두 번째 게시본은 '[영업]'으로 적어도 같은 자리로 센다.
-    return once + repeated === "" ? "" : JSON.stringify(once + repeated);
+    return names.length === 0 ? "" : JSON.stringify(names.length === 1 ? names[0] : names);
   };
   const rows = lines.map(({ raw, line }, index): { line: string; unit: string; cells?: string[] } => {
     // 빈 줄은 표의 끝이다. 빈 줄 뒤에 이어지는 다른 표의 행을 앞 표의 모집단위로 읽지 않는다.
@@ -318,6 +347,9 @@ function bracketUnitLookup(
       if (heading.role && declared) {
         declaredUnit = heading.rest;
         nameOnNextLine = heading.rest === "";
+        // 새 모집단위가 시작됐다. 앞 모집단위에 걸려 있던 이름은 이어지지 않는다.
+        once = "";
+        repeated = "";
       } else if (isCandidate(heading)) {
         if (count.get(heading.name) === 1) {
           once = heading.shown;
@@ -384,7 +416,11 @@ function marksByUnit<Mark extends PostingMark>(
     if (mark.where.endsWith("제목")) return [];
     const roles = lookups.get(mark.sourceName)?.rolesOf(mark.text) ?? [];
     const named = roles.filter((role) => role.startsWith("role:"));
-    return named.length > 0 ? named : (brackets.get(mark.sourceName)?.(mark.text) ?? []);
+    const bracketed = brackets.get(mark.sourceName)?.(mark.text) ?? [];
+    // '모집분야: 영업' 안을 다시 '[신입]', '[경력]'으로 나눈 글은 두 이름을 모두 열쇠에 넣는다.
+    // 그 안의 두 형태를 같은 자리의 표기로 견주면 틀린 ②가 난다.
+    if (named.length > 0 && bracketed.length > 0) return named.flatMap((role) => bracketed.map((unit) => `${role}|${unit}`));
+    return named.length > 0 ? named : bracketed;
   };
   const byUnit = new Map<string, Mark[]>();
   const outside: Mark[] = [];
