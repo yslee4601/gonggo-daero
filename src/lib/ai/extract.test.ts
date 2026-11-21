@@ -174,3 +174,66 @@ describe("AI로 문장 뽑기", () => {
     await expect(extractCandidates(ask, "entry", { posting: POSTING })).rejects.toThrow();
   });
 });
+
+describe("AI 요청 만들기 — 실제 AI 호출에서 찾은 것", () => {
+  const entry = () => buildExtractRequest("entry", { posting: "글" }).system;
+  const location = () => buildExtractRequest("location", { posting: "글" }).system;
+
+  it("신입 지원 가능 지시문은 '경력사항', '채용구분' 같은 칸의 표기를 지원자격으로 보라고 한다", () => {
+    expect(entry()).toContain("'경력사항'");
+    expect(entry()).toContain("'채용구분'");
+    expect(entry()).toContain('이런 칸에 적힌 신입·경력 표기는 모두 where "지원자격"입니다');
+  });
+
+  it("신입 지시문은 '응시자격' 칸도 지원자격으로 보고, 필요한 경력을 적은 줄이 여러 개면 줄마다 옮기라고 한다 (실제 공고 30건에서 찾음)", () => {
+    // 공공기관 채용정보는 이 칸을 '응시자격'이라고 부른다. 직급마다 '○년 이상 경력이 있는 자'를 나열한 공고에서
+    // AI가 그 줄들을 옮기지 않아, 채용구분 '신입+경력'만 보고 ①(신입 지원 가능)이 나왔다.
+    expect(entry()).toContain("지원자격(자격요건, 응시자격) 칸의 경력 문장");
+    expect(entry()).toContain("줄마다 후보를 하나씩 만듭니다. 한 줄만 고르거나 건너뛰지 않습니다.");
+  });
+
+  it("신입 지원 가능 지시문은 칸 이름만 있는 줄을 옮기지 말라고 한다", () => {
+    expect(entry()).toContain("칸 이름만 있는 줄");
+  });
+
+  it("제목은 '첫 줄'이 아니라 '공고 이름이 적힌 줄'이라고 한다 (첫 줄이 회사 이름인 공고가 있다)", () => {
+    for (const system of [entry(), location()]) {
+      expect(system).toContain("제목은 공고 이름이 적힌 줄입니다");
+      expect(system).not.toContain("첫 줄");
+    }
+  });
+
+  it("회사 이름이나 사이트 이름만 있는 줄은 제목이 아니라고 한다", () => {
+    for (const system of [entry(), location()]) {
+      expect(system).toContain("회사 이름이나 사이트 이름만 있는 줄은 제목이 아닙니다");
+    }
+  });
+
+  it("근무지 지시문도 칸 이름만 있는 줄을 옮기지 말라고 한다", () => {
+    expect(location()).toContain("칸 이름만 있는 줄(예: '근무지', '근무지역')은 옮기지 않습니다");
+  });
+
+  it("근무지 지시문은 지역 이름이 없는 제목을 옮기지 말라고 한다", () => {
+    expect(location()).toContain("지역 이름이 없는 제목은 옮기지 않습니다");
+  });
+
+  it("근무지 지시문은 근무지 칸의 문장은 지역 이름이 없어도 옮기라고 한다", () => {
+    expect(location()).toContain("이 칸의 문장은 지역 이름이 없어도 옮깁니다");
+  });
+
+  it("근무지 지시문은 회사 주소를 알리는 '본사' 칸을 근무지로 옮기지 말라고 한다", () => {
+    expect(location()).toContain("회사가 어디에 있는지를 알리는 칸이나 문장은 근무지 문장이 아닙니다");
+  });
+
+  it("근무지 지시문은 한 문장에 지역이 여러 곳이면 지역마다 후보를 내라고 한다", () => {
+    expect(location()).toContain("지역마다 후보를 하나씩 만들고");
+  });
+});
+
+describe("AI 요청 만들기 — 아니라고 적은 지역 (검토에서 찾음)", () => {
+  it("근무지 지시문은 '서울이 아니라 부산'의 서울을 후보로 만들지 말라고 한다", () => {
+    const { system } = buildExtractRequest("location", { posting: "글" });
+
+    expect(system).toContain("아니라고 한 지역은 후보로 만들지 않습니다");
+  });
+});
