@@ -741,8 +741,41 @@ describe("원문 일치 검사 — 전환이 없다고 적힌 문장 (실제 공
     ["계약직 (별도 심사 없이 정규직 전환)", "기준있음"],
     ["인턴 6개월 근무 후 평가 80점 이상이면 정규직 전환", "기준있음"],
     ["계약직(정규직 전환 가능)", "기준없음"],
+    // 조건이 '전환' 앞에 붙은 문장은 '어떤 경우에는 전환되지 않는다'이지 '전환이 없다'가 아니다 (검토에서 찾음).
+    ["인턴 근무 후 평가 70점 미만 시 정규직 전환 불가", "기준있음"],
+    ["계약직 (근무평가 부적격자는 정규직 전환 불가)", "기준있음"],
+    ["인턴 (수습 평가 미흡자는 정규직 전환되지 않음)", "기준있음"],
+    ["계약직: 평가 결과 C등급 이하인 경우 정규직 전환 대상 아님", "기준있음"],
+    ["인턴 평가에서 탈락하면 정규직 전환 없음", "기준없음"],
   ])("'%s'는 전환 없음으로 바꾸지 않고 AI의 값(%s)을 둔다", (text, conversion) => {
     expect(conversionOf(text, text.includes("인턴") ? "인턴" : "계약직", conversion)).toBe(conversion);
+  });
+});
+
+describe("원문 일치 검사 — '정규직으로 전환'의 정규직 (검토에서 찾음)", () => {
+  it.each(["고용형태: 계약직(6개월 후 정규직으로 전환 가능)", "인턴 수료 후 정규직으로 전환"])(
+    "'%s'의 정규직은 바뀐 뒤의 형태라서, 정규직이라고 하면 버린다",
+    (text) => {
+      const { marks, dropped } = verifyEmployment(
+        [{ source: "posting", where: "본문", text, value: "정규직", conversion: "기준없음" }],
+        { posting: text },
+        AS_OF,
+      );
+
+      expect(marks).toEqual([]);
+      expect(dropped).toEqual([{ text, reason: "value-not-in-text", field: "value" }]);
+    },
+  );
+
+  it("'정규직으로 뽑고 3개월 뒤 팀을 전환 배치'처럼 정규직과 전환이 떨어져 있으면 정규직으로 받는다", () => {
+    const text = "정규직으로 뽑고 3개월 뒤 팀을 전환 배치합니다";
+    const { marks } = verifyEmployment(
+      [{ source: "posting", where: "본문", text, value: "정규직", conversion: "" }],
+      { posting: text },
+      AS_OF,
+    );
+
+    expect(marks.map((mark) => mark.value)).toEqual(["정규직"]);
   });
 });
 

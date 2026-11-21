@@ -6,7 +6,7 @@
  * 서버에서만 부른다 (deps.ask가 실제 AI 호출이면 키가 필요하다).
  */
 import type { CompanyFact, Evidence, Verdict } from "@/types";
-import { judgeEmployment } from "@/engine/employment";
+import { judgeEmployment, type EmploymentMark } from "@/engine/employment";
 import { judgeEntry } from "@/engine/entry";
 import { withDirection, withTopic } from "@/engine/korean";
 import { judgeLocation } from "@/engine/location";
@@ -104,7 +104,8 @@ function judge(
   }
   if (input.condition === "employment") {
     const { marks, dropped } = verifyEmployment(candidates, texts, input.asOf);
-    return { verdict: judgeEmployment(marks), dropped };
+    const verdict = judgeEmployment(marks);
+    return { verdict: verdict.code === "CONFLICT" ? employmentWithinUnits(marks, texts, verdict) : verdict, dropped };
   }
   if (input.condition === "pay") {
     const { marks, dropped } = verifyPay(candidates, texts, input.asOf);
@@ -183,6 +184,45 @@ function judge(
   }
   const role = groups.keys().next().value;
   return judgeLocationGroup(marks, facts, dropped, namedRoles.size <= 1 || role?.startsWith("role:") ? explicitSources : undefined);
+}
+
+const EMPLOYMENT_UNITS_REASON =
+  "고용형태가 모집단위마다 다르게 적혀 있습니다. 어느 형태가 지원할 모집단위에 적용되는지 공고만으로 확인할 수 없습니다.";
+const EMPLOYMENT_UNITS_QUESTION = "제가 지원하는 모집단위의 고용형태는 무엇인가요?";
+
+/**
+ * 고용형태의 ②는 같은 모집단위의 표기끼리 어긋날 때만 낸다 (기준 문서 4-2의 모집단위 원칙. 근무지와 같다).
+ * 엔진이 ②를 냈을 때만 부른다.
+ * - '모집분야: 영업' 아래의 '정규직'과 '모집분야: 개발' 아래의 '계약직'처럼, 이름이 붙은 모집단위가 둘 이상이고
+ *   형태가 모집단위마다 다르면 어느 형태가 지원할 자리에 적용되는지 알 수 없다. ④로 두고 묻는다.
+ * - 한 모집단위 안의 표기끼리 어긋나면 그 표기들만 근거로 ②를 낸다.
+ * - 이름이 붙은 모집단위가 없거나 하나뿐이면 엔진의 판정(제목과 본문, 두 게시본의 불일치)을 그대로 둔다.
+ * 모집단위는 근무지와 같은 방법으로 읽는다('모집단위·모집분야·직무: …' 표제). 같은 문장이 여러 모집단위에 있으면
+ * 어느 쪽인지 정하지 않고(모호), 그런 표기는 모집단위가 없는 것으로 센다. 표의 행과 대괄호 표제는 아직 읽지 못한다.
+ */
+function employmentWithinUnits(marks: EmploymentMark[], texts: SourceTexts, conflict: Verdict): Verdict {
+  const lookups = new Map([
+    [SOURCE_NAMES.posting, locationRoleLookup(texts.posting, new Set())],
+    [SOURCE_NAMES.comparison, locationRoleLookup(texts.comparison ?? "", new Set())],
+  ]);
+  const stated = marks.filter((mark) => mark.value !== "표기없음");
+  const unitOf = (mark: EmploymentMark): string =>
+    mark.where.endsWith("제목") ? "" : (lookups.get(mark.sourceName)?.contextFor(mark.text).role ?? "");
+  const byUnit = groupBy(stated, unitOf);
+  const named = [...byUnit.keys()].filter((unit) => unit.startsWith("role:"));
+  if (named.length < 2) return conflict;
+  for (const unit of named) {
+    const within = judgeEmployment(byUnit.get(unit) ?? []);
+    if (within.code === "CONFLICT") return within;
+  }
+  return {
+    condition: "employment",
+    code: "NO_EVIDENCE",
+    reason: EMPLOYMENT_UNITS_REASON,
+    evidence: stated.map(postingEvidence),
+    questions: [EMPLOYMENT_UNITS_QUESTION],
+    aiWritten: [],
+  };
 }
 
 type LocatedMark = LocationMark & { sourceLine: string; inWorkplaceCell: boolean };
@@ -383,7 +423,7 @@ function pointApart(marks: LocationMark[]): boolean {
   );
 }
 
-function groupBy<T extends LocationMark>(marks: T[], key: (mark: T) => string): Map<string, T[]> {
+function groupBy<T>(marks: T[], key: (mark: T) => string): Map<string, T[]> {
   const groups = new Map<string, T[]>();
   for (const mark of marks) {
     const id = key(mark);
