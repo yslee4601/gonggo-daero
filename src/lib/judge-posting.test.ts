@@ -2151,6 +2151,18 @@ describe("공고 판정 — 11-21 통화에서 정한 근무지 규칙", () => {
       expect(verdict.evidence.filter((item) => item.kind === "posting").map((item) => item.text)).toEqual([detail]);
     });
 
+    it("괄호 안에 덧붙인 행사 안내('(온라인 채용설명회 별도 진행)')는 제목의 지역을 버리게 하지 않는다 (검토에서 찾음)", async () => {
+      const head = "[대구] 영업관리 채용 (온라인 채용설명회 별도 진행)";
+      const detail = "근무지: 서울 강남구";
+      const verdict = await judgeWith(
+        [head, detail].join("\n"),
+        [place("제목", head, "대구"), place("근무지", detail, "서울", "강남구")],
+        [GANGNAM_HQ],
+      );
+
+      expect(verdict.code).toBe("CONFLICT");
+    });
+
     it("'설명회'가 없는 제목의 지역은 그대로 근무지 표기로 본다", async () => {
       const head = "[대구] 영업관리 채용";
       const detail = "근무지: 서울 강남구";
