@@ -22,8 +22,9 @@ import {
 } from "@/engine/region";
 import type { AskModel } from "./ai/client";
 import { extractCandidates } from "./ai/extract";
+import { locationRoleLookup, STATES_WORKPLACE } from "./ai/location-role";
 import { maskContacts, type MaskCounts } from "./ai/mask";
-import { verifyEntry, verifyLocation, type Dropped, type SourceTexts } from "./ai/verify";
+import { SOURCE_NAMES, verifyEntry, verifyLocation, type Dropped, type SourceTexts } from "./ai/verify";
 
 export interface JudgePostingInput {
   posting: string;
@@ -86,15 +87,73 @@ function judge(
     const { marks, dropped } = verifyEntry(candidates, texts, input.asOf);
     return { verdict: judgeEntry(marks), dropped };
   }
-  const { marks, dropped } = verifyLocation(candidates, texts, input.asOf);
+  const { marks: verifiedMarks, dropped } = verifyLocation(candidates, texts, input.asOf);
   const facts = input.facts ?? [];
+  function roleLookup(source: keyof SourceTexts) {
+    const quotes = verifiedMarks.filter((mark) => mark.sourceName === SOURCE_NAMES[source] && !mark.where.endsWith("제목"));
+    return locationRoleLookup(texts[source] ?? "", new Set(quotes.map((mark) => mark.text)));
+  }
+  const postingRole = roleLookup("posting");
+  const comparisonRole = roleLookup("comparison");
+  const marks = verifiedMarks.map((mark) => {
+    const lookup = mark.sourceName === SOURCE_NAMES.posting ? postingRole : comparisonRole;
+    return { ...mark, ...lookup.contextFor(mark.text) };
+  });
+  const groups = groupBy(marks, (mark) => mark.role);
+  const namedRoles = new Set([...postingRole.namedRoles, ...comparisonRole.namedRoles, ...groups.keys()]);
+  namedRoles.delete("");
+  const explicitSources = new Set<string>();
+  for (const [sourceName, lookup] of [[SOURCE_NAMES.posting, postingRole], [SOURCE_NAMES.comparison, comparisonRole]] as const) {
+    if ([...lookup.namedRoles].some((role) => role.startsWith("role:"))) explicitSources.add(sourceName);
+  }
+  if (groups.size > 1 || groups.has("ambiguous") || (groups.has("") && namedRoles.size > 1)) {
+    // 모든 직무에 같은 지역이 명시되었으면 평소처럼 공식 주소와 대조할 수 있다.
+    const first = readableRegion(marks[0]);
+    if (first && marks.every((mark) => {
+      const region = readableRegion(mark);
+      return region && describeRegion(region) === describeRegion(first);
+    })) return judgeLocationGroup(marks, facts, dropped);
+    for (const [role, group] of groups) {
+      if (!role.startsWith("role:") || group.length < 2) continue;
+      const result = judgeLocationGroup(group, facts, dropped, explicitSources);
+      if (result.verdict.code === "CONFLICT") return result;
+    }
+    // 제목이나 다른 게시본에 직무 표기가 빠진 경우, 원문에 직무가 하나면 함께 비교한다.
+    // 상세 문장끼리는 해당 게시본 자체에 직무가 명시됐을 때만 같은 자리로 본다.
+    if (namedRoles.size === 1 && !groups.has("ambiguous")) {
+      return judgeLocationGroup(marks, facts, dropped, explicitSources);
+    }
+    return {
+      verdict: {
+        condition: "location",
+        code: "NO_EVIDENCE",
+        reason: "근무지 표기가 어느 한 모집단위에 함께 적용되는지 확인할 수 없습니다.",
+        evidence: marks.map(postingEvidence),
+        questions: ["제가 지원하는 모집단위의 실제 근무지는 어디인가요?"],
+        aiWritten: [],
+      },
+      dropped,
+    };
+  }
+  const role = groups.keys().next().value;
+  return judgeLocationGroup(marks, facts, dropped, namedRoles.size <= 1 || role?.startsWith("role:") ? explicitSources : undefined);
+}
+
+type LocatedMark = LocationMark & { sourceLine: string; inWorkplaceCell: boolean };
+
+function judgeLocationGroup(
+  marks: LocatedMark[],
+  facts: CompanyFact[],
+  dropped: Dropped[],
+  explicitSources: ReadonlySet<string> = new Set(),
+): { verdict: Verdict; dropped: Dropped[] } {
 
   // 1. 여러 곳을 적은 목록은 엔진에 넘기지 않는다.
   //    (가) AI가 한 문장을 지역마다 나눠 답한 경우 ('인천, 부산, 강원')
   //    (나) 같은 칸 안의 여러 줄이 서로 다른 지역을 적은 경우 (근무지 아래에 줄마다 한 곳씩 적은 목록)
   //    엔진의 불일치 규칙은 문장마다 한 곳을 말한다고 보고 서로 견주기 때문에, 그대로 넘기면
   //    목록 안의 지역끼리 '서로 다르다'는 틀린 ②가 나온다.
-  const list = placesListed(marks);
+  const list = placesListed(marks, explicitSources);
   if (list) {
     // 목록을 빼고도 다른 칸의 문장들이 서로 어긋나면, 그 불일치(②)는 그대로 알린다.
     const others = marks.filter((mark) => !list.marks.has(mark));
@@ -167,8 +226,8 @@ function judge(
 }
 
 /** 같은 출처의 같은 문장인지 가리는 열쇠 */
-function sentenceKey(mark: LocationMark): string {
-  return JSON.stringify([mark.sourceName, mark.text]);
+function sentenceKey(mark: LocatedMark): string {
+  return JSON.stringify([mark.sourceName, mark.sourceLine]);
 }
 
 /** 시·도 이름 뒤에 붙을 수 있는 조사 (긴 것부터). '로'는 '세종로' 같은 길 이름 때문에 넣지 않는다. */
@@ -255,17 +314,15 @@ function pointApart(marks: LocationMark[]): boolean {
   );
 }
 
-/**
- * 문장이 스스로 '여기가 근무지'라고 말하는지 ('근무지: 서울 강남구', '화성시 공장에서 근무합니다').
- * 목록의 줄('- 부산 남구', '하동 3 6 9')은 그런 말 없이 곳만 적는다.
- * 저마다 근무지라고 말하는 두 문장이 다른 곳을 적었으면 목록이 아니라 서로 어긋난 것이다.
- */
-const STATES_WORKPLACE = /근무지|근무\s*장소|근무처|근무\s*예정지|에서\s*근무|에\s*근무|근무합니다|근무하게|근무하며|근무함/;
-
-function groupBy(marks: LocationMark[], key: (mark: LocationMark) => string): LocationMark[][] {
-  const groups = new Map<string, LocationMark[]>();
-  for (const mark of marks) groups.set(key(mark), [...(groups.get(key(mark)) ?? []), mark]);
-  return [...groups.values()];
+function groupBy<T extends LocationMark>(marks: T[], key: (mark: T) => string): Map<string, T[]> {
+  const groups = new Map<string, T[]>();
+  for (const mark of marks) {
+    const id = key(mark);
+    const existing = groups.get(id);
+    if (existing) existing.push(mark);
+    else groups.set(id, [mark]);
+  }
+  return groups;
 }
 
 /**
@@ -275,32 +332,45 @@ function groupBy(marks: LocationMark[], key: (mark: LocationMark) => string): Lo
  * (나) 한 칸의 여러 줄: 같은 출처의 같은 칸 안에서, 곳만 적은 줄들이 서로 다른 곳을 적은 경우
  *      ('근무지' 아래에 '- 부산 남구', '- 경남 하동군'. 실제 호출에서 ②가 나오던 모양). acrossLines가 true다.
  *      스스로 근무지라고 말하는 문장('근무지: 서울 강남구', '청주시 사업장에서 근무합니다')끼리만 다를 때는
- *      목록이 아니다. 엔진이 ②로 알린다. 줄바꿈이 아니라 문장이 무엇을 말하는지로 가른다.
+ *      같은 모집단위임이 확인돼야 ②로 알린다. 직무 근거가 없으면 아래 (다)를 적용한다.
  *      곳만 적은 줄이 있고 근무지라고 말하는 줄들이 서로 어긋나지 않으면, 그 줄도 목록의 줄로 본다
  *      ('근무지: 부산 남구 (본사)' 아래에 '경남 하동군'을 이어 적은 모양은 목록의 첫 줄에 칸 이름이 붙은 것이다).
+ * (다) 모집단위가 불분명하면 같은 게시본의 상세 문장끼리 다른 지역을 적어도 ④로 묻는다.
  *
  * 기준 공고와 두 번째 게시본, 제목과 근무지 칸은 서로 다른 칸이라 묶지 않는다. 그 사이의 불일치는 엔진이 ②로 알린다.
  * (가)의 문장을 뺀 나머지로 (나)를 본다. 그래서 '근무지: 성남시 분당구' 한 줄과 '배치 가능 지역: 서울, 부산' 한 줄이
  * 같은 칸에 있어도, 앞의 한 줄은 남아 제목과 견줄 수 있다.
  */
 function placesListed(
-  marks: LocationMark[],
+  marks: LocatedMark[],
+  explicitSources: ReadonlySet<string>,
 ): { places: string[]; marks: Set<LocationMark>; acrossLines: boolean } | undefined {
   const listed = new Set<LocationMark>();
-  for (const sentence of groupBy(marks, sentenceKey)) {
+  for (const sentence of groupBy(marks, sentenceKey).values()) {
     if (pointApart(sentence)) sentence.forEach((mark) => listed.add(mark));
   }
   let acrossLines = false;
   const rest = marks.filter((mark) => !listed.has(mark));
-  for (const field of groupBy(rest, fieldKey)) {
+  for (const field of groupBy(rest, fieldKey).values()) {
     // 곳만 적은 줄이 없으면(모두 근무지라고 말하는 문장이면) 목록이 아니다.
-    const stating = field.filter((mark) => STATES_WORKPLACE.test(mark.text));
+    const stating = field.filter((mark) => mark.inWorkplaceCell || STATES_WORKPLACE.test(mark.sourceLine));
     if (stating.length === field.length) continue;
-    // 근무지라고 말하는 줄끼리 이미 서로 다르면 목록이 아니라 불일치다. 엔진이 ②로 알린다.
-    // (같은 칸에 상세 주소 줄이 하나 더 있다고 해서 어긋난 두 문장을 ④로 가리지 않는다.)
+    // 명시적 근무지 두 줄은 모집단위를 확인할 때까지 남겨 둔다.
     if (pointApart(stating)) continue;
     if (!pointApart(field)) continue;
     field.forEach((mark) => listed.add(mark));
+    acrossLines = true;
+  }
+  // 직무 근거가 없는 같은 게시본에서는 '근무지'와 '본문'이 서로 다른 자리를
+  // 설명할 수 있다. 앞에서 찾은 목록을 제외한 뒤 제목과 상세 표기는 따로 보존한다.
+  const remaining = rest.filter((mark) => !listed.has(mark) && !explicitSources.has(mark.sourceName));
+  const fields = groupBy(remaining, (mark) => {
+    const title = mark.where.endsWith("제목") && !/^근무(?:지|\s*장소|처)\s*[:：]/.test(mark.text);
+    return JSON.stringify([mark.sourceName, title]);
+  });
+  for (const group of fields.values()) {
+    if (!pointApart(group)) continue;
+    group.forEach((mark) => listed.add(mark));
     acrossLines = true;
   }
   if (listed.size === 0) return undefined;
