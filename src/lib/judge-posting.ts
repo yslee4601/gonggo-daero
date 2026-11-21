@@ -7,7 +7,7 @@
  */
 import type { CompanyFact, Evidence, Verdict } from "@/types";
 import { judgeEntry } from "@/engine/entry";
-import { withDirection } from "@/engine/korean";
+import { withDirection, withTopic } from "@/engine/korean";
 import { judgeLocation } from "@/engine/location";
 import type { LocationMark } from "@/engine/location";
 import { postingEvidence } from "@/engine/marks";
@@ -87,7 +87,9 @@ function judge(
     const { marks, dropped } = verifyEntry(candidates, texts, input.asOf);
     return { verdict: judgeEntry(marks), dropped };
   }
-  const { marks, dropped } = verifyLocation(candidates, texts, input.asOf);
+  const { marks: verified, dropped } = verifyLocation(candidates, texts, input.asOf);
+  // 제목에 적힌 채용설명회·박람회 장소는 근무지 표기가 아니다 (11-21 통화). 다른 문장과 견주지 않는다.
+  const marks = verified.filter((mark) => !isEventPlaceTitle(mark));
   const facts = input.facts ?? [];
   const postingRole = locationRoleLookup(texts.posting);
   const comparisonRole = locationRoleLookup(texts.comparison ?? "");
@@ -106,6 +108,11 @@ function judge(
       const result = judgeLocationGroup(group, facts, dropped, true);
       if (result.verdict.code === "CONFLICT") return result;
     }
+    // 이름이 붙은 모집단위가 하나뿐이면(나머지는 제목처럼 표제가 없는 표기) 서로 다른 모집단위라는 근거가 없다.
+    // 제목과 상세 근무지를 평소처럼 함께 본다. 같은 모집단위라고 확인된 것도 아니므로 hasRole은 false다
+    // (표제 없는 상세 문장끼리 다른 곳을 말하면 ④).
+    const named = [...groups.keys()].filter((key) => key !== "");
+    if (named.length === 1 && !groups.has("ambiguous")) return judgeLocationGroup(marks, facts, dropped, false);
     return {
       verdict: {
         condition: "location",
@@ -139,7 +146,12 @@ function judgeLocationGroup(
     // 목록을 빼고도 다른 칸의 문장들이 서로 어긋나면, 그 불일치(②)는 그대로 알린다.
     const others = marks.filter((mark) => !list.marks.has(mark));
     const othersVerdict = judgeLocation(others, facts);
-    if (othersVerdict.code === "CONFLICT") return { verdict: othersVerdict, dropped };
+    if (othersVerdict.code === "CONFLICT") {
+      return { verdict: unprovenConflict(others, othersVerdict) ?? othersVerdict, dropped };
+    }
+    // 제목의 지역이 근무지 목록의 어느 곳과도 다르면 ②다 (11-21 통화).
+    const apart = titleApartFromList(others, [...list.marks]);
+    if (apart) return { verdict: apart, dropped };
 
     const listed = list.places;
     const places = [...listed.slice(0, -1), withDirection(listed[listed.length - 1])].join(", ");
@@ -159,7 +171,10 @@ function judgeLocationGroup(
 
   const engineVerdict = judgeLocation(marks, facts);
   // 불일치(②)는 가장 먼저 알린다. 아래의 두 검사는 ②를 가리지 않는다.
-  if (engineVerdict.code === "CONFLICT") return { verdict: engineVerdict, dropped };
+  // 다만 어긋난 문장에 상대 쪽 지역이 글자로 적혀 있으면 AI가 그 문장을 다 읽지 못한 것일 수 있어 ④로 둔다.
+  if (engineVerdict.code === "CONFLICT") {
+    return { verdict: unprovenConflict(marks, engineVerdict) ?? engineVerdict, dropped };
+  }
 
   // 2. 지역을 읽어 내지 못한 근무지 문장이 있으면 엔진의 판정을 쓰지 않고 ④로 둔다.
   //    - 문장에 없는 지역 값을 지운 경우
@@ -238,6 +253,24 @@ function writtenSidoOf(word: string): string | undefined {
 export function sidosWrittenIn(text: string): string[] {
   const written: string[] = [];
   const seen: string[] = [];
+  for (const { name, sido } of sidoMentions(text)) {
+    if (seen.includes(sido)) continue;
+    seen.push(sido);
+    written.push(name);
+  }
+  return written;
+}
+
+/** 문장에 적힌 시·도 이름 하나. sido는 지금의 시·도, end는 이름이 끝나는 글자 자리(조사는 들지 않는다). */
+interface SidoMention {
+  name: string;
+  sido: string;
+  end: number;
+}
+
+/** 문장에 글자로 적힌 시·도 이름을 적힌 자리와 함께 모두 돌려준다 (같은 시·도가 여러 번 나오면 여러 번). 세는 법은 sidosWrittenIn과 같다. */
+function sidoMentions(text: string): SidoMention[] {
+  const mentions: SidoMention[] = [];
   let previous: { word: string; end: number } | undefined;
   for (const match of text.matchAll(/[가-힣]+/g)) {
     const word = match[0];
@@ -255,12 +288,9 @@ export function sidosWrittenIn(text: string): string[] {
       (before.word === "경기" || before.word === "경기도") &&
       text.slice(before.end, match.index).trim() === "";
     if (shortForGwangjuCity) continue;
-    const current = currentSido(sido);
-    if (seen.includes(current)) continue;
-    seen.push(current);
-    written.push(name);
+    mentions.push({ name, sido: currentSido(sido), end: match.index + name.length });
   }
-  return written;
+  return mentions;
 }
 
 /** 근무지 문장 가운데 시·도 이름이 둘 이상 적힌 첫 문장의 시·도 이름들. 없으면 undefined. */
@@ -353,10 +383,7 @@ function placesListed(
   // 설명할 수 있다. 앞에서 찾은 목록을 제외한 뒤 제목과 상세 표기는 따로 보존한다.
   if (!hasRole) {
     const remaining = rest.filter((mark) => !listed.has(mark));
-    const fields = groupBy(remaining, (mark) => {
-      const title = mark.where.endsWith("제목") && !/^근무(?:지|\s*장소|처)\s*[:：]/.test(mark.text);
-      return JSON.stringify([mark.sourceName, title]);
-    });
+    const fields = groupBy(remaining, (mark) => JSON.stringify([mark.sourceName, isTitleMark(mark)]));
     for (const group of fields.values()) {
       if (!pointApart(group)) continue;
       group.forEach((mark) => listed.add(mark));
@@ -371,6 +398,126 @@ function placesListed(
     if (region && !places.includes(describeRegion(region))) places.push(describeRegion(region));
   }
   return { places, marks: listed, acrossLines };
+}
+
+/** 제목 칸의 표기인지. AI가 '근무지: …' 줄을 제목으로 분류한 것은 제목으로 보지 않는다. */
+function isTitleMark(mark: LocationMark): boolean {
+  return mark.where.endsWith("제목") && !/^근무(?:지|\s*장소|처)\s*[:：]/.test(mark.text);
+}
+
+/** 제목이 채용설명회·박람회·상담회를 알리는 글이면, 거기 적힌 지역은 행사 장소일 수 있어 근무지 표기로 쓰지 않는다. */
+function isEventPlaceTitle(mark: LocationMark): boolean {
+  return isTitleMark(mark) && /설명회|박람회|상담회/.test(mark.text);
+}
+
+/** 지역 이름 바로 뒤에 오면 '그곳이 아니다'라는 말 ('서울 아님', '서울 근무는 불가', '서울 제외'). 같은 구절 안에서만 본다. */
+const RULED_OUT = /^[^,;)\]\n·/]{0,14}?(?:아님|아닙니다|아니며|아니고|아니라|불가|제외|없음|없습니다|안\s*됨|안\s*됩니다)/;
+
+/**
+ * 문장(text)에 다른 문장의 지역(other)이 글자로 적혀 있으면 그 이름을 돌려준다. 없으면 undefined.
+ * own은 AI가 이 문장에서 읽은 지역이다. own과 같은 이름은 이 문장 자신의 지역이라 세지 않는다.
+ * - 시·도가 서로 다르면 other의 시·도 이름을 찾는다 ('서울 강남구 또는 부산 해운대구'의 부산).
+ * - 시·도가 같으면 other의 시·군, 구 이름을 찾는다 ('서울 강남구 또는 송파구'의 송파구).
+ * - '(서울 아님)'처럼 그곳이 아니라고 적힌 이름은 세지 않는다.
+ */
+function placeWrittenIn(text: string, other: Region, own: Region): string | undefined {
+  const otherSido = other.sido === undefined ? undefined : currentSido(other.sido);
+  const ownSido = own.sido === undefined ? undefined : currentSido(own.sido);
+  if (otherSido !== undefined && otherSido !== ownSido) {
+    const mention = sidoMentions(text).find(
+      (item) => item.sido === otherSido && !RULED_OUT.test(text.slice(item.end)),
+    );
+    return mention?.name;
+  }
+  for (const [name, mine] of [[other.gu, own.gu], [other.city, own.city]]) {
+    if (name === undefined || name === mine) continue;
+    for (let at = text.indexOf(name); at !== -1; at = text.indexOf(name, at + name.length)) {
+      if (!RULED_OUT.test(text.slice(at + name.length))) return name;
+    }
+  }
+  return undefined;
+}
+
+/**
+ * 엔진이 공고 안의 문장끼리 지역이 다르다고 본 불일치(②)가, AI가 한 문장의 지역을 다 읽지 못해 생긴 것일 수 있으면
+ * ②로 확정하지 않고 ④로 둔다 (11-21 통화). 그런 경우가 아니면 undefined를 돌려준다(②를 그대로 둔다).
+ *
+ * 어긋난 두 문장 가운데 한 문장에 상대 쪽 지역 이름이 글자로 적혀 있으면 두 문장에 겹치는 곳이 있을 수 있다
+ * (제목 [부산], 근무지 '서울 강남구 또는 부산 해운대구'를 AI가 서울 강남구로만 답한 경우).
+ * - 어긋난 쌍 가운데 하나라도 그런 겹침이 없으면 ②다.
+ * - '부산 해운대구 (서울 아님)'처럼 그곳이 아니라고 적힌 이름은 겹침으로 세지 않는다. ②다.
+ * - 공식 주소로 가른 불일치(문장끼리 어긋난 쌍이 없음)는 건드리지 않는다.
+ * - 통근 설명('서울 강남역에서 20분')의 시·도도 겹침으로 센다. 코드가 후보와 가르지 못하기 때문이다 (한계: 놓치는 ②).
+ */
+function unprovenConflict(marks: LocationMark[], conflict: Verdict): Verdict | undefined {
+  const read = marks.flatMap((mark) => {
+    const region = readableRegion(mark);
+    return region ? [{ mark, region }] : [];
+  });
+  const shared: string[] = [];
+  for (let i = 0; i < read.length; i += 1) {
+    for (let j = i + 1; j < read.length; j += 1) {
+      const [a, b] = [read[i], read[j]];
+      if (compareRegions(a.region, b.region).relation !== "different") continue;
+      const name =
+        placeWrittenIn(a.mark.text, b.region, a.region) ?? placeWrittenIn(b.mark.text, a.region, b.region);
+      if (name === undefined) return undefined;
+      if (!shared.includes(name)) shared.push(name);
+    }
+  }
+  if (shared.length === 0) return undefined;
+  return {
+    condition: "location",
+    code: "NO_EVIDENCE",
+    reason: `공고의 근무지 문장에 다른 문장의 지역(${shared.join(", ")})도 함께 적혀 있습니다. AI가 그 문장의 지역을 모두 읽었는지 확인할 수 없어 불일치로 확정하지 않았습니다. 아래 문장을 직접 확인해 주세요.`,
+    evidence: conflict.evidence,
+    questions: conflict.questions,
+    aiWritten: [],
+  };
+}
+
+/** 목록이 다른 곳도 있을 수 있다고 적은 말 ('서울, 부산 등', '서울 외 2곳', '전국'). '영등포구'의 '등'은 아니다. */
+const OPEN_LIST = /등(?=[\s,.)\]·]|$)|(?<![가-힣])외(?=[\s,.)\]·\d]|$)|기타|전국|그\s*밖|협의|추후|미정/;
+
+/**
+ * 제목의 지역이 근무지 목록(listed)의 어느 곳과도 다르면 ② 불일치 판정을 돌려준다 (11-21 통화). 아니면 undefined.
+ * 제목 [대구], 근무지 '서울 또는 부산'이 그 예다. 틀린 ②를 내지 않도록 아래 경우에는 해당하지 않는 것으로 본다.
+ * - 목록의 문장이 근무지를 말하지 않는다 ('배치 가능 지역: 서울, 부산'). '근무지' 칸이거나 문장이 스스로 근무지라고 말해야 한다.
+ * - 목록이 '등', '외', '전국'처럼 다른 곳도 있을 수 있다고 적었다.
+ * - 목록 문장에 제목의 지역이 글자로 적혀 있다 (AI가 그 곳을 빠뜨렸을 수 있다).
+ * - 제목이 시·도만 적었고 목록에 그 시·도 안의 곳이 있다 ('다르다'가 아니다).
+ */
+function titleApartFromList(others: LocationMark[], listed: LocationMark[]): Verdict | undefined {
+  if (!listed.every((mark) => mark.where.endsWith("근무지") || STATES_WORKPLACE.test(mark.text))) return undefined;
+  if (listed.some((mark) => OPEN_LIST.test(mark.text))) return undefined;
+  const places = listed.flatMap((mark) => {
+    const region = readableRegion(mark);
+    return region ? [{ mark, region }] : [];
+  });
+  if (places.length < 2) return undefined;
+
+  for (const title of others) {
+    const region = isTitleMark(title) ? readableRegion(title) : undefined;
+    if (!region) continue;
+    if (!places.every((place) => compareRegions(region, place.region).relation === "different")) continue;
+    if (places.some((place) => placeWrittenIn(place.mark.text, region, place.region) !== undefined)) continue;
+
+    const label = describeRegion(region);
+    const names: string[] = [];
+    for (const place of places) {
+      if (!names.includes(describeRegion(place.region))) names.push(describeRegion(place.region));
+    }
+    const asked = [...names.slice(0, -1), withDirection(names[names.length - 1])].join(", ");
+    return {
+      condition: "location",
+      code: "CONFLICT",
+      reason: `${withTopic(title.where)} '${label}'인데, 근무지에는 ${names.join(", ")}만 적혀 있습니다. 공고 안에서 근무지 표기가 서로 다릅니다.`,
+      evidence: [title, ...listed].map(postingEvidence),
+      questions: [`${withTopic(title.where)} ${label}, 근무지는 ${asked} 되어 있는데, 실제로 일하는 곳은 어디인가요?`],
+      aiWritten: [],
+    };
+  }
+  return undefined;
 }
 
 /** 시·도, 시·군·구, 본사·협의가 하나도 없는 근무지 문장 */
