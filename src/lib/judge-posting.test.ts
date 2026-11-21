@@ -2002,6 +2002,78 @@ describe("공고 판정 — 11-21 통화에서 정한 근무지 규칙", () => {
       expect(verdict.code).toBe("CONFLICT");
     });
 
+    it.each([
+      ["근무지: 서울 강남구 또는 부산 해운대구 (기숙사 없음)"],
+      ["근무지: 서울 강남구 또는 부산 해운대구 (주차 불가)"],
+      ["근무지: 서울 강남구 또는 부산 해운대구 기숙사 없음"],
+      ["근무지: 서울 강남구 또는 부산 [전근 없음]"],
+      ["근무지: 서울 강남구 (부산 근무 불가자는 지원할 수 없음)"],
+    ])("지역 뒤에 그 지역과 상관없는 '없음'·'불가'가 와도 그 지역이 적힌 것으로 센다 (④): %s", async (text) => {
+      const head = "[부산] 생산직 채용";
+      const verdict = await judgeWith(
+        [head, text].join("\n"),
+        [place("제목", head, "부산"), place("근무지", text, "서울", "강남구")],
+      );
+
+      expect(verdict.code).toBe("NO_EVIDENCE");
+      expect(verdict.reason).toContain("다른 문장의 지역(부산)도 함께 적혀 있습니다");
+    });
+
+    it("구 이름 뒤에 상관없는 '불가'가 와도 그 구가 적힌 것으로 센다 (④)", async () => {
+      const head = "[서울 송파구] 매장 관리 채용";
+      const text = "근무지: 서울 강남구 또는 송파구 (주차 불가)";
+      const verdict = await judgeWith(
+        [head, text].join("\n"),
+        [place("제목", head, "서울", "송파구"), place("근무지", text, "서울", "강남구")],
+      );
+
+      expect(verdict.code).toBe("NO_EVIDENCE");
+    });
+
+    it.each([
+      ["[경기 양주시] 물류센터 채용", "경기", "양주시", "근무지: 경기 남양주시 진접읍", "경기", "남양주시"],
+      ["[대구 서구] 매장 직원 채용", "대구", "서구", "근무지: 대구 달서구 성서로 1", "대구", "달서구"],
+      ["[부산 서구] 매장 직원 채용", "부산", "서구", "근무지: 부산 강서구 명지동", "부산", "강서구"],
+      ["[인천 동구] 매장 직원 채용", "인천", "동구", "근무지: 인천 남동구 논현동", "인천", "남동구"],
+      ["[부산 남구] 매장 직원 채용", "부산", "남구", "근무지: 강남구 테헤란로 1", "", "강남구"],
+    ])(
+      "다른 시·군·구 이름 안에 든 글자는 상대 쪽 지역으로 세지 않는다 (②): %s",
+      async (head, sido, sigungu, text, textSido, written) => {
+        const verdict = await judgeWith(
+          [head, text].join("\n"),
+          [place("제목", head, sido, sigungu), place("근무지", text, textSido, written)],
+        );
+
+        expect(verdict.code).toBe("CONFLICT");
+      },
+    );
+
+    it.each([
+      ["근무지: 서울시송파구·서울시강남구", "서울"],
+      ["근무지: 서울송파구, 서울강남구", "서울"],
+      ["근무지: 송파구및강남구", ""],
+      ["근무지: 송파구 또는 강남구", ""],
+    ])("띄어쓰기 없이 붙여 적었거나 시·도 없이 적은 상대 쪽 구 이름도 적힌 것으로 센다 (④): %s", async (text, textSido) => {
+      const head = "[서울 강남구] 매장 관리 채용";
+      const verdict = await judgeWith(
+        [head, text].join("\n"),
+        [place("제목", head, "서울", "강남구"), place("근무지", text, textSido, "송파구")],
+      );
+
+      expect(verdict.code).toBe("NO_EVIDENCE");
+    });
+
+    it("시·도가 서로 다른 것이 분명하면 이름만 같은 구는 상대 쪽 지역으로 세지 않는다 (②)", async () => {
+      const head = "[서울 중구] 매장 관리 채용";
+      const text = "근무지: 부산 중구 광복로 1";
+      const verdict = await judgeWith(
+        [head, text].join("\n"),
+        [place("제목", head, "서울", "중구"), place("근무지", text, "부산", "중구")],
+      );
+
+      expect(verdict.code).toBe("CONFLICT");
+    });
+
     it("같은 시·도 안에서 구가 다를 때도, 한 문장에 상대 쪽 구 이름이 적혀 있으면 ④다", async () => {
       const head = "[서울 송파구] 매장 관리 채용";
       const text = "근무지: 서울 강남구 또는 송파구";
