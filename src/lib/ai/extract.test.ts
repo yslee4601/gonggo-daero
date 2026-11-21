@@ -238,7 +238,7 @@ describe("AI 요청 만들기 — 고용형태·전환", () => {
               source: { type: "string", enum: ["posting", "comparison"] },
               where: { type: "string", enum: ["제목", "고용형태", "본문"] },
               text: { type: "string", description: "공고에 적힌 글자 그대로의 문장" },
-              value: { type: "string", enum: ["정규직", "계약직", "인턴", "기타", "표기없음"] },
+              value: { type: "string", enum: ["정규직", "계약직", "인턴", "비정규직", "기타", "표기없음"] },
               conversion: { type: "string", enum: ["기준있음", "기준없음", ""] },
             },
             required: ["source", "where", "text", "value", "conversion"],
@@ -290,6 +290,12 @@ describe("AI 요청 만들기 — 고용형태·전환", () => {
 
   it("고용형태 지시문은 복리후생·회사 소개·급여 문장을 옮기지 말라고 한다", () => {
     expect(employment().system).toContain("복리후생, 회사 소개, 급여 문장은 고용형태 문장이 아닙니다");
+  });
+
+  it("'비정규직'이라고만 적힌 칸은 비정규직으로 옮기라고 한다 (실제 공고 30건에서 찾음)", () => {
+    const { system } = employment();
+    expect(system).toContain(`- "비정규직": '비정규직'이라고만 적혀 있을 때.`);
+    expect(system).toContain("'계약직'이나 '기간제'라고 적혀 있으면 \"계약직\"입니다");
   });
 });
 

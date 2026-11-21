@@ -713,6 +713,32 @@ describe("공고 판정 — 고용형태·전환", () => {
     ]);
   });
 
+  it("고용형태 칸의 '무기계약직,비정규직'을 AI가 두 후보로 나눠 답하면, 제목의 '기간제'와 어긋난다고 하지 않고 ④다 (실제 공고에서 ②가 나오던 모양)", async () => {
+    const title = "기능직(총무·비서) 및 기간제근로자 채용공고";
+    const posting = [title, "고용형태", "무기계약직,비정규직"].join("\n");
+    const ask = fakeAsk([
+      candidate("제목", title, "계약직"),
+      candidate("고용형태", "무기계약직,비정규직", "기타"),
+      candidate("고용형태", "무기계약직,비정규직", "비정규직"),
+    ]);
+
+    const { verdict } = await judgePosting({ posting, condition: "employment", asOf: AS_OF }, { ask });
+
+    expect(verdict.code).toBe("NO_EVIDENCE");
+    expect(verdict.reason).toContain("한 문장에 고용형태가 여러 가지 적혀 있습니다(그 밖의 형태, 비정규직)");
+  });
+
+  it("고용형태 칸에 '비정규직'만 적힌 공고는 ④가 아니라 ①이다 (실제 공고에서 ④가 나오던 모양)", async () => {
+    const posting = ["연수연구원 채용", "고용형태", "비정규직"].join("\n");
+    const ask = fakeAsk([candidate("고용형태", "비정규직", "비정규직")]);
+
+    const { verdict, dropped } = await judgePosting({ posting, condition: "employment", asOf: AS_OF }, { ask });
+
+    expect(verdict.code).toBe("CONFIRMED");
+    expect(verdict.reason).toContain("고용형태는 비정규직입니다.");
+    expect(dropped).toEqual([]);
+  });
+
   it("한 문장의 '정규직, 계약직'을 AI가 두 후보로 나눠 답하면 ② 불일치가 아니라 ④ 근거 부족이다", async () => {
     const posting = "사무 보조 채용\n고용형태: 정규직, 계약직";
     const ask = fakeAsk([
