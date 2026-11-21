@@ -24,11 +24,11 @@
     },
     {
       "key": "site_address",
-      "value": "경기도 화성시 팔탄면 무하로 214",
+      "value": "경기도 화성시 만세구 팔탄면 무하로 214",
       "level": "official",
-      "sourceName": "한미약품 찾아오시는 길 · 팔탄사업장",
-      "sourceUrl": "https://hanmi.co.kr/about/hanmi-pharm/location.hm",
-      "asOf": "2026-11-21",
+      "sourceName": "KIND 한미약품 제16기 사업보고서 · 표지 · 본점 소재지 (회사 길 안내의 팔탄사업장)",
+      "sourceUrl": "https://kind.krx.co.kr/external/2026/03/20/001525/20260320005475/11011.htm",
+      "asOf": "2026-03-20",
       "checkedBy": "",
       "checkedOn": ""
     },

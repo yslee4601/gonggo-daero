@@ -5,7 +5,12 @@
     "CAL",
     "CAL CO., LTD."
   ],
-  "lookalikes": [],
+  "lookalikes": [
+    {
+      "name": "CAL KOREA",
+      "howToTell": "일본 キャル株式会社와 한국 법인은 서울 채용센터 사무실을 함께 쓴다. 공고의 고용주 법인명과 계약 체결 국가를 확인한다."
+    }
+  ],
   "type": "외국",
   "fair": {
     "booth": true,

@@ -19,10 +19,10 @@
   "facts": [
     {
       "key": "site_address",
-      "value": "경기도 성남시 수정구 금토로 80번길 37 W동 10층, 11층",
+      "value": "경기도 성남시 수정구 금토로 80번길 37 (금토동) 인피니티타워 W동 10층, 11층",
       "level": "official",
-      "sourceName": "지란지교소프트 채용 홈페이지 · 오시는 길 · 판교사옥",
-      "sourceUrl": "https://career.jiransoft.co.kr/",
+      "sourceName": "지란지교소프트 공식 홈페이지 · 홈페이지 하단 · 성남 주소",
+      "sourceUrl": "https://www.jiransoft.co.kr/",
       "asOf": "2026-11-21",
       "checkedBy": "",
       "checkedOn": ""
@@ -31,8 +31,8 @@
       "key": "site_address",
       "value": "대전광역시 유성구 테크노3로 65 (관평동) 한신S메카 603호",
       "level": "official",
-      "sourceName": "지란지교소프트 채용 홈페이지 · 오시는 길 · 대전사무소",
-      "sourceUrl": "https://career.jiransoft.co.kr/",
+      "sourceName": "지란지교소프트 공식 홈페이지 · 홈페이지 하단 · 대전 주소",
+      "sourceUrl": "https://www.jiransoft.co.kr/",
       "asOf": "2026-11-21",
       "checkedBy": "",
       "checkedOn": ""

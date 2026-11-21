@@ -21,18 +21,18 @@
       "key": "hq_address",
       "value": "부산광역시 해운대구 반송로 513번길 18",
       "level": "official",
-      "sourceName": "오토닉스 공식 채용 홈페이지 · 하단 (주)오토닉스 본사",
-      "sourceUrl": "https://autonics.career.greetinghr.com/ko/autonics",
+      "sourceName": "오토닉스 회사소개 · 연혁 2014.08 본사 이전 · 하단 주소",
+      "sourceUrl": "https://www.autonics.com/kr/company/information/overview",
       "asOf": "2026-11-21",
       "checkedBy": "",
       "checkedOn": ""
     },
     {
       "key": "site_address",
-      "value": "서울특별시 강서구 마곡동 마곡중앙5로1길 39 오토닉스 R&D센터",
+      "value": "서울특별시 강서구 마곡중앙5로1길39 (주) 오토닉스R&D센터",
       "level": "official",
-      "sourceName": "오토닉스 공식 채용 홈페이지 · 하단 R&D센터",
-      "sourceUrl": "https://autonics.career.greetinghr.com/ko/autonics",
+      "sourceName": "병무청 산업지원 병역일터 지정업체정보 · 지정업체정보 · (주)오토닉스 R&D센터 주소",
+      "sourceUrl": "https://work.mma.go.kr/caisBYIS/search/byjjecgeomsaekView.do?byjjeopche_cd=220240069",
       "asOf": "2026-11-21",
       "checkedBy": "",
       "checkedOn": ""

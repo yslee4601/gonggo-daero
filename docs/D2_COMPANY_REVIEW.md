@@ -35,7 +35,7 @@
 - 상장사 5곳은 2025년 사업보고서 직원 표의 합계 행을 사용했다. 직원 1인 평균급여와 신입 초봉은 적용 대상이 다르다. 원문의 백만원은 1,000,000배, 천원은 1,000배로 환산했다. 공공기관은 2025년 결산과 2026년 예산 열을 구분했다.
 - 일반 웹페이지의 2026-11-21은 자료를 읽은 날이다. 공시의 결산일, 직원 집계일, 이전일 등이 있으면 해당 날짜를 행에 적었다. 설립일은 값 칸에, 그 값을 뒷받침한 자료의 기준일은 옆 칸에 있다.
 - 법인 유형은 ALIO·DART·KIND와 회사 소개를 대조한 수집안이다. 국내 법인의 비상장 여부는 한국거래소 상장법인목록에서 대조했다. 외국계 한국 법인과 일본 법인은 구분했다. 부스의 면접·온라인 표시는 행사 카드에서 읽었다. [한국거래소 상장법인목록](https://kind.krx.co.kr/corpgeneral/corpList.do?method=download)
-- 자료가 없는 직원 수·보수는 비워 뒀다. 확인할 사업장이 목록에 없으면 공고에 적힌 지역과 부서부터 묻는다. [원문 51건의 URL과 수집 기록](research/d2-sources.json) · [이용 조건 확인 상태](THIRD_PARTY.md#d2-회사-자료)
+- 자료가 없는 직원 수·보수는 비워 뒀다. 확인할 사업장이 목록에 없으면 공고에 적힌 지역과 부서부터 묻는다. [원문 55건의 URL과 수집 기록](research/d2-sources.json) · [이용 조건 확인 상태](THIRD_PARTY.md#d2-회사-자료)
 
 <a id="booth-1"></a>
 
@@ -146,11 +146,11 @@
 
 비상장 · [법인별 후보 파일](../data/company-candidates/d2/advantech-kr.json)
 
-산업통상부와 회사 공고에는 강서로 463, DART 기업개황에는 강서로 468이 적혀 있다. 463은 엔지니어 공고의 근무 장소로만 수집했다. 본점 이전 시점은 확인이 필요하다. [산업통상부 어드밴텍케이알 외국인투자기업정보](https://insc.kisc.org/motie/cor2/cor_view.jsp?corp_id=K0282121) · [DART 어드밴텍케이알 기업개황](https://dart.fss.or.kr/dsae001/selectPopup.ax?selectKey=00919841)
+산업통상부의 국내 법인 주소와 회사가 공고에 적은 근무 장소가 강서로 463으로 일치한다. DART 기업개황에는 강서로 468이 남아 있다. 463은 사업장 주소로만 기록하고, 본점 이전 시점은 보류한다. [산업통상부 어드밴텍케이알 외국인투자기업정보](https://insc.kisc.org/motie/cor2/cor_view.jsp?corp_id=K0282121) · [DART 어드밴텍케이알 기업개황](https://dart.fss.or.kr/dsae001/selectPopup.ax?selectKey=00919841) · [어드밴텍 한국법인 엔지니어 채용 안내](https://www.advantech.com/ko-kr/careers/job-search/4707eb5c-abe2-486d-b1f0-5c85d0827cd9)
 
 | 항목 | 수집한 값 | 기준일 | 원문에서 찾을 곳 | 첫 확인자·날짜 | 두 번째 확인자·날짜 |
 |---|---|---|---|---|---|
-| 사업장 주소 | 서울시 강서구 강서로 463 새싹타워 4층 | 2026-11-21 | [Working Location](https://www.advantech.com/ko-kr/careers/job-search/4707eb5c-abe2-486d-b1f0-5c85d0827cd9) | ☐ | ☐ |
+| 사업장 주소 | 서울특별시 강서구 강서로 463(마곡동) 4층 (마곡동, 새싹타워) | 2026-11-21 | [국내 법인 주소](https://insc.kisc.org/motie/cor2/cor_view.jsp?corp_id=K0282121) | ☐ | ☐ |
 | 설립 | 2009-02-06 | 2026-11-21 | [설립일](https://dart.fss.or.kr/dsae001/selectPopup.ax?selectKey=00919841) | ☐ | ☐ |
 
 <a id="booth-7"></a>
@@ -161,12 +161,12 @@
 
 비상장 · [법인별 후보 파일](../data/company-candidates/d2/autonics.json)
 
-박람회가 직접 연결한 채용 페이지에 부산 본사와 서울 R&D센터가 함께 나온다. DART에는 진천에 같은 이름을 쓰는 법인도 있다. [오토닉스 공식 채용 홈페이지](https://autonics.career.greetinghr.com/ko/autonics) · [DART 충북 진천 오토닉스 기업개황](https://dart.fss.or.kr/dsae001/selectPopup.ax?selectKey=01452389) · [한국거래소 KIND 상장법인목록](https://kind.krx.co.kr/corpgeneral/corpList.do?method=download)
+박람회가 연결한 채용 사이트로 참가사를 식별했다. 회사소개에 부산 석대 본사 이전 이력이 있고 하단 주소는 부산 법인 공시와 같다. 서울 R&D센터는 병무청의 지정업체 주소로 대조했다. 충북 진천의 동명 법인은 별도다. [오토닉스 공식 채용 홈페이지](https://autonics.career.greetinghr.com/ko/autonics) · [DART 부산 오토닉스 기업개황](https://dart.fss.or.kr/dsae001/selectPopup.ax?selectKey=00141972) · [DART 충북 진천 오토닉스 기업개황](https://dart.fss.or.kr/dsae001/selectPopup.ax?selectKey=01452389)
 
 | 항목 | 수집한 값 | 기준일 | 원문에서 찾을 곳 | 첫 확인자·날짜 | 두 번째 확인자·날짜 |
 |---|---|---|---|---|---|
-| 본사 주소 | 부산광역시 해운대구 반송로 513번길 18 | 2026-11-21 | [하단 (주)오토닉스 본사](https://autonics.career.greetinghr.com/ko/autonics) | ☐ | ☐ |
-| 사업장 주소 | 서울특별시 강서구 마곡동 마곡중앙5로1길 39 오토닉스 R&D센터 | 2026-11-21 | [하단 R&D센터](https://autonics.career.greetinghr.com/ko/autonics) | ☐ | ☐ |
+| 본사 주소 | 부산광역시 해운대구 반송로 513번길 18 | 2026-11-21 | [연혁 2014.08 본사 이전 · 하단 주소](https://www.autonics.com/kr/company/information/overview) | ☐ | ☐ |
+| 사업장 주소 | 서울특별시 강서구 마곡중앙5로1길39 (주) 오토닉스R&D센터 | 2026-11-21 | [지정업체정보 · (주)오토닉스 R&D센터 주소](https://work.mma.go.kr/caisBYIS/search/byjjecgeomsaekView.do?byjjeopche_cd=220240069) | ☐ | ☐ |
 
 <a id="booth-8"></a>
 
@@ -203,7 +203,7 @@
 | 항목 | 수집한 값 | 기준일 | 원문에서 찾을 곳 | 첫 확인자·날짜 | 두 번째 확인자·날짜 |
 |---|---|---|---|---|---|
 | 사업장 주소 | 서울특별시 송파구 위례성대로 14 | 2026-11-21 | [본사 (회사 길 안내)](https://hanmi.co.kr/about/hanmi-pharm/location.hm) | ☐ | ☐ |
-| 사업장 주소 | 경기도 화성시 팔탄면 무하로 214 | 2026-11-21 | [팔탄사업장](https://hanmi.co.kr/about/hanmi-pharm/location.hm) | ☐ | ☐ |
+| 사업장 주소 | 경기도 화성시 만세구 팔탄면 무하로 214 | 2026-03-20 | [표지 · 본점 소재지 (회사 길 안내의 팔탄사업장)](https://kind.krx.co.kr/external/2026/03/20/001525/20260320005475/11011.htm) | ☐ | ☐ |
 | 사업장 주소 | 경기도 평택시 팽성읍 추팔산단로 114 | 2026-11-21 | [평택사업장](https://hanmi.co.kr/about/hanmi-pharm/location.hm) | ☐ | ☐ |
 | 설립 | 2010-07-01 (인적분할) | 2025-12-31 | [I. 회사의 개요 · 설립일자](https://kind.krx.co.kr/external/2026/03/20/001525/20260320005475/11011.htm) | ☐ | ☐ |
 | 상장시장 | 유가증권시장 (2010-07-30 재상장) | 2025-12-31 | [I. 회사의 개요 · 주권상장](https://kind.krx.co.kr/external/2026/03/20/001525/20260320005475/11011.htm) | ☐ | ☐ |
@@ -327,12 +327,12 @@
 
 비상장 · [법인별 후보 파일](../data/company-candidates/d2/jiransoft.json)
 
-회사가 채용 사이트에서 부르는 판교사옥과 대전사무소를 기록했다. 2026-07-06 공시에서 지란지교소프트는 보고자, 지란지교시큐리티는 발행회사다. 발행회사의 상장시장이나 평균급여를 옮기지 않는다. [지란지교소프트 채용 홈페이지](https://career.jiransoft.co.kr/) · [KIND 지란지교소프트 주식등의 대량보유상황보고서](https://kind.krx.co.kr/external/2026/07/06/000326/20260706000720/00636.htm) · [한국거래소 KIND 상장법인목록](https://kind.krx.co.kr/corpgeneral/corpList.do?method=download)
+회사 홈페이지 하단의 사업자번호 314-81-14867이 2026-07-06 공시의 보고자와 일치한다. 두 주소에 해당하는 사업장 이름은 채용 페이지의 판교사옥·대전사무소 표기와 대조했다. 지란지교시큐리티는 공시의 발행회사다. [지란지교소프트 채용 홈페이지](https://career.jiransoft.co.kr/) · [KIND 지란지교소프트 주식등의 대량보유상황보고서](https://kind.krx.co.kr/external/2026/07/06/000326/20260706000720/00636.htm) · [한국거래소 KIND 상장법인목록](https://kind.krx.co.kr/corpgeneral/corpList.do?method=download)
 
 | 항목 | 수집한 값 | 기준일 | 원문에서 찾을 곳 | 첫 확인자·날짜 | 두 번째 확인자·날짜 |
 |---|---|---|---|---|---|
-| 사업장 주소 | 경기도 성남시 수정구 금토로 80번길 37 W동 10층, 11층 | 2026-11-21 | [오시는 길 · 판교사옥](https://career.jiransoft.co.kr/) | ☐ | ☐ |
-| 사업장 주소 | 대전광역시 유성구 테크노3로 65 (관평동) 한신S메카 603호 | 2026-11-21 | [오시는 길 · 대전사무소](https://career.jiransoft.co.kr/) | ☐ | ☐ |
+| 사업장 주소 | 경기도 성남시 수정구 금토로 80번길 37 (금토동) 인피니티타워 W동 10층, 11층 | 2026-11-21 | [홈페이지 하단 · 성남 주소](https://www.jiransoft.co.kr/) | ☐ | ☐ |
+| 사업장 주소 | 대전광역시 유성구 테크노3로 65 (관평동) 한신S메카 603호 | 2026-11-21 | [홈페이지 하단 · 대전 주소](https://www.jiransoft.co.kr/) | ☐ | ☐ |
 
 <a id="booth-17"></a>
 

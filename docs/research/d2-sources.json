@@ -1,6 +1,6 @@
 {
   "retrievedOn": "2026-11-21",
-  "hashOf": "HTTP로 받은 원본 파일 바이트. 동적 페이지와 파일판은 갱신될 수 있다. 사람 확인 기록은 D2_COMPANY_REVIEW.md에 적는다.",
+  "hashOf": "별도 표기가 없으면 HTTP로 받은 원본 파일 바이트. 동적 페이지와 파일판은 갱신될 수 있다. 사람 확인 기록은 D2_COMPANY_REVIEW.md에 적는다.",
   "sources": [
     {
       "title": "ALIO 재단 기관별 공시",
@@ -31,6 +31,12 @@
       "url": "https://dart.fss.or.kr/dsae001/selectPopup.ax?selectKey=00933504",
       "retrievedOn": "2026-11-21",
       "sha256": "42ea4ac36133caffffdc5d3f57a381409779ebb7635a509d926296a0376aae18"
+    },
+    {
+      "title": "DART 부산 오토닉스 기업개황",
+      "url": "https://dart.fss.or.kr/dsae001/selectPopup.ax?selectKey=00141972",
+      "retrievedOn": "2026-11-21",
+      "sha256": "6d0cb81f169252188d687962d6e90747d0587ef970e3455fa05250ff490adf9f"
     },
     {
       "title": "DART 선일다이파스 기업개황",
@@ -165,6 +171,12 @@
       "sha256": "d00bd39fb2a11d44ffa3a62d824544cd38e6c00929670eb6aab93bb9e001c497"
     },
     {
+      "title": "병무청 산업지원 병역일터 지정업체정보",
+      "url": "https://work.mma.go.kr/caisBYIS/search/byjjecgeomsaekView.do?byjjeopche_cd=220240069",
+      "retrievedOn": "2026-11-21",
+      "sha256": "15e3766ebd575d4cbe5403554b8a6bea1122f23f7f651eb1c2af28c0fa1b8a5d"
+    },
+    {
       "title": "산업통상부 럭셔리비지니스그룹 외국인투자기업정보",
       "url": "https://insc.kisc.org/motie/cor2/cor_view.jsp?corp_id=K0278759",
       "retrievedOn": "2026-11-21",
@@ -231,6 +243,12 @@
       "sha256": "9ff4ad8fb47cdda83659325c0fb7b91cfb3fec157c4fc984648d582746aa47b8"
     },
     {
+      "title": "오토닉스 회사소개",
+      "url": "https://www.autonics.com/kr/company/information/overview",
+      "retrievedOn": "2026-11-21",
+      "sha256": "7d13d48cde1abe2ae714b30cad70b0d36ec6dbf8388c2a6a10803f24c823b20e"
+    },
+    {
       "title": "유니테크쓰리디피 회사 홈페이지",
       "url": "https://www.unitech3dp.com/",
       "retrievedOn": "2026-11-21",
@@ -253,6 +271,13 @@
       "url": "https://www.genupharma.com/about/location.php",
       "retrievedOn": "2026-11-21",
       "sha256": "125c5d280a1f6cd7573c01b1937b5002087841152344f407bddd0f8f2a3ea4d6"
+    },
+    {
+      "title": "지란지교소프트 공식 홈페이지",
+      "url": "https://www.jiransoft.co.kr/",
+      "retrievedOn": "2026-11-21",
+      "sha256": "be3e020b71518fdfe67a24cd2c306cd197c69ee5e72f22f8c16b0353c8972d59",
+      "hashOf": "렌더링된 회사 홈페이지 첫 footer의 innerText를 trim 후 LF 줄바꿈의 UTF-8로 저장한 바이트"
     },
     {
       "title": "지란지교소프트 채용 홈페이지",

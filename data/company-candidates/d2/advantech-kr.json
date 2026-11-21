@@ -15,10 +15,10 @@
   "facts": [
     {
       "key": "site_address",
-      "value": "서울시 강서구 강서로 463 새싹타워 4층",
+      "value": "서울특별시 강서구 강서로 463(마곡동) 4층 (마곡동, 새싹타워)",
       "level": "official",
-      "sourceName": "어드밴텍 한국법인 엔지니어 채용 안내 · Working Location",
-      "sourceUrl": "https://www.advantech.com/ko-kr/careers/job-search/4707eb5c-abe2-486d-b1f0-5c85d0827cd9",
+      "sourceName": "산업통상부 어드밴텍케이알 외국인투자기업정보 · 국내 법인 주소",
+      "sourceUrl": "https://insc.kisc.org/motie/cor2/cor_view.jsp?corp_id=K0282121",
       "asOf": "2026-11-21",
       "checkedBy": "",
       "checkedOn": ""
