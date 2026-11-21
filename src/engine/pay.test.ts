@@ -1282,6 +1282,9 @@ describe("판정 규칙 D: 보수 — 상여금·성과급·퇴직금이 들어 
     );
 
     expect(verdict.code).toBe("CONFLICT");
+    // 공고에 '상여금 포함'이라고 적혀 있다. '들어 있는지 알 수 없다'고 하지 않는다.
+    expect(verdict.reason).not.toContain("상여금이나 수당이 들어 있는지는 공고만으로 알 수 없습니다");
+    expect(verdict.reason).toContain("이 금액에는 상여금이 들어 있다고 적혀 있어, 상여금을 빼면 더 적습니다.");
   });
 
   it("퇴직금이 들어 있다고 적힌 연봉도 ③이고 퇴직금을 뺀 금액을 묻는다", () => {

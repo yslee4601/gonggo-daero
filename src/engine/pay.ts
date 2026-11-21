@@ -471,7 +471,13 @@ function compareWithMinimumWage(
   }
 
   const calc: Evidence[] = [];
-  const annualNote = mark.unit === "연봉" ? ANNUAL_NOTE : "";
+  // 공고가 상여금 등이 들어 있다고 적었으면 '들어 있는지 알 수 없다'고 하지 않는다. 적게 계산될 때(②) 빼면 더 적다고 적는다.
+  const annualNote =
+    mark.unit !== "연봉"
+      ? ""
+      : mark.includesBonus
+        ? ` 연봉을 12로 나눠 월 금액으로 계산했습니다. 이 금액에는 ${withSubject(mark.includesBonus)} 들어 있다고 적혀 있어, ${withObject(mark.includesBonus)} 빼면 더 적습니다.`
+        : ANNUAL_NOTE;
   if (mark.unit === "연봉") {
     calc.push({
       kind: "calc",
