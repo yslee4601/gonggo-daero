@@ -1,0 +1,29 @@
+.company-sheet { margin-top: 1.25rem; padding: clamp(1rem, 4vw, 2rem); background: white; border: 1px solid var(--border); border-top: 4px solid var(--accent); border-radius: .8rem; overflow-wrap: anywhere; }
+.sheet-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .75rem; }
+.sheet-heading p, .sheet-condition, .company-sheet small, .sheet-evidence p { font-size: .875rem; color: var(--muted); }
+.sheet-heading h2 { font-size: 1.55rem; font-weight: 800; }
+.sheet-condition { margin: .75rem 0; }
+.sheet-findings { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; }
+.sheet-findings > div { padding: .8rem; border: 1px solid var(--border); border-radius: .5rem; }
+.sheet-findings [data-current=true] { border-left: 4px solid var(--accent); background: var(--accent-soft); }
+.sheet-findings dt, .company-sheet h3 { font-weight: 750; }
+.sheet-findings dd small { display: block; }
+.company-sheet h3 { margin-top: 1rem; }
+.sheet-evidence li, .sheet-questions li { padding: .35rem 0; }
+.sheet-evidence li + li { border-top: 1px solid var(--border); }
+.sheet-evidence a { text-decoration: underline; }
+.sheet-questions { list-style: decimal; padding-left: 1.4rem; }
+.company-choice button:has(small) { flex-direction: column; align-items: flex-start; text-align: left; }
+.company-choice small { color: var(--muted); font-weight: 500; overflow-wrap: anywhere; }
+@media (max-width: 34rem) { .sheet-findings { grid-template-columns: 1fr; } }
+@page { size: A4 portrait; margin: 14mm; }
+@media print {
+  body:has(.company-sheet) { background: white; font-size: 10pt; line-height: 1.4; }
+  .app-shell:has(.company-sheet) { background: white; min-height: auto; }
+  .app-shell:has(.company-sheet) :is(.site-header, .page-intro, button),
+  .demo-results:has(.company-sheet) > :not(.company-sheet) { display: none !important; }
+  .app-shell:has(.company-sheet) :is(.workspace, .main-content, .demo-results) { display: block; width: 100%; margin: 0; padding: 0; }
+  .company-sheet { margin: 0; padding: 4mm 0; border: 0; border-top: 2pt solid; border-radius: 0; }
+  .sheet-findings { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sheet-findings > div, .sheet-evidence li, .sheet-questions li { break-inside: avoid; }
+}

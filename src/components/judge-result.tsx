@@ -3,8 +3,9 @@
 import type { CompanyCandidate, CompanyNote, JudgeNotes } from "@/lib/judge-api";
 import type { Condition, Verdict } from "@/types";
 import { DemoResults } from "./demo-results";
+import { CompanySheet } from "./company-sheet";
 
-/** 회사의 공식 자료(사실)와 대조하는 조건. 지금은 근무지뿐이다. 조건을 더하면 여기서 바꾼다. */
+/** 현재 공식 자료를 판정에 쓰는 조건에만 회사 선택을 제공한다. */
 const USES_COMPANY_FACTS: Record<Condition, boolean> = {
   entry: false,
   location: true,
@@ -96,7 +97,7 @@ function CompanyChoice({
               aria-busy={busy}
               onClick={() => onChoose(candidate.id)}
             >
-              {candidate.name}
+              {candidate.name}{candidate.detail && <small>{candidate.detail}</small>}
             </button>
           ))}
         </div>
@@ -160,6 +161,8 @@ export function JudgeResult({
           ))}
         </div>
       )}
+      {!notes.aiFailed && !notes.tooLong && <CompanySheet verdict={verdict}
+        title={company?.status === "matched" ? company.name : "현재 공고 요약"} />}
     </section>
   );
 }

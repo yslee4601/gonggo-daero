@@ -22,6 +22,7 @@ export interface JudgeDraft {
 export interface CompanyCandidate {
   id: string;
   name: string;
+  detail?: string;
 }
 
 /** 어느 회사의 공식 자료와 대조했는지, 또는 사용자가 고를 후보 */
@@ -148,7 +149,7 @@ function isFilledString(value: unknown): value is string {
 
 function readCandidate(value: unknown): CompanyCandidate | undefined {
   if (isRecord(value) && isCompanyId(value.id) && isFilledString(value.name)) {
-    return { id: value.id, name: value.name };
+    return { id: value.id, name: value.name, ...(isFilledString(value.detail) ? { detail: value.detail } : {}) };
   }
   return undefined;
 }
