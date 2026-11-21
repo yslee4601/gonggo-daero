@@ -1,0 +1,57 @@
+{
+  "id": "finemtec",
+  "name": "파인엠텍",
+  "aliases": [
+    "주식회사 파인엠텍",
+    "(주)파인엠텍"
+  ],
+  "lookalikes": [],
+  "type": "상장",
+  "fair": {
+    "booth": true,
+    "interview": true,
+    "online": true
+  },
+  "facts": [
+    {
+      "key": "founded_on",
+      "value": "2022-09-01",
+      "level": "official",
+      "sourceName": "파인엠텍 제4기 사업보고서 (2025년)",
+      "sourceUrl": "https://kind.krx.co.kr/external/2026/03/18/001619/20260318007495/11011.htm",
+      "asOf": "2025-12-31",
+      "checkedBy": "",
+      "checkedOn": ""
+    },
+    {
+      "key": "listed_market",
+      "value": "코스닥 (2022-10-07 상장)",
+      "level": "official",
+      "sourceName": "파인엠텍 제4기 사업보고서 (2025년)",
+      "sourceUrl": "https://kind.krx.co.kr/external/2026/03/18/001619/20260318007495/11011.htm",
+      "asOf": "2025-12-31",
+      "checkedBy": "",
+      "checkedOn": ""
+    },
+    {
+      "key": "avg_pay",
+      "value": "2025년 직원 1인평균 급여액 공시값 60,000,000원 (원문 60백만원; 월별 평균 방식 주석 확인 필요; 신입 초봉 아님)",
+      "level": "official",
+      "sourceName": "파인엠텍 제4기 사업보고서 (2025년)",
+      "sourceUrl": "https://kind.krx.co.kr/external/2026/03/18/001619/20260318007495/11011.htm",
+      "asOf": "2025-12-31",
+      "checkedBy": "",
+      "checkedOn": ""
+    },
+    {
+      "key": "employees",
+      "value": "직원 137명 (미등기임원 포함)",
+      "level": "official",
+      "sourceName": "파인엠텍 제4기 사업보고서 (2025년)",
+      "sourceUrl": "https://kind.krx.co.kr/external/2026/03/18/001619/20260318007495/11011.htm",
+      "asOf": "2025-12-31",
+      "checkedBy": "",
+      "checkedOn": ""
+    }
+  ]
+}
