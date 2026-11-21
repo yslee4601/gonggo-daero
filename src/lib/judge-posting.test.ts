@@ -1268,6 +1268,18 @@ describe("공고 판정 — 보수", () => {
     expect(result.verdict.reason).not.toContain("여러 가지");
   });
 
+  it("연봉 금액을 AI가 월급이라고 답하면(연봉 2,400만원 (월 200만원)의 2,400만원) 월 2,400만원으로 견주지 않는다", async () => {
+    const text = "급여: 연봉 2,400만원 (월 200만원)";
+    const posting = `${text}\n근무시간: 주 40시간`;
+    const ask = fakeAsk([pay("급여", text, "월급", 24_000_000), pay("근무시간", "근무시간: 주 40시간", "", 0, 40)]);
+
+    const result = await judgePosting({ posting, condition: "pay", asOf: AS_OF }, { ask });
+
+    expect(result.verdict.code).not.toBe("CONFIRMED");
+    expect(result.verdict.reason).not.toContain("월 24,000,000원");
+    expect(result.dropped).toContainEqual({ text, reason: "value-not-in-text", field: "unit" });
+  });
+
   it("AI에 보내는 보수 요청에도 연락처가 가려져 있다", async () => {
     const ask = fakeAsk([]);
 

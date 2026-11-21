@@ -7,7 +7,7 @@ import type { EmploymentMark, EmploymentValue } from "@/engine/employment";
 import type { EntryMark, EntryValue } from "@/engine/entry";
 import type { LocationMark } from "@/engine/location";
 import type { PayMark, PayUnit } from "@/engine/pay";
-import { amountSpansIn, isProbationSpan, statesFixedPay, unitWritten, weeklyHoursIn } from "./money";
+import { amountSpansIn, isProbationSpan, statesFixedPay, unitWrittenAt, weeklyHoursIn } from "./money";
 
 export type CandidateSource = "posting" | "comparison";
 
@@ -466,7 +466,8 @@ function isCount(value: unknown, integer: boolean): value is number {
  * - 금액은 코드가 문장에서 읽은 금액 조각(amountSpansIn)의 금액이거나, 범위의 높은 금액이어야 한다.
  *   아니면 금액과 단위를 버린다 (field "amount"). 범위면 amount는 늘 낮은 금액이고 amountMax에 높은 금액을 넣는다.
  * - 수습 기간의 금액인지(probation)와 고정 수당이 들어 있다고 적었는지(includesFixedPay)는 코드가 문장에서 읽는다.
- * - 단위는 그 단위를 가리키는 말이 문장에 있어야 한다. 없으면 단위만 버리고 (field "unit"), 문장에서 확인한 금액은 남긴다.
+ * - 단위는 그 단위를 가리키는 말이 그 금액 조각 바로 앞 토막이나 바로 뒤('원/월')에 있어야 한다 (unitWrittenAt).
+ *   문장의 다른 금액 앞에 적힌 단위 말은 받지 않는다. 없으면 단위만 버리고 (field "unit"), 문장에서 확인한 금액은 남긴다.
  *   엔진은 단위 없는 금액을 최저임금과 견주지 않고, 어느 단위인지 묻는다 ('급여: 3,000만원').
  * - 주 근무시간은 AI의 답을 쓰지 않고 코드가 문장에서 읽는다(weeklyHoursIn). AI가 시간을 답했는데
  *   코드가 다른 값을 읽거나 읽지 못하면 dropped에 적는다 (field "weeklyHours").
@@ -502,7 +503,7 @@ export function verifyPay(candidates: readonly unknown[], texts: SourceTexts, as
         const span = spans[index];
         mark.amount = span.amount;
         if (span.max !== undefined) mark.amountMax = span.max;
-        if (unit !== "" && unitWritten(unit as PayUnit, checked.text)) mark.unit = unit as PayUnit;
+        if (unit !== "" && unitWrittenAt(unit as PayUnit, checked.text, spans, index)) mark.unit = unit as PayUnit;
         else if (unit !== "") removed("unit");
         if (isProbationSpan(checked.text, spans, index)) mark.probation = true;
         if (statesFixedPay(checked.text)) mark.includesFixedPay = true;

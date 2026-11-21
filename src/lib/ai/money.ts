@@ -221,3 +221,51 @@ const UNIT_WORDS: Record<PayUnit, RegExp> = {
 export function unitWritten(unit: PayUnit, text: string): boolean {
   return UNIT_WORDS[unit].test(text);
 }
+
+/**
+ * 금액 바로 뒤에 붙여 적은 단위 ('2,250,000원/월', '2,250,000원 (월급)', '3,000만원(연봉)').
+ * 단위 말 뒤에 숫자가 오면 뒤에 오는 다른 금액의 단위다 ('연봉 2,400만원 (월 200만원)'의 '(월 200').
+ */
+const UNIT_AFTER: Record<PayUnit, RegExp> = {
+  시급: /^\s*[/(]\s*(?:시급|시간급|시간당|시간)(?!\s*\d)/,
+  일급: /^\s*[/(]\s*(?:일급|일당|일)(?!\s*\d)/,
+  월급: /^\s*[/(]\s*(?:월급|월)(?!\s*\d)/,
+  연봉: /^\s*[/(]\s*(?:연봉|연간|연|년)(?!\s*\d)/,
+};
+
+const ALL_UNITS = Object.keys(UNIT_WORDS) as PayUnit[];
+
+/** index번째 조각 바로 앞 토막: 앞 조각의 끝(그 조각 뒤에 붙인 단위는 빼고), 없으면 문장 처음부터 이 조각의 첫 글자까지 */
+function stretchBefore(text: string, spans: readonly AmountSpan[], index: number): string {
+  let from = 0;
+  if (index > 0) {
+    const previousEnd = spans[index - 1].end;
+    const after = text.slice(previousEnd);
+    const attached = ALL_UNITS.map((unit) => UNIT_AFTER[unit].exec(after)?.[0].length ?? 0);
+    from = previousEnd + Math.max(...attached);
+  }
+  // 조각의 첫 글자(숫자)까지 넣는다. '월250만원', '연 3,000만원'의 단위 말은 바로 뒤에 숫자가 와야 읽힌다.
+  return text.slice(from, spans[index].start + 1);
+}
+
+/**
+ * index번째 금액 조각의 단위가 그 단위인지. 단위 말은 이 조각 바로 앞 토막(isProbationSpan과 같은 방법)이나
+ * 바로 뒤('원/월', '원(월급)')에서만 찾는다. 문장의 다른 금액 앞에 적힌 단위 말은 이 금액의 단위가 아니다
+ * ('연봉 2,400만원 (월 200만원)'의 2,400만원은 월급이 아니다).
+ * 앞 토막에 단위 말이 하나도 없으면 바로 앞 조각의 단위를 이어 쓴다 ('사원 월 230만원, 대리 250만원'의 250만원은 월급).
+ */
+export function unitWrittenAt(unit: PayUnit, text: string, spans: readonly AmountSpan[], index: number): boolean {
+  if (UNIT_AFTER[unit].test(text.slice(spans[index].end))) return true;
+  for (let at = index; at >= 0; at -= 1) {
+    const before = stretchBefore(text, spans, at);
+    if (UNIT_WORDS[unit].test(before)) return true;
+    if (ALL_UNITS.some((other) => UNIT_WORDS[other].test(before))) return false;
+    if (at > 0) {
+      // 앞 조각 뒤에 붙여 적은 단위('250만원/월, 300만원')도 이어 쓴다.
+      const attached = text.slice(spans[at - 1].end);
+      if (UNIT_AFTER[unit].test(attached)) return true;
+      if (ALL_UNITS.some((other) => UNIT_AFTER[other].test(attached))) return false;
+    }
+  }
+  return false;
+}

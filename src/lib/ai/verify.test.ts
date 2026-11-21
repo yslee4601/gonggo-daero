@@ -877,6 +877,31 @@ describe("원문 일치 검사 — 보수", () => {
     expect(dropped).toEqual([{ text: "급여: 3,000만원", reason: "value-not-in-text", field: "unit" }]);
   });
 
+  it("단위 말이 다른 금액 앞에만 있으면 그 단위를 받지 않는다 ('연봉 2,400만원 (월 200만원)'의 2,400만원을 월급이라고 답한 경우)", () => {
+    const text = "급여: 연봉 2,400만원 (월 200만원)";
+    const { marks, dropped } = verifyPay([candidate("급여", text, "월급", 24_000_000)], { posting: text }, AS_OF);
+
+    expect(marks).toHaveLength(1);
+    expect(marks[0].amount).toBe(24_000_000);
+    expect(marks[0].unit).toBeUndefined();
+    expect(dropped).toEqual([{ text, reason: "value-not-in-text", field: "unit" }]);
+  });
+
+  it("연봉과 월 금액을 금액마다 맞는 단위로 답하면 둘 다 받는다", () => {
+    const text = "급여: 연봉 3,000만원 (월 250만원)";
+    const { marks, dropped } = verifyPay(
+      [candidate("급여", text, "연봉", 30_000_000), candidate("급여", text, "월급", 2_500_000)],
+      { posting: text },
+      AS_OF,
+    );
+
+    expect(marks.map((mark) => [mark.amount, mark.unit])).toEqual([
+      [30_000_000, "연봉"],
+      [2_500_000, "월급"],
+    ]);
+    expect(dropped).toEqual([]);
+  });
+
   it("금액이 있는데 AI가 단위를 비워 두면, 금액만 남긴다 (버린 값은 없다)", () => {
     const { marks, dropped } = verifyPay([candidate("급여", "급여: 3,000만원", "", 30_000_000)], JOB_TEXTS, AS_OF);
 
