@@ -1,0 +1,41 @@
+name: Codex 한국어 리뷰 요청
+
+on:
+  pull_request:
+    types: [opened, reopened, ready_for_review, synchronize]
+
+permissions: {}
+
+concurrency:
+  group: codex-korean-request-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+jobs:
+  request-review:
+    if: >-
+      !github.event.pull_request.draft &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.user.type != 'Bot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      pull-requests: write
+    steps:
+      - name: PR마다 한 번 Codex에 한국어 리뷰 요청
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          endpoint="repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/comments"
+          prior=$(gh api "$endpoint?per_page=100" --paginate --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | contains("<!-- gonggo-codex-ko-request-v1 -->"))) | .id')
+          if [ -n "$prior" ]; then
+            echo "이 PR에는 한국어 리뷰 요청이 이미 있습니다."
+            exit 0
+          fi
+          cat > "$RUNNER_TEMP/codex-ko-request.md" <<'REQUEST'
+          @codex review
+
+          이 PR을 검토하고 요약, 각 지적의 제목과 본문을 모두 한국어(ko-KR)로 작성해 주세요. 파일 경로, 코드 식별자, 오류 원문과 우선순위 표기는 유지해 주세요.
+          <!-- gonggo-codex-ko-request-v1 -->
+          REQUEST
+          gh api --method POST "$endpoint" -F "body=@$RUNNER_TEMP/codex-ko-request.md" --jq .html_url

@@ -56,7 +56,10 @@
 
 ## Code Review Rules
 
-- Codex는 PR 리뷰 요약, 개별 지적의 제목과 본문, 코드 줄에 다는 의견을 모두 쉬운 한국어로 쓴다. 파일 경로, 코드 식별자, 인용한 오류 메시지는 원문 표기를 유지한다.
+### 자동 리뷰 언어 (Korean, ko-KR)
+
+- GitHub에서 자동으로 시작되는 Codex 리뷰와 `@codex review`로 요청한 리뷰 모두 쉬운 한국어로 쓴다. 요약, 각 지적의 제목과 설명, 코드 줄에 다는 의견에 적용한다.
+- Write every review finding title, explanation, and summary in Korean (ko-KR), including automatic reviews with no user comment. Keep file paths, identifiers, quoted errors, and severity labels such as `[P2]` verbatim.
 
 ## 막히면
 
