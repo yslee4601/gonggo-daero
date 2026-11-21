@@ -253,7 +253,7 @@ describe("판정 주소 — 회사 사실 잇기", () => {
 
     expect(response.status).toBe(200);
     const body = await response.json();
-    expect(body.company).toEqual({ status: "candidates", candidates: [{ id: "ganada", name: "가나다전자", detail: `본사 · ${GANADA_ADDRESS} (2026-09-30)` }] });
+    expect(body.company).toEqual({ status: "candidates", candidates: [{ id: "ganada", name: "가나다전자", detail: `본사 · ${GANADA_ADDRESS} (기준일 2026-09-30, 확인일 2026-11-20)` }] });
     expect(officialEvidence(body)).toEqual([]);
     expect(JSON.stringify(body.verdict)).not.toContain(GANADA_ADDRESS);
     expect(body.verdict.code).toBe("NO_EVIDENCE");
@@ -266,7 +266,7 @@ describe("판정 주소 — 회사 사실 잇기", () => {
     );
     const body = await response.json();
 
-    expect(body.company).toEqual({ status: "candidates", candidates: [{ id: "ganada", name: "가나다전자", detail: `본사 · ${GANADA_ADDRESS} (2026-09-30)` }] });
+    expect(body.company).toEqual({ status: "candidates", candidates: [{ id: "ganada", name: "가나다전자", detail: `본사 · ${GANADA_ADDRESS} (기준일 2026-09-30, 확인일 2026-11-20)` }] });
     expect(officialEvidence(body)).toEqual([]);
     expect(body.verdict.code).not.toBe("CONFIRMED");
   });
@@ -281,8 +281,8 @@ describe("판정 주소 — 회사 사실 잇기", () => {
     expect(body.company).toEqual({
       status: "candidates",
       candidates: [
-        { id: "ganada", name: "가나다전자", detail: `본사 · ${GANADA_ADDRESS} (2026-09-30)` },
-        { id: "ramaba", name: "라마바화학", detail: `본사 · ${RAMABA_ADDRESS} (2026-09-30)` },
+        { id: "ganada", name: "가나다전자", detail: `본사 · ${GANADA_ADDRESS} (기준일 2026-09-30, 확인일 2026-11-20)` },
+        { id: "ramaba", name: "라마바화학", detail: `본사 · ${RAMABA_ADDRESS} (기준일 2026-09-30, 확인일 2026-11-20)` },
       ],
     });
     expect(officialEvidence(body)).toEqual([]);
