@@ -1274,6 +1274,20 @@ describe("공고 판정 — 근무지 칸에 여러 줄로 적힌 목록 (실제
   });
 
   it.each([
+    ["경기", "근무지: 경기 성남시 분당구", "근무지: 경기 성남시 분당구", "CONFIRMED"],
+    ["부산", "근무지: 경기 성남시 분당구", "근무지: 경기 성남시 분당구", "CONFLICT"],
+    ["부산", "회사 주소: 경기 성남시 분당구 정자동", "경기 성남시 분당구", "CONFLICT"],
+  ])("한 자리의 요약·상세에 같은 근무지가 반복돼도 제목 지역 %s와 대조한다", async (sido, summary, quote, code) => {
+    const title = `[${sido}] 개발자 채용`;
+    const posting = [title, summary, "모집분야: 개발", "근무지: 경기 성남시 분당구"].join("\n");
+    const { verdict } = await judgePosting(
+      { posting, condition: "location", asOf: AS_OF, facts: [HQ] },
+      { ask: fakeAsk([place("posting", "제목", title, sido, ""), place("posting", "근무지", quote, "경기", "성남시 분당구")]) },
+    );
+    expect(verdict.code).toBe(code);
+  });
+
+  it.each([
     ["모집분야: 개발\n[근무조건]", "[서울] 개발자 채용", "서울", "CONFLICT"],
     ["모집분야: 개발\n[모집요강]", "[경기] 개발자 채용", "경기", "CONFIRMED"],
     ["직무: 백엔드 개발\n모집분야: 신입 공채", "[서울] 개발자 채용", "서울", "CONFLICT"],
@@ -1314,6 +1328,17 @@ describe("공고 판정 — 근무지 칸에 여러 줄로 적힌 목록 (실제
     expect(verdict.code).toBe("CONFIRMED");
   });
 
+  it("공공기관 양식에서 값 한 줄과 상세 주소에 같은 시·도가 나오면 공식 주소와 대조한다", async () => {
+    const detail = "ㆍ근 무 처: 가나다의학원(경기도 성남시 분당구)";
+    const posting = ["[직원채용] 정규직 의사직 상시 모집", "근무지", "경기", "[직무내용]", "ㆍ병리과 업무",
+      "[우대사항]", "ㆍ분자 병리 경력자", "[근무조건]", detail, "[절차]", "1. 서류심사"].join("\n");
+    const { verdict } = await judgePosting(
+      { posting, condition: "location", asOf: AS_OF, facts: [HQ] },
+      { ask: fakeAsk([place("posting", "근무지", "경기", "경기", ""), place("posting", "본문", detail, "경기도", "성남시 분당구")]) },
+    );
+    expect(verdict.code).toBe("CONFIRMED");
+  });
+
   it("빈 줄과 공백만 있는 줄이 끼어도 같은 모집분야의 근무지 두 줄을 비교한다", async () => {
     const first = "근무지: 서울 강남구";
     const second = "근무지: 부산 해운대구";
@@ -1344,12 +1369,36 @@ describe("공고 판정 — 근무지 칸에 여러 줄로 적힌 목록 (실제
     expect(verdict.code).toBe("NO_EVIDENCE");
   });
 
+  it.each([
+    ["[근무조건]", "영업", "NO_EVIDENCE"],
+    ["", "영업", "NO_EVIDENCE"],
+    ["[근무조건]", "개발", "CONFLICT"],
+  ])("직무별 근무지를 아래에 모아 적으면 각 줄에 명시된 모집분야를 따른다 (%s, %s)", async (heading, secondRole, code) => {
+    const posting = ["모집분야: 개발", "담당업무: 웹 개발", "모집분야: 영업", "담당업무: 매장 판매",
+      heading, "개발 근무지: 서울 강남구", `${secondRole} 근무지: 부산 해운대구`].join("\n");
+    const { verdict } = await judgePosting(
+      { posting, condition: "location", asOf: AS_OF },
+      { ask: fakeAsk([place("posting", "근무지", "서울 강남구", "서울", "강남구"), place("posting", "근무지", "부산 해운대구", "부산", "해운대구")]) },
+    );
+    expect(verdict.code).toBe(code);
+  });
+
   it("직무명이 같아도 한 게시본에서만 본사 모집단위를 지정하면 같은 자리인지 묻는다", async () => {
     const first = "근무지: 서울 강남구";
     const second = "근무지: 부산 해운대구";
     const { verdict } = await judgePosting(
       { posting: `직무: 영업\n${first}`, comparison: `모집단위: 본사\n직무: 영업\n${second}`, condition: "location", asOf: AS_OF },
       { ask: fakeAsk([place("posting", "근무지", first, "서울", "강남구"), place("comparison", "근무지", second, "부산", "해운대구")]) },
+    );
+    expect(verdict.code).toBe("NO_EVIDENCE");
+  });
+
+  it("공통 칸의 직무 이름이 두 모집단위에 겹치면 마지막 단위에 배정하지 않는다", async () => {
+    const posting = ["모집단위: 본사", "직무: 영업", "모집단위: 지사", "직무: 영업",
+      "[근무조건]", "영업 근무지: 서울 강남구", "영업 근무지: 부산 해운대구"].join("\n");
+    const { verdict } = await judgePosting(
+      { posting, condition: "location", asOf: AS_OF },
+      { ask: fakeAsk([place("posting", "근무지", "서울 강남구", "서울", "강남구"), place("posting", "근무지", "부산 해운대구", "부산", "해운대구")]) },
     );
     expect(verdict.code).toBe("NO_EVIDENCE");
   });
