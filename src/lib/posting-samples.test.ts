@@ -17,6 +17,10 @@ const cases = [
 ];
 
 describe("실제 공고 발췌에서 판정까지", () => {
+  it("메뉴의 모든 실제 공고에 기본 조건 판정 검증이 있다", () => {
+    expect(postingSamples.map((item) => item.id).sort()).toEqual(cases.map((item) => item.id).sort());
+  });
+
   it.each(cases)("$id 원문 문장으로 $code 판정", async ({ id, code, candidates }) => {
     const sample = postingSamples.find((item) => item.id === id)!;
     const result = await judgePosting(

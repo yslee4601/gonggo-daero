@@ -14,7 +14,7 @@
 | 파두 | SSD Product Enablement의 경력·근무지 | [공식 채용](https://careers.fadu.io/ko/o/165374) |
 | 태준제약 | 8월 임상팀 공고의 제목과 같은 부서의 구분 | [마감 공고](https://only.recruiter.co.kr/app/jobnotice/view?jobnoticeSn=263139&systemKindCode=MRS2) |
 | 피에이치에이 | 레이더 S/W개발의 경력·고용형태·근무지 | [공식 채용](https://phcgroup.career.greetinghr.com/ko/o/243629) |
-| 한국남부발전 | 체험형인턴의 구분·고용형태·근무지 | [JOB-ALIO](https://job.alio.go.kr/recruitview.do?idx=306325) |
+
 
 ## 오픈소스 라이브러리
 

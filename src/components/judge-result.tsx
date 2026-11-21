@@ -6,7 +6,7 @@ import { DemoResults } from "./demo-results";
 import { CompanySheet } from "./company-sheet";
 import type { PostingSample } from "../../data/samples/postings";
 
-/** 회사의 공식 자료(사실)와 대조하는 조건. 지금은 근무지뿐이다. 조건을 더하면 여기서 바꾼다. */
+/** 근무지는 공식 주소, 보수는 E3 연결 후 공시 보수와 대조할 수 있어 회사 선택을 제공한다. */
 const USES_COMPANY_FACTS: Record<Condition, boolean> = {
   entry: false,
   location: true,
@@ -135,7 +135,7 @@ export function JudgeResult({
 
   return (
     <section className="demo-results" aria-labelledby="result-title">
-      <DemoResults verdict={verdict} />
+      <DemoResults verdict={verdict} postingDateLabel="판정일" />
       {notes.aiFailed && <p className="review-note" role="status">AI가 공고를 읽지 못했어요. 입력 화면으로 돌아가면 작성한 글을 그대로 다시 보낼 수 있어요.</p>}
       {error && <p className="field-error" role="alert">{error}</p>}
       {company?.status === "candidates" && (
