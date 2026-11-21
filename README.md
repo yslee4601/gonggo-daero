@@ -39,6 +39,12 @@ npm run build      # 배포용 빌드
 
 판정은 `POST /api/judge`가 합니다. 공고 글(`posting`), 두 번째 게시본(`comparison`, 선택), 조건(`condition`)을 JSON으로 보내면 판정(`verdict`)을 돌려줍니다. 화면의 '판정 보기' 단추가 이 주소를 부릅니다.
 
+## 판정 요청 한도 (S1)
+
+앱은 같은 화면에서 진행 중인 판정을 하나만 허용합니다. 입력을 고쳐도 이미 시작한 요청이 끝날 때까지 기다립니다. 서버는 접속 주소별 분당 20건·시간당 200건, 인스턴스 전체 분당 120건을 넘으면 AI 호출 전에 429를 반환합니다. 화면은 `Retry-After`가 지나면 버튼을 다시 엽니다. 공고 내용은 브라우저의 영구 저장소에 쓰지 않습니다.
+
+인스턴스가 여러 개일 때도 입구에서 제한하려면 프로젝트 소유자가 Vercel의 **Firewall → Configure → New Rule**에서 요청 경로 `/api/judge`, 메서드 `POST`, 동작 **Rate Limit**, IP별 60초당 20회, 초과 시 429로 설정하고 적용할 환경과 기존 규칙을 확인한 뒤 게시합니다. 방화벽 이벤트에서 해당 규칙의 차단을 확인합니다. 앱의 시간당·전체 한도는 계속 인스턴스 단위입니다. 월 비용은 공급자 크레딧 및 자동충전 설정에서도 확인하세요. [Vercel 공식 설정 안내](https://vercel.com/docs/vercel-firewall/vercel-waf/rate-limiting)
+
 ## PR 자동 검사 (P5)
 
 PR의 Checks에서 `Tests`, `Secret scan`, `License inventory`를 확인합니다.

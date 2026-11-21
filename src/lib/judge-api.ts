@@ -47,7 +47,7 @@ export interface JudgeNotes {
 
 export type JudgeOutcome =
   | { ok: true; verdict: Verdict; notes: JudgeNotes }
-  | { ok: false; message: string };
+  | { ok: false; message: string; retryAfterMs?: number };
 
 const AI_FAILED_AGAIN =
   "AI가 공고를 다시 읽지 못했어요. 앞의 판정을 그대로 두었어요. 잠시 뒤 다시 시도해 주세요.";
@@ -88,6 +88,12 @@ export function createLatestOnly() {
 }
 
 const JUDGE_URL = "/api/judge";
+
+function retryDelay(header: string | null): number {
+  if (!header) return 60_000;
+  const wait = /^\d+$/.test(header) ? Number(header) * 1000 : Date.parse(header) - Date.now();
+  return Number.isFinite(wait) ? Math.max(1000, Math.min(wait, 2_147_483_647)) : 60_000;
+}
 
 const SEND_FAILED = "판정 요청을 보내지 못했어요. 인터넷 연결을 확인한 뒤 다시 시도해 주세요.";
 const JUDGE_FAILED = "판정하지 못했어요. 잠시 뒤 다시 시도해 주세요.";
@@ -208,6 +214,7 @@ export async function requestJudgement(
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(45_000),
     });
   } catch {
     return { ok: false, message: SEND_FAILED };
@@ -217,6 +224,9 @@ export async function requestJudgement(
 
   if (!response.ok) {
     const message = isRecord(body) && typeof body.message === "string" ? body.message.trim() : "";
+    if (response.status === 429) {
+      return { ok: false, message: message || "요청 한도에 도달했어요.", retryAfterMs: retryDelay(response.headers.get("retry-after")) };
+    }
     return { ok: false, message: message || JUDGE_FAILED };
   }
   if (!isRecord(body) || !isVerdict(body.verdict)) {
