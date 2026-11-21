@@ -7,7 +7,7 @@
  */
 import type { CompanyFact, Evidence, Verdict } from "@/types";
 import { STAGE_HEADLINE, judgeEmployment, type EmploymentMark } from "@/engine/employment";
-import { judgeEntry } from "@/engine/entry";
+import { judgeEntry, type EntryMark } from "@/engine/entry";
 import { withDirection, withTopic } from "@/engine/korean";
 import { judgeLocation } from "@/engine/location";
 import type { LocationMark } from "@/engine/location";
@@ -101,7 +101,9 @@ function judge(
 ): { verdict: Verdict; dropped: Dropped[] } {
   if (input.condition === "entry") {
     const { marks, dropped } = verifyEntry(candidates, texts, input.asOf);
-    return { verdict: judgeEntry(marks), dropped };
+    const verdict = judgeEntry(marks);
+    // 서로 다른 표기가 있어도(②), 모집단위마다 요건이 다른 것이면 ④다.
+    return { verdict: verdict.code === "CONFLICT" ? entryWithinUnits(marks, texts, verdict) : verdict, dropped };
   }
   if (input.condition === "employment") {
     const { marks, dropped } = verifyEmployment(candidates, texts, input.asOf);
@@ -358,7 +360,7 @@ const EMPLOYMENT_UNITS_QUESTION = "제가 지원하는 모집단위의 고용형
  * '정규직이 나머지 모든 모집단위와 어긋난다'는 틀린 ②가 나온다 (실제 AI 호출에서 찾음. 11-22).
  */
 /**
- * 표기(stated)를 그것이 적힌 모집단위마다 묶는다.
+ * 표기(stated)를 그것이 적힌 모집단위마다 묶는다. 고용형태와 신입 조건이 함께 쓴다.
  * - byUnit: 모집단위마다 그 안에 적힌 표기. 같은 줄이 여러 모집단위에 똑같이 적혀 있으면 그 모두에 들어간다.
  * - outside: 제목과 모집단위 밖의 문장.
  * all은 AI가 옮긴 표기 전부다(값이 '표기없음'인 것도). 제목 줄을 알아보는 데 쓴다. valueColumn은 표에서 값이 적힌 열의 이름이다.
@@ -394,6 +396,45 @@ function marksByUnit<Mark extends PostingMark>(
     for (const unit of units) byUnit.set(unit, [...(byUnit.get(unit) ?? []), mark]);
   }
   return { byUnit, outside };
+}
+
+const ENTRY_UNITS_REASON =
+  "신입이 지원할 수 있는지가 모집단위마다 다르게 적혀 있습니다. 지원할 모집단위의 지원자격을 확인해 주세요.";
+const ENTRY_UNITS_QUESTION = "제가 지원하는 모집단위는 신입도 지원할 수 있나요?";
+/** 표의 머리 칸 가운데 지원자격·경력 열을 알리는 이름 ('지원자격', '응시자격', '자격요건', '경력'). 띄어쓰기를 뺀 글자로 견준다. */
+const ENTRY_COLUMN = /자격$|요건$|^경력/;
+
+/**
+ * 신입 조건의 표기도 같은 모집단위의 것끼리만 견준다 (모집단위 원칙. 근무지·고용형태와 같다).
+ * 엔진이 표기끼리 견주어 ②를 냈을 때 부른다.
+ * - '모집분야: 영업' 아래의 '신입 지원 가능'과 '모집분야: 물류' 아래의 '경력 2년 이상'은 자리마다 요건이 다른 것이지
+ *   공고가 말을 바꾼 것이 아니다. ④로 두고 지원할 모집단위의 요건을 묻는다.
+ * - 한 모집단위 안의 표기끼리 어긋나면 그 표기들만 근거로 ②를 낸다.
+ * - 제목이나 '채용구분: 신입'처럼 모집단위 밖에 적힌 표기가 모든 모집단위와 어긋나면 엔진의 ②를 그대로 낸다.
+ * - 이름이 붙은 모집단위가 없거나 하나뿐이면 엔진의 ②를 그대로 둔다
+ *   (직급마다 경력을 요구하는 줄을 모집단위 표제 없이 적은 공고는 전과 같다).
+ */
+function entryWithinUnits(marks: EntryMark[], texts: SourceTexts, verdict: Verdict): Verdict {
+  const stated = marks.filter((mark) => mark.value !== "표기없음");
+  const { byUnit, outside } = marksByUnit(stated, marks, texts, ENTRY_COLUMN);
+  const named = [...byUnit.keys()];
+  if (named.length < 2) return verdict;
+  for (const unit of named) {
+    const within = judgeEntry(byUnit.get(unit) ?? []);
+    if (within.code === "CONFLICT") return within;
+  }
+  if (outside.length > 0 && named.every((unit) => judgeEntry([...outside, ...(byUnit.get(unit) ?? [])]).code === "CONFLICT")) {
+    return verdict;
+  }
+  return {
+    condition: "entry",
+    code: "NO_EVIDENCE",
+    headline: "지원할 모집단위의 신입 지원 여부를 확인해야 해요",
+    reason: ENTRY_UNITS_REASON,
+    evidence: stated.map(postingEvidence),
+    questions: [ENTRY_UNITS_QUESTION],
+    aiWritten: [],
+  };
 }
 
 /**
