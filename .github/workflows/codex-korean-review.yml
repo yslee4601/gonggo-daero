@@ -13,7 +13,7 @@ jobs:
       !github.event.comment.in_reply_to_id &&
       !github.event.pull_request.draft &&
       github.event.pull_request.head.repo.full_name == github.repository &&
-      github.event.comment.commit_id == github.event.pull_request.head.sha
+      github.event.comment.original_commit_id == github.event.pull_request.head.sha
     runs-on: ubuntu-latest
     timeout-minutes: 3
     permissions:
