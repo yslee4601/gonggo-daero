@@ -8,6 +8,7 @@ const UA = "Mozilla/5.0 (X11; Linux x86_64) research-fetch";
 const USED = new Set(["306325", "305561", "304439"]); // 개발에 쓴 공고는 뺀다
 const LABELS = ["표준직무(NCS)", "학력정보", "근무분야", "채용구분", "고용형태", "대체인력여부", "근무지", "급여정보", "채용인원", "우대조건", "채용기간", "등록일"];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const CONTACT_LABEL = /^(담당자|문의처|문의|연락처)\s*[:：]?$/;
 const PRIVATE = /\d{2,4}[-.)\s]\d{3,4}[-.\s]\d{4}|[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}|담당자|문의처|문의\s*:|연락처/;
 
 function textLines(html) {
@@ -70,7 +71,8 @@ for (const idx of ids) {
     if (fields[label]) body.push(label, fields[label]);
   }
   if (qual.length > 0) body.push("응시자격", ...qual);
-  const kept = body.filter((line) => !PRIVATE.test(line));
+  // 전화번호·이메일·담당자가 적힌 줄은 뺀다. '담당자', '문의처'처럼 칸 이름만 있는 줄이면 이름이 다음 줄에 올 수 있어 다음 줄도 뺀다.
+  const kept = body.filter((line, index) => !PRIVATE.test(line) && !(index > 0 && CONTACT_LABEL.test(body[index - 1])));
   const n = String(index.length + 1).padStart(2, "0");
   writeFileSync(`${OUT}/${n}-${idx}.txt`, kept.join("\n") + "\n");
   index.push({ n, idx, org, title, url: `https://job.alio.go.kr/recruitview.do?idx=${idx}`, collectedOn: "2026-11-21", period: fields["채용기간"] ?? "", registeredOn: fields["등록일"] ?? "",
