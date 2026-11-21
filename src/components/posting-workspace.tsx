@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { DemoPicker, DemoResults } from "./demo-results";
+import { DemoResults } from "./demo-results";
 import { JudgeResult } from "./judge-result";
 import { CompanySheet } from "./company-sheet";
 import { postingSamples } from "../../data/samples/postings";
@@ -12,7 +12,7 @@ import {
   type JudgeDraft,
   type JudgeOutcome,
 } from "@/lib/judge-api";
-import type { Condition, VerdictCode } from "@/types";
+import type { Condition } from "@/types";
 import { conditions, demoScenarios, examples, views, type View } from "./posting-options";
 
 type Draft = { posting: string; comparison: string; condition: Condition | null };
@@ -32,8 +32,8 @@ function focusAfterRender(id: string) {
 function ViewPicker({ selected, onChange }: { selected: View; onChange: (view: View) => void }) {
   return (
     <fieldset className="view-picker">
-      <legend className="sr-only">화면 시안</legend>
-      <span className="view-caption" aria-hidden="true">화면 시안</span>
+      <legend className="sr-only">입력 방식</legend>
+      <span className="view-caption" aria-hidden="true">입력 방식</span>
       <div className="view-options">
         {views.map((view) => (
           <label key={view.id} className="view-option">
@@ -50,6 +50,27 @@ function ViewPicker({ selected, onChange }: { selected: View; onChange: (view: V
         ))}
       </div>
     </fieldset>
+  );
+}
+
+function ResultConditions({ selected, availableConditions, judging, disabled, onSelect }: {
+  selected: Condition;
+  availableConditions: readonly (typeof conditions)[number][];
+  judging: boolean;
+  disabled: boolean;
+  onSelect: (condition: Condition) => void;
+}) {
+  return (
+    <div className="condition-tabs" role="group" aria-label="확인할 조건" aria-busy={judging}>
+      <span aria-hidden="true">확인할 조건</span>
+      {availableConditions.map((item) => (
+        <button key={item.id} type="button" aria-pressed={selected === item.id}
+          disabled={disabled} onClick={() => onSelect(item.id)}>
+          {item.title}
+        </button>
+      ))}
+      {judging && <span role="status">판정하는 중…</span>}
+    </div>
   );
 }
 
@@ -257,11 +278,11 @@ export function PostingWorkspace() {
   }, [retryAt]);
   const retryNotice = retryAt ? `요청 한도에 도달했어요. ${new Date(retryAt).toLocaleTimeString("ko-KR")}부터 다시 시도할 수 있어요.` : undefined;
   const [judged, setJudged] = useState<Judged | null>(null);
-  // 회사를 고르기 전에 받은 결과. '회사 다시 고르기'는 서버를 다시 부르지 않고 이 결과로 돌아간다.
-  const [beforeChoice, setBeforeChoice] = useState<Judged | null>(null);
+  // 현재 공고에서 확인한 결과만 보관한다. 회사 선택 전후는 공식 자료가 다르므로 따로 저장한다.
+  const resultCache = useRef(new Map<string, Judged>());
   // 결과 화면에서 회사를 골라 다시 받지 못했을 때의 안내. 결과 화면은 지우지 않고 그 안에 보여 준다.
   const [resultIssue, setResultIssue] = useState<string>();
-  const [scenarioId, setScenarioId] = useState<VerdictCode | null>(null);
+  const [scenario, setScenario] = useState<(typeof demoScenarios)[number] | null>(demoScenarios[0]);
   // 판정을 기다리는 동안 입력이나 화면이 바뀌면, 늦게 온 답은 지금 화면의 것이 아니므로 버린다.
   const [pending] = useState(createLatestOnly);
 
@@ -272,7 +293,7 @@ export function PostingWorkspace() {
 
   const selectedView = views.find((option) => option.id === view) ?? views[0];
   const conditionTitle = conditions.find((option) => option.id === draft.condition)?.title;
-  const scenario = demoScenarios.find((item) => item.code === scenarioId);
+  const example = examples.find((item) => item.id === scenario?.exampleId);
   const currentExample = examples.find((example) =>
     example.posting === draft.posting && (example.comparison ?? "") === draft.comparison
   );
@@ -287,9 +308,9 @@ export function PostingWorkspace() {
     dropPending();
     setView(next);
     setJudged(null);
-    setBeforeChoice(null);
+    resultCache.current.clear();
     setResultIssue(undefined);
-    setScenarioId(null);
+    setScenario(null);
     setIssues({});
     if (draft.comparison.trim()) setComparisonOpen(true);
   }
@@ -343,10 +364,17 @@ export function PostingWorkspace() {
     }
     setIssues({});
     if (draftScenario) {
-      openDemo(draftScenario.code);
+      openDemo(draftScenario);
       return;
     }
     if (draft.condition) void judge({ ...draft, condition: draft.condition });
+  }
+
+  function showResult(next: Judged) {
+    setJudged(next);
+    setDraft((current) => ({ ...current, condition: next.input.condition }));
+    setResultIssue(undefined);
+    focusAfterRender("result-title");
   }
 
   /**
@@ -354,7 +382,16 @@ export function PostingWorkspace() {
    * 실패 안내는 입력 화면에서 불렀으면 단추 위에, 결과 화면에서 불렀으면(회사 고르기) 결과 화면 안에 보여 준다.
    */
   async function judge(input: JudgeDraft, from: "form" | "result" = "form") {
-    if (inFlight.current || retryAt > Date.now()) return;
+    if (inFlight.current) return;
+    const cacheKey = input.condition + ":" + (input.companyId ?? "");
+    if (from === "result") {
+      const previous = resultCache.current.get(cacheKey);
+      if (previous) {
+        showResult(previous);
+        return;
+      }
+    }
+    if (retryAt > Date.now()) return;
     inFlight.current = true;
     const ticket = pending.start();
     setJudging(true);
@@ -380,47 +417,47 @@ export function PostingWorkspace() {
       setIssues({ submit: outcome.message });
       return;
     }
-    if (from === "form") setBeforeChoice(null);
-    setJudged({ ...outcome, input });
-    focusAfterRender("result-title");
+    if (from === "form") resultCache.current.clear();
+    const next = { ...outcome, input };
+    if (!outcome.notes.aiFailed) resultCache.current.set(cacheKey, next);
+    showResult(next);
   }
 
-  /**
-   * 결과 화면에서 회사를 고르면 같은 입력에 그 회사만 더해 다시 판정한다.
-   * '회사 다시 고르기'(undefined)는 서버를 다시 부르지 않고, 고르기 전에 받은 결과로 돌아간다.
-   * 후보는 그 결과에 이미 들어 있고, 다시 부르면 AI가 문장을 다시 뽑아 처음과 다른 판정이 보일 수 있다.
-   */
   function chooseCompany(companyId: string | undefined) {
-    if (!judged) return;
-    if (companyId === undefined) {
-      if (!beforeChoice) return;
-      dropPending();
-      setResultIssue(undefined);
-      setJudged(beforeChoice);
-      focusAfterRender("result-title");
-      return;
-    }
-    if (judged.notes.company.status === "candidates") setBeforeChoice(judged);
-    void judge({ ...judged.input, companyId }, "result");
+    if (judged) void judge({ ...judged.input, companyId }, "result");
   }
 
-  function openDemo(id: VerdictCode) {
+  function openDemo(next: (typeof demoScenarios)[number]) {
     dropPending();
-    setScenarioId(id);
+    setScenario(next);
     focusAfterRender("demo-title");
   }
 
   function returnToForm() {
     // 회사를 골라 다시 받던 판정이 늦게 와서 결과 화면을 다시 띄우지 않게 버린다. 고른 회사도 잊는다.
     dropPending();
-    setScenarioId(null);
+    setScenario(null);
     setJudged(null);
-    setBeforeChoice(null);
+    resultCache.current.clear();
     setResultIssue(undefined);
     focusAfterRender(guided && step === 2 ? "condition-title" : "posting");
   }
 
-  const showingResult = Boolean(scenario) || Boolean(judged);
+  const result = scenario ?? judged?.verdict;
+  const showingResult = Boolean(result);
+  const postingTitle = example?.posting.split("\n")[0] ?? sample?.title ?? "내가 입력한 공고";
+  const availableConditions = scenario
+    ? conditions.filter((item) => demoScenarios.some((demo) => demo.exampleId === scenario.exampleId && demo.condition === item.id))
+    : conditions;
+
+  function selectCondition(condition: Condition) {
+    if (scenario) {
+      const next = demoScenarios.find((item) => item.exampleId === scenario.exampleId && item.condition === condition);
+      if (next) setScenario(next);
+    } else if (judged && condition !== judged.input.condition) {
+      void judge({ ...judged.input, condition }, "result");
+    }
+  }
 
   return (
     <div className="app-shell" data-view={view}>
@@ -429,31 +466,39 @@ export function PostingWorkspace() {
           <div className="wordmark">
             <span className="brand-mark" aria-hidden="true"><span /></span>
             공고대로
+            <span className="brand-context">{showingResult ? "공고 한눈에" : "공고 입력"}</span>
           </div>
-          <ViewPicker selected={view} onChange={changeView} />
+          <nav className="header-actions" aria-label="공고 탐색">
+            {scenario && <label className="example-select">연습용 공고
+              <select aria-label="연습용 공고 선택" value={scenario.exampleId} onChange={(event) => {
+                const next = demoScenarios.find((item) => item.exampleId === event.target.value);
+                if (next) openDemo(next);
+              }}>
+                {examples.map((item) => <option key={item.id} value={item.id}>{item.posting.split("\n")[0]}</option>)}
+              </select>
+            </label>}
+            {showingResult
+              ? <button className="header-action" type="button" onClick={returnToForm}>{judged ? "입력 화면으로" : "내 공고 입력"}</button>
+              : <button className="header-action" type="button" onClick={() => openDemo(demoScenarios[0])}>예시 결과 보기</button>}
+          </nav>
         </div>
       </header>
 
       <main className="page-width main-content">
         <div className="page-intro">
           <div>
+            {showingResult && <p className="posting-caption">{postingTitle}</p>}
             <h1 id={scenario ? "demo-title" : judged ? "result-title" : undefined}
               tabIndex={showingResult ? -1 : undefined}>
-              {scenario ? "판정 결과 예시" : judged ? "판정 결과" : selectedView.title}
+              {showingResult ? "공고 한눈에" : selectedView.title}
             </h1>
-            <p>
-              {scenario ? "연습용으로 만든 공고와 근거 자료"
-                : judged ? "붙여넣은 공고에서 찾은 문장과 판정"
-                : selectedView.description}
-            </p>
+            {!showingResult && <p>{selectedView.description}</p>}
           </div>
-          {showingResult ? (
-            <button className="secondary-button" type="button" onClick={returnToForm}>입력 화면으로</button>
-          ) : (
-            <button className="secondary-button" type="button" onClick={() => openDemo("CONFLICT")}>
-              예시 결과 보기
-            </button>
-          )}
+          {result ? (
+            <ResultConditions selected={result.condition} availableConditions={availableConditions}
+              judging={!scenario && judging} disabled={!scenario && (judging || Boolean(retryAt))}
+              onSelect={selectCondition} />
+          ) : <ViewPicker selected={view} onChange={changeView} />}
         </div>
 
         <div className="workspace">
@@ -461,10 +506,8 @@ export function PostingWorkspace() {
 
           {scenario ? (
             <section className="demo-results" aria-labelledby="demo-title">
-              <DemoPicker selected={scenario.code} onChange={setScenarioId} />
-              <DemoResults key={scenario.code} verdict={scenario}
-                subtitle={examples.find((example) => example.id === scenario.exampleId)?.title} />
-              <CompanySheet verdict={scenario} title="연습용 가상 공고" postingDateLabel="예시 공고 기준일" />
+              <DemoResults key={scenario.exampleId + scenario.condition} verdict={scenario} />
+              <CompanySheet key={scenario.exampleId} verdict={scenario} title={postingTitle} postingDateLabel="예시 공고 기준일" practice />
             </section>
           ) : judged ? (
             <JudgeResult

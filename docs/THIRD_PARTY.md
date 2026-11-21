@@ -99,6 +99,10 @@ Linux 전용 sharp 패키지는 프로젝트 의존성을 바꾸지 않고 검�
 
 허가 조건은 각 공식 저장소의 LICENSE로 확인했다. 쓰는 법은 [CLAUDE_REVIEW.md](CLAUDE_REVIEW.md)에 있다.
 
+## 웹 글꼴
+
+[Pretendard 1.3.9](https://github.com/orioncactus/pretendard/releases/tag/v1.3.9)의 가변 WOFF2를 화면에 사용한다. SIL Open Font License 1.1이며, [저작권 표시와 허가 전문](../public/fonts/LICENSE-Pretendard.txt)을 함께 배포한다.
+
 ## AI 모델·개발 도구
 
 어떤 AI를 어디에 썼는지는 [AI_USAGE_LOG.md](AI_USAGE_LOG.md)에 적습니다.

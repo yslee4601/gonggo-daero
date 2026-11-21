@@ -180,10 +180,10 @@ const CHOICE_TEXT =
   "공고 글에 아래 회사 이름이 보여요. 맞는 회사를 고르면 그 회사의 공식 자료와 대조해요. 지금 판정은 공식 자료 없이 낸 것이에요.";
 const choose = () => {};
 
-/** 회사 고르기에 쓰는 단추 태그만 뽑는다 (판정 카드의 '질문 복사' 단추는 뺀다). */
+/** 후보 선택과 다시 고르기 영역 안의 단추만 검사한다. */
 function buttons(html: string): string[] {
-  const choices = html.split('<article class="company-sheet"')[0];
-  return (choices.match(/<button[^>]*>[^<]*<\/button>/g) ?? []).filter((tag) => !tag.includes("질문 복사"));
+  const companyControls = html.match(/<section class="demo-surface company-choice"[\s\S]*?<\/section>|<div class="review-note">[\s\S]*?<\/div>/g) ?? [];
+  return companyControls.join("").match(/<button\b[^>]*>[\s\S]*?<\/button>/g) ?? [];
 }
 
 describe("판정 결과 화면 — 회사 고르기", () => {

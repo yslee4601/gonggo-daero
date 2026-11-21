@@ -1,3 +1,6 @@
+"use client";
+
+import { useId, useState } from "react";
 import type { Condition, Verdict, VerdictCode } from "@/types";
 import { conditions } from "./posting-options";
 import type { PostingSample } from "../../data/samples/postings";
@@ -22,9 +25,11 @@ function excerpt(text: string, limit: number) {
   return chars.length > limit ? chars.slice(0, limit).join("") + "…" : text;
 }
 
-export function CompanySheet({ verdict, title, source, postingDateLabel = "판정일" }: {
-  verdict: Verdict; title: string; source?: PostingSample; postingDateLabel?: string;
+export function CompanySheet({ verdict, title, source, practice = false, postingDateLabel = "판정일" }: {
+  verdict: Verdict; title: string; source?: PostingSample; practice?: boolean; postingDateLabel?: string;
 }) {
+  const [expanded, setExpanded] = useState(false);
+  const sheetId = useId();
   const condition = conditions.find((item) => item.id === verdict.condition)?.title;
   const questions = [...new Set([...verdict.questions, followUp[verdict.condition],
     "공고에 적힌 조건은 어느 시점에 최종 확정되나요?",
@@ -37,34 +42,41 @@ export function CompanySheet({ verdict, title, source, postingDateLabel = "판�
     : [...new Set([posting, reference, ...verdict.evidence])].filter((item) => item !== undefined).slice(0, 2);
 
   return (
-    <article className="company-sheet" aria-labelledby="sheet-heading">
-      <header className="sheet-heading">
-        <div><p>공고대로 · 회사 이력서</p><h2 id="sheet-heading">{title}</h2></div>
-        <button type="button" className="secondary-button" onClick={() => window.print()}>인쇄 · PDF 저장</button>
-      </header>
-      <p className="sheet-condition">확인한 조건 · {condition}</p>
-      {source && <p className="sheet-source"><a href={source.url} target="_blank" rel="noreferrer">기준 공고 원문</a> · 부분 발췌 · 수집일 {source.collectedOn} · {source.status}</p>}
-      <dl className="sheet-findings">
-        {Object.entries(sections).map(([code, label]) => (
-          <div key={code} data-current={verdict.code === code}>
-            <dt>{label}</dt>
-            <dd>{verdict.code === code && verdict.headline && <strong className="sheet-headline">{verdict.headline}</strong>}
-              {verdict.code === code ? excerpt(verdict.reason, 240) : "이번 판정 해당 없음"}
-              {verdict.code === code && verdict.aiWritten.includes("reason") && <small>AI가 만든 설명</small>}
-            </dd>
-          </div>
-        ))}
-      </dl>
-      <h3>대표 근거 {evidence.length > 0 && <small>{evidence.length} / {verdict.evidence.length}건</small>}</h3>
-      {evidence.length ? <ul className="sheet-evidence">{evidence.map((item, i) => <li key={i}>
-        <blockquote>{verdict.code === "CONFLICT" ? item.text : excerpt(item.text, 110)}</blockquote>
-        <p>{item.sourceUrl && /^https?:\/\//i.test(item.sourceUrl)
-          ? <a href={item.sourceUrl} target="_blank" rel="noreferrer">{excerpt(item.sourceName, 65)}</a>
-          : excerpt(item.sourceName, 65)} · {item.kind === "posting" ? postingDateLabel : "자료 기준일"} {item.asOf}</p>
-      </li>)}</ul> : <p>이 조건에 쓸 수 있는 근거를 찾지 못했어요.</p>}
-      <h3>부스에서 물어볼 질문</h3>
-      {verdict.aiWritten.includes("questions") && <small>AI가 만든 설명 포함</small>}
-      <ol className="sheet-questions">{questions.map((q) => <li key={q}>{excerpt(q, 145)}</li>)}</ol>
-    </article>
+    <>
+      <div className="sheet-tools">
+        <span>{practice ? "연습용 공고" : "판정한 공고"} · {title}</span>
+        <button type="button" className="text-action" aria-expanded={expanded} aria-controls={sheetId}
+          onClick={() => setExpanded(!expanded)}>회사 이력서 한 장 <span aria-hidden="true">{expanded ? "↑" : "↓"}</span></button>
+      </div>
+      <article id={sheetId} className="company-sheet" data-expanded={expanded} aria-labelledby="sheet-heading">
+        <header className="sheet-heading">
+          <div><p>공고대로 · 회사 이력서</p><h2 id="sheet-heading">{title}</h2></div>
+          <button type="button" className="secondary-button" onClick={() => window.print()}>인쇄 · PDF 저장</button>
+        </header>
+        <p className="sheet-condition">확인한 조건 · {condition}</p>
+        {source && <p className="sheet-source"><a href={source.url} target="_blank" rel="noreferrer">기준 공고 원문</a> · 부분 발췌 · 수집일 {source.collectedOn} · {source.status}</p>}
+        <dl className="sheet-findings">
+          {Object.entries(sections).map(([code, label]) => (
+            <div key={code} data-current={verdict.code === code}>
+              <dt>{label}</dt>
+              <dd>{verdict.code === code && verdict.headline && <strong className="sheet-headline">{verdict.headline}</strong>}
+                {verdict.code === code ? excerpt(verdict.reason, 240) : "이번 판정 해당 없음"}
+                {verdict.code === code && verdict.aiWritten.includes("reason") && <small>AI가 만든 설명</small>}
+              </dd>
+            </div>
+          ))}
+        </dl>
+        <h3>대표 근거 {evidence.length > 0 && <small>{evidence.length} / {verdict.evidence.length}건</small>}</h3>
+        {evidence.length ? <ul className="sheet-evidence">{evidence.map((item, i) => <li key={i}>
+          <blockquote>{verdict.code === "CONFLICT" ? item.text : excerpt(item.text, 110)}</blockquote>
+          <p>{item.sourceUrl && /^https?:\/\//i.test(item.sourceUrl)
+            ? <a href={item.sourceUrl} target="_blank" rel="noreferrer">{excerpt(item.sourceName, 65)}</a>
+            : excerpt(item.sourceName, 65)} · {item.kind === "posting" ? postingDateLabel : "자료 기준일"} {item.asOf}</p>
+        </li>)}</ul> : <p>이 조건에 쓸 수 있는 근거를 찾지 못했어요.</p>}
+        <h3>부스에서 물어볼 질문</h3>
+        {verdict.aiWritten.includes("questions") && <small>AI가 만든 설명 포함</small>}
+        <ol className="sheet-questions">{questions.map((q) => <li key={q}>{excerpt(q, 145)}</li>)}</ol>
+      </article>
+    </>
   );
 }
