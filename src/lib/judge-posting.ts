@@ -567,12 +567,21 @@ function sidoMentions(text: string): SidoMention[] {
 }
 
 /**
- * 이 표기가 적힌 원문의 줄 전체 (모르면 AI가 옮긴 글).
+ * 이 표기가 든 원문의 문장 전체 (모르면 AI가 옮긴 글).
  * AI가 옮긴 글은 원문에 글자 그대로 있으면 받으므로, '근무지: 서울, 부산, 대구' 줄에서 '근무지: 서울, 부산'까지만 옮길 수 있다.
- * '이 문장에 다른 지역도 적혀 있는지'를 보는 검사는 줄 전체에서 찾아야 줄의 뒷부분을 놓치지 않는다 (검토에서 찾음. 11-22).
+ * '이 문장에 다른 지역도 적혀 있는지'를 보는 검사는 문장 끝까지 찾아야 뒷부분을 놓치지 않는다 (검토에서 찾음. 11-22).
+ * 줄 전체가 아니라 옮긴 글이 든 문장만 본다. 한 줄에 '교육은 서울 …에서 진행합니다. 이후 부산 …에서 근무합니다.'처럼
+ * 두 문장이 있고 AI가 뒤 문장만 옮겼으면, 앞 문장의 교육 장소까지 세지 않는다.
  */
 function lineOf(mark: LocationMark): string {
-  return "sourceLine" in mark && typeof mark.sourceLine === "string" ? mark.sourceLine : mark.text;
+  const line = "sourceLine" in mark && typeof mark.sourceLine === "string" ? mark.sourceLine : mark.text;
+  const at = line.indexOf(mark.text);
+  if (at === -1) return line;
+  // 문장의 끝: 마침표·물음표·느낌표 뒤에 띄어쓰기가 오는 자리
+  const ends = [...line.matchAll(/[.!?]\s+/g)].map((match) => match.index + match[0].length);
+  const start = Math.max(0, ...ends.filter((end) => end <= at));
+  const stop = ends.find((end) => end >= at + mark.text.length) ?? line.length;
+  return line.slice(start, stop).trim();
 }
 
 /** 근무지 문장 가운데 시·도 이름이 둘 이상 적힌 첫 문장의 시·도 이름들. 없으면 undefined. */

@@ -1538,6 +1538,28 @@ describe("공고 판정 — AI가 근무지 줄의 앞부분만 옮긴 경우 (�
     expect(verdict.reason).toContain("시·군·구 이름이 여러 개 적혀 있습니다(강남구, 송파구)");
   });
 
+  it("한 줄에 두 문장이 있고 AI가 근무지 문장만 옮겼으면, 앞 문장의 교육 장소는 세지 않는다 (① · 실제 AI 호출에서 찾음)", async () => {
+    // 줄 전체에서 찾으면 '교육은 서울 강남구 교육센터에서 진행합니다.'의 서울까지 세어 ④가 된다. 옮긴 글이 든 문장에서만 찾는다.
+    const BUSAN_HQ: CompanyFact = { ...HQ, value: "부산광역시 남구 ○○로 40" };
+    const verdict = await judgeWith(
+      ["체험형 인턴 채용", "교육은 서울 강남구 교육센터에서 진행합니다. 이후 부산 남구 본사에서 근무합니다."],
+      [place("본문", "이후 부산 남구 본사에서 근무합니다.", "부산", "남구")],
+      [BUSAN_HQ],
+    );
+
+    expect(verdict.code).toBe("CONFIRMED");
+  });
+
+  it("번호를 붙인 줄('1. 근무지: 서울, 부산, 대구')에서 앞부분만 옮겨도 문장 끝까지 본다 (④)", async () => {
+    const head = "[대구] 영업관리 채용";
+    const verdict = await judgeWith(
+      [head, "1. 근무지: 서울, 부산, 대구"],
+      [place("제목", head, "대구"), place("근무지", "근무지: 서울, 부산", "서울"), place("근무지", "근무지: 서울, 부산", "부산")],
+    );
+
+    expect(verdict.code).toBe("NO_EVIDENCE");
+  });
+
   it("줄 전체를 옮긴 한 곳짜리 근무지는 전과 같이 공식 주소로 ①이다", async () => {
     const verdict = await judgeWith(
       ["생산직 모집", "근무지: 서울 강남구 테헤란로 1", "복리후생: 부산 해운대 휴양소 운영"],
