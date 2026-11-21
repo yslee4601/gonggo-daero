@@ -30,3 +30,13 @@ export function withDirection(word: string): string {
 export function withObject(word: string): string {
   return word + (lastFinal(word) === 0 ? "를" : "을");
 }
+
+/** "인턴" → "인턴과", "그 밖의 형태" → "그 밖의 형태와" */
+export function withAnd(word: string): string {
+  return word + (lastFinal(word) === 0 ? "와" : "과");
+}
+
+/** "비정규직" → "비정규직이", "그 밖의 형태" → "그 밖의 형태가" */
+export function withSubject(word: string): string {
+  return word + (lastFinal(word) === 0 ? "가" : "이");
+}

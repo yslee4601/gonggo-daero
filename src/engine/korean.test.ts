@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { withDirection, withObject, withTopic } from "./korean";
+import { withAnd, withDirection, withObject, withSubject, withTopic } from "./korean";
 
 describe("조사 붙이기", () => {
   it.each([
@@ -36,5 +36,22 @@ describe("조사 붙이기", () => {
     ["정규직·그 밖의 형태", "정규직·그 밖의 형태를"],
   ])("%s 뒤에는 받침에 맞춰 을/를을 붙인다", (word, expected) => {
     expect(withObject(word)).toBe(expected);
+  });
+});
+
+describe("조사 붙이기 — 과/와, 이/가", () => {
+  it.each([
+    ["인턴", "인턴과"],
+    ["계약직", "계약직과"],
+    ["그 밖의 형태", "그 밖의 형태와"],
+  ])("%s → %s", (word, expected) => {
+    expect(withAnd(word)).toBe(expected);
+  });
+
+  it.each([
+    ["비정규직", "비정규직이"],
+    ["그 밖의 형태", "그 밖의 형태가"],
+  ])("%s → %s", (word, expected) => {
+    expect(withSubject(word)).toBe(expected);
   });
 });

@@ -1,12 +1,13 @@
 import type { Verdict } from "@/types";
-import { withDirection, withObject, withTopic } from "./korean";
+import { withAnd, withDirection, withObject, withSubject, withTopic } from "./korean";
 import { postingEvidence, type PostingMark } from "./marks";
 
 /**
  * 고용형태 표기를 정리한 값 (기준 문서 4-2 C).
+ * "비정규직"은 형태를 '비정규직'이라고만 적은 경우다 (공공기관 채용정보의 고용형태 칸에 자주 나온다).
  * "기타"는 무기계약직, 파견, 프리랜서, 아르바이트처럼 그 밖에 적힌 형태다.
  */
-export type EmploymentValue = "정규직" | "계약직" | "인턴" | "기타" | "표기없음";
+export type EmploymentValue = "정규직" | "계약직" | "인턴" | "비정규직" | "기타" | "표기없음";
 
 /** 공고에서 뽑은 고용형태 문장 하나. where 예: "제목", "고용형태", "본문", "두 번째 게시본 고용형태" */
 export interface EmploymentMark extends PostingMark {
@@ -24,6 +25,7 @@ const LABELS: Record<EmploymentValue, string> = {
   정규직: "정규직",
   계약직: "계약직",
   인턴: "인턴",
+  비정규직: "비정규직",
   기타: "그 밖의 형태",
   표기없음: "표기 없음",
 };
@@ -39,17 +41,27 @@ const CONVERSION_CONFLICT_QUESTION =
   "공고에 정규직 전환이 없다는 문장과 전환할 수 있다는 문장이 함께 있는데, 어느 쪽이 맞나요?";
 
 /**
- * 한 공고 안에 함께 적혀 있어도 서로 어긋나지 않는 두 표기.
- * 서로 다른 문장의 '인턴'과 '계약직'은 같은 자리를 설명하는 표기로 보고 불일치로 알리지 않는다
- * (실제 공공기관 공고 요약에 '고용형태: 청년인턴(체험형)'과 '근무분야: 계약직'이 함께 나온다).
+ * 한 공고 안에 함께 적혀 있어도 서로 어긋나지 않는 표기.
+ * 서로 다른 문장의 '인턴', '계약직', '비정규직'은 같은 자리를 설명하는 표기로 보고 불일치로 알리지 않는다
+ * (실제 공공기관 공고 요약에 '고용형태: 청년인턴(체험형)'과 '근무분야: 계약직'이, 또 제목의 '기간제'와
+ * '고용형태: 비정규직'이 함께 나온다).
  * '인턴은 계약직의 한 가지'라고 일반화하지 않는다. 인턴만 적힌 공고에 계약 기간이나 전환을 덧붙이지 않는다.
  */
-const FIXED_TERM: readonly EmploymentValue[] = ["인턴", "계약직"];
+const NON_REGULAR: readonly EmploymentValue[] = ["인턴", "계약직", "비정규직"];
 
-/** 두 표기가 서로 맞는지 */
+/**
+ * 두 표기가 서로 맞는지.
+ * '비정규직'과 '그 밖의 형태'도 어긋난다고 보지 않는다. '그 밖의 형태'에는 파견·단시간처럼
+ * 비정규직에 드는 형태가 섞여 있어, 어긋난다고 단정하면 틀린 경보가 된다.
+ */
 function agree(a: EmploymentValue, b: EmploymentValue): boolean {
-  return a === b || (FIXED_TERM.includes(a) && FIXED_TERM.includes(b));
+  if (a === b) return true;
+  if (NON_REGULAR.includes(a) && NON_REGULAR.includes(b)) return true;
+  return (a === "비정규직" && b === "기타") || (a === "기타" && b === "비정규직");
 }
+
+/** 이유에 형태를 적는 순서 (공고에 적힌 순서와 상관없이 늘 같은 순서로 적는다) */
+const SHOWN_ORDER: readonly EmploymentValue[] = ["정규직", "인턴", "계약직", "비정규직", "기타"];
 
 /**
  * 같은 출처의 같은 문장에 서로 다른 형태가 둘 이상 적혀 있으면, 그 문장의 형태 이름을 적힌 순서대로
@@ -116,8 +128,16 @@ export function judgeEmployment(marks: EmploymentMark[]): Verdict {
   const summary = stated
     .map((mark) => `${withTopic(mark.where)} '${LABELS[mark.value]}'`)
     .join(", ");
-  const first = stated[0];
-  const second = stated.find((mark) => !agree(mark.value, first.value));
+  // 서로 맞지 않는 첫 두 표기를 찾는다. ('비정규직'은 '계약직'과도 '그 밖의 형태'와도 맞지만
+  // '계약직'과 '그 밖의 형태'는 맞지 않으므로, 맨 앞 표기하고만 견주지 않고 둘씩 모두 견준다.)
+  let clash: [EmploymentMark, EmploymentMark] | undefined;
+  for (let i = 0; i < stated.length && !clash; i += 1) {
+    for (let j = i + 1; j < stated.length && !clash; j += 1) {
+      if (!agree(stated[i].value, stated[j].value)) clash = [stated[i], stated[j]];
+    }
+  }
+  const first = clash ? clash[0] : stated[0];
+  const second = clash?.[1];
 
   if (second) {
     return {
@@ -140,12 +160,17 @@ export function judgeEmployment(marks: EmploymentMark[]): Verdict {
       ? "공고에서 표기를 찾은 곳은 이 한 곳뿐이고, 공식 자료와 대조한 것은 아닙니다."
       : "공고 안의 표기끼리 비교한 결과이고, 공식 자료와 대조한 것은 아닙니다.";
 
-  // 인턴과 계약직이 함께 적혀 있으면 두 표기를 모두 보여 주고, 왜 불일치로 보지 않았는지 적는다.
-  const mixed =
-    stated.some((mark) => mark.value === "인턴") && stated.some((mark) => mark.value === "계약직");
-  const formSentence = mixed
-    ? "이 공고에는 '인턴'과 '계약직'이 함께 적혀 있습니다. 한 공고 안에서 같은 자리를 설명하는 표기로 보고, 서로 어긋난다고 보지 않았습니다."
-    : `고용형태는 ${LABELS[first.value]}입니다.`;
+  // 서로 맞는 표기가 여러 가지 함께 적혀 있으면(인턴·계약직·비정규직 등) 모두 보여 주고, 왜 불일치로 보지 않았는지 적는다.
+  const shown = SHOWN_ORDER.filter((value) => stated.some((mark) => mark.value === value)).map((value) => LABELS[value]);
+  const last = shown[shown.length - 1];
+  const together =
+    shown.length === 2
+      ? `'${shown[0]}'${withAnd(shown[0]).slice(shown[0].length)} '${last}'${withSubject(last).slice(last.length)}`
+      : `${shown.slice(0, -1).map((label) => `'${label}'`).join(", ")}, '${last}'${withSubject(last).slice(last.length)}`;
+  const formSentence =
+    shown.length > 1
+      ? `이 공고에는 ${together} 함께 적혀 있습니다. 한 공고 안에서 같은 자리를 설명하는 표기로 보고, 서로 어긋난다고 보지 않았습니다.`
+      : `고용형태는 ${LABELS[first.value]}입니다.`;
 
   const conversions = marks.filter((mark) => mark.conversion !== undefined);
   const saysNone = conversions.some((mark) => mark.conversion === "없음");
@@ -170,18 +195,18 @@ export function judgeEmployment(marks: EmploymentMark[]): Verdict {
     conversionHeadline = "정규직 전환 기준은 공고에 없어요";
     questions = [...CONVERSION_QUESTIONS];
   }
-  // 첫 줄: 형태(인턴과 계약직이 함께 적혔으면 둘 다)와 전환
-  const formHeadline = mixed ? "인턴·계약직" : LABELS[first.value];
+  // 첫 줄: 형태(서로 맞는 표기가 여러 가지 함께 적혔으면 모두)와 전환
+  const formHeadline = shown.length > 1 ? shown.join("·") : LABELS[first.value];
   const headline = conversionHeadline ? `${formHeadline} · ${conversionHeadline}` : formHeadline;
 
   // 근거: 형태가 적힌 문장과, 형태는 없지만 전환을 말하는 문장. 공고 순서대로.
-  const shown = marks.filter((mark) => mark.value !== "표기없음" || mark.conversion !== undefined);
+  const evidenceMarks = marks.filter((mark) => mark.value !== "표기없음" || mark.conversion !== undefined);
 
   return {
     condition: "employment",
     code: "CONFIRMED",
     reason: `${summary}입니다. ${formSentence} ${basis}${conversionNote}`,
-    evidence: shown.map(postingEvidence),
+    evidence: evidenceMarks.map(postingEvidence),
     questions,
     aiWritten: [],
     headline,
