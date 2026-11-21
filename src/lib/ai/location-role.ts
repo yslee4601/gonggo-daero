@@ -2,7 +2,7 @@ import { collapseSpace } from "./verify";
 
 const ROLE_FIELD = /^(?:모집\s*(단위|분야|직무)|채용\s*(분야)|(직무))$/;
 const WORKPLACE = /^근무(?:지(?:역)?|\s*장소|처)/;
-const SECTION = /^(?:근무\s*(?:조건|환경|장소|지역|지)|모집\s*요강|담당\s*업무|지원\s*자격|복리\s*후생)$/;
+const SECTION = /^(?:근무\s*(?:조건|환경|장소|지역|지)|모집\s*요강|담당\s*업무|직무\s*내용|지원\s*자격|우대\s*사항|(?:채용\s*|전형\s*)?절차|복리\s*후생)$/;
 
 type Unit = { fields: Map<string, string>; tags: Set<string> };
 
@@ -63,18 +63,35 @@ export function locationRoleLookup(source: string) {
     return { line, unit: rowUnit, tag: rowTag, workplaceCell };
   });
 
-  const namedRoles = new Set(units.map(roleKey));
+  const namedRoles = new Set<string>();
+  const roleByFieldValue = new Map<string, string>();
+  for (const unit of units) {
+    const role = roleKey(unit);
+    namedRoles.add(role);
+    for (const value of unit.fields.values()) {
+      const previous = roleByFieldValue.get(value);
+      roleByFieldValue.set(value, previous && previous !== role ? "ambiguous" : role);
+    }
+  }
   const locatedRows = rows.map((row) => {
     const parent = row.unit ? roleKey(row.unit) : "";
     // 한 모집단위 안의 대괄호 표제 하나는 별도 모집단위의 증거가 아니다.
     const separateTag = row.tag && (!row.unit || row.unit.tags.size > 1);
-    const role = separateTag ? "tag:" + JSON.stringify([parent, row.tag]) : parent;
+    // 공통 근무조건란의 '개발 근무지: …'는 위의 마지막 직무보다 해당 줄의 직무명이 우선한다.
+    const qualifier = /^(.+?)\s+근무(?:지(?:역)?|\s*장소|처)\s*[:：]/.exec(row.line)?.[1];
+    const explicitRole = qualifier && roleByFieldValue.get(qualifier);
+    const role = explicitRole || (separateTag ? "tag:" + JSON.stringify([parent, row.tag]) : parent);
     if (separateTag && WORKPLACE.test(row.line.replace(/^\[[^\]]+\]\s*/, ""))) namedRoles.add(role);
     return { ...row, role };
   });
   function contextFor(quote: string) {
-    const matches = locatedRows.filter(({ line }) => line.includes(quote));
+    const contains = locatedRows.filter(({ line }) => line.includes(quote));
+    const exact = contains.filter(({ line }) => line === quote);
+    // 한 자리의 독립된 값 줄은 상세 주소의 일부와 구별한다. 여러 직무 사이의 중복은 보수적으로 둔다.
+    const matches = exact.length && namedRoles.size <= 1 ? exact : contains;
     const roles = new Set(matches.map(({ role }) => role));
+    const [onlyRole] = namedRoles;
+    if (namedRoles.size === 1 && roles.has(onlyRole)) roles.delete("");
     const row = matches.length === 1 ? matches[0] : undefined;
     return {
       role: roles.size > 1 ? "ambiguous" : roles.values().next().value ?? "",
