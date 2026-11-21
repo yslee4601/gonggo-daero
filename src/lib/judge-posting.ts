@@ -505,10 +505,19 @@ function sidoMentions(text: string): SidoMention[] {
   return mentions;
 }
 
+/**
+ * 이 표기가 적힌 원문의 줄 전체 (모르면 AI가 옮긴 글).
+ * AI가 옮긴 글은 원문에 글자 그대로 있으면 받으므로, '근무지: 서울, 부산, 대구' 줄에서 '근무지: 서울, 부산'까지만 옮길 수 있다.
+ * '이 문장에 다른 지역도 적혀 있는지'를 보는 검사는 줄 전체에서 찾아야 줄의 뒷부분을 놓치지 않는다 (검토에서 찾음. 11-22).
+ */
+function lineOf(mark: LocationMark): string {
+  return "sourceLine" in mark && typeof mark.sourceLine === "string" ? mark.sourceLine : mark.text;
+}
+
 /** 근무지 문장 가운데 시·도 이름이 둘 이상 적힌 첫 문장의 시·도 이름들. 없으면 undefined. */
 function severalSidosWritten(marks: LocationMark[]): string[] | undefined {
   for (const mark of marks) {
-    const written = sidosWrittenIn(mark.text);
+    const written = sidosWrittenIn(lineOf(mark));
     if (written.length >= 2) return written;
   }
   return undefined;
@@ -543,7 +552,7 @@ function severalDistrictsWritten(marks: LocationMark[]): string[] | undefined {
     const own = (mark.sigungu ?? "").split(/\s+/).filter(Boolean);
     if (own.length === 0) continue;
     const others: string[] = [];
-    for (const match of mark.text.matchAll(LISTED_DISTRICT)) {
+    for (const match of lineOf(mark).matchAll(LISTED_DISTRICT)) {
       const name = match[2];
       const upper = match[1].trim().split(/\s+/).filter(Boolean);
       // 앞에 붙은 말이 시·도나 시 이름이 아니면 지역을 나열한 것이 아니다 (', 본사 인근 지구').
@@ -781,7 +790,7 @@ function unprovenConflict(marks: LocationMark[], conflict: Verdict): Verdict | u
       const [a, b] = [read[i], read[j]];
       if (compareRegions(a.region, b.region).relation !== "different") continue;
       const name =
-        placeWrittenIn(a.mark.text, b.region, a.region) ?? placeWrittenIn(b.mark.text, a.region, b.region);
+        placeWrittenIn(lineOf(a.mark), b.region, a.region) ?? placeWrittenIn(lineOf(b.mark), a.region, b.region);
       if (name === undefined) return undefined;
       if (!shared.includes(name)) shared.push(name);
     }
@@ -811,7 +820,7 @@ const OPEN_LIST = /등(?=[\s,.)\]·]|$)|(?<![가-힣])외(?=[\s,.)\]·\d]|$)|기
  */
 function titleApartFromList(others: LocationMark[], listed: LocationMark[]): Verdict | undefined {
   if (!listed.every((mark) => mark.where.endsWith("근무지") || STATES_WORKPLACE.test(mark.text))) return undefined;
-  if (listed.some((mark) => OPEN_LIST.test(mark.text))) return undefined;
+  if (listed.some((mark) => OPEN_LIST.test(lineOf(mark)))) return undefined;
   const places = listed.flatMap((mark) => {
     const region = readableRegion(mark);
     return region ? [{ mark, region }] : [];
@@ -822,7 +831,7 @@ function titleApartFromList(others: LocationMark[], listed: LocationMark[]): Ver
     const region = isTitleMark(title) ? readableRegion(title) : undefined;
     if (!region) continue;
     if (!places.every((place) => compareRegions(region, place.region).relation === "different")) continue;
-    if (places.some((place) => placeWrittenIn(place.mark.text, region, place.region) !== undefined)) continue;
+    if (places.some((place) => placeWrittenIn(lineOf(place.mark), region, place.region) !== undefined)) continue;
 
     const label = describeRegion(region);
     const names: string[] = [];

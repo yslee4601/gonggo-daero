@@ -775,6 +775,27 @@ describe("원문 일치 검사 — 전환이 없다고 적힌 문장 (실제 공
   const conversionOf = (text: string, value: string, conversion: string) =>
     verifyEmployment([candidate(text, value, conversion)], { posting: text }, AS_OF).marks[0]?.conversion;
 
+  it.each([
+    ["인턴 기간 종료 후 계약직으로 전환 가능", "인턴"],
+    ["인턴 6개월 근무 후 기간제로 전환", "인턴"],
+    ["인턴 종료 후 평가를 거쳐 기간제근로자로 전환할 수 있음", "인턴"],
+  ])("'%s'의 전환 값은 받지 않는다 (계약직으로 바뀌는 것은 정규직 전환이 아니다. 검토에서 찾음)", (text, value) => {
+    const { marks, dropped } = verifyEmployment([candidate(text, value, "기준없음")], { posting: text }, AS_OF);
+
+    expect(marks[0].value).toBe(value);
+    expect(marks[0]).not.toHaveProperty("conversion");
+    expect(dropped).toEqual([{ text, reason: "value-not-in-text", field: "conversion" }]);
+  });
+
+  it.each([
+    ["인턴 종료 후 정규직으로 전환 가능", "인턴", "기준없음", "기준없음"],
+    ["계약직으로 1년 근무 후 정규직 전환 가능", "계약직", "기준없음", "기준없음"],
+    ["계약직 전환 없음", "계약직", "기준없음", "없음"],
+    ["인턴 종료 후 계약직으로 전환, 이후 평가에 따라 정규직 전환 가능", "인턴", "기준없음", "기준없음"],
+  ])("'%s'는 정규직 전환을 말하므로 전과 같이 읽는다", (text, value, answered, expected) => {
+    expect(conversionOf(text, value, answered)).toBe(expected);
+  });
+
   it("'정규직 전환 해당없음'은 AI가 '기준없음'이라고 답해도 전환 없음으로 읽는다", () => {
     const text = "□ 근무형태 : 체험형인턴 (기한의 정함이 있는 기간제근로자로 정규직 전환 해당없음)";
 

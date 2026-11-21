@@ -1346,6 +1346,68 @@ describe("공고 판정 — 여러 곳을 적은 문장과 다른 문장의 불�
   });
 });
 
+describe("공고 판정 — AI가 근무지 줄의 앞부분만 옮긴 경우 (검토에서 찾음. 11-22)", () => {
+  // AI가 옮긴 글은 원문에 글자 그대로 있으면 받는다. 그래서 '근무지: 서울, 부산, 대구' 줄에서 '근무지: 서울, 부산'까지만 옮길 수 있다.
+  // '다른 지역도 적혀 있는지'를 옮긴 글에서만 찾으면 줄의 뒷부분을 놓친다. 원문의 줄 전체에서 찾는다.
+  const GANGNAM_HQ: CompanyFact = { ...HQ, value: "서울특별시 강남구 ○○로 1" };
+  const place = (where: string, text: string, sido: string, sigungu = "") => ({ source: "posting", where, text, sido, sigungu, vague: "" });
+  const judgeWith = async (lines: string[], candidates: unknown[], facts: CompanyFact[] = []) =>
+    (await judgePosting({ posting: lines.join("\n"), condition: "location", facts, asOf: AS_OF }, { ask: fakeAsk(candidates) })).verdict;
+
+  it("제목 [대구], 근무지 줄 '서울, 부산, 대구'에서 AI가 '서울, 부산'까지만 옮겨도 ②를 내지 않는다", async () => {
+    const head = "[대구] 영업관리 채용";
+    const verdict = await judgeWith(
+      [head, "근무지: 서울, 부산, 대구"],
+      [place("제목", head, "대구"), place("근무지", "근무지: 서울, 부산", "서울"), place("근무지", "근무지: 서울, 부산", "부산")],
+    );
+
+    expect(verdict.code).toBe("NO_EVIDENCE");
+  });
+
+  it("제목 [부산], 근무지 줄 '서울 강남구 또는 부산 해운대구'에서 AI가 '서울 강남구'까지만 옮겨도 ②를 내지 않는다", async () => {
+    const head = "[부산] 영업관리 채용";
+    const verdict = await judgeWith(
+      [head, "근무지: 서울 강남구 또는 부산 해운대구"],
+      [place("제목", head, "부산"), place("근무지", "근무지: 서울 강남구", "서울", "강남구")],
+    );
+
+    expect(verdict.code).toBe("NO_EVIDENCE");
+    expect(verdict.reason).toContain("다른 문장의 지역(부산)도 함께 적혀 있습니다");
+  });
+
+  it("근무지 줄 '서울 강남구, 부산 해운대구'에서 AI가 '서울 강남구'까지만 옮겨도 공식 주소로 ①을 내지 않는다", async () => {
+    const verdict = await judgeWith(
+      ["생산직 모집", "근무지: 서울 강남구, 부산 해운대구"],
+      [place("근무지", "근무지: 서울 강남구", "서울", "강남구")],
+      [GANGNAM_HQ],
+    );
+
+    expect(verdict.code).toBe("NO_EVIDENCE");
+    expect(verdict.reason).toContain("시·도 이름이 여러 개 적혀 있습니다(서울, 부산)");
+  });
+
+  it("근무지 줄 '서울 강남구 또는 송파구'에서 AI가 '서울 강남구'까지만 옮겨도 공식 주소로 ①을 내지 않는다", async () => {
+    const verdict = await judgeWith(
+      ["생산직 모집", "근무지: 서울 강남구 또는 송파구"],
+      [place("근무지", "근무지: 서울 강남구", "서울", "강남구")],
+      [GANGNAM_HQ],
+    );
+
+    expect(verdict.code).toBe("NO_EVIDENCE");
+    expect(verdict.reason).toContain("시·군·구 이름이 여러 개 적혀 있습니다(강남구, 송파구)");
+  });
+
+  it("줄 전체를 옮긴 한 곳짜리 근무지는 전과 같이 공식 주소로 ①이다", async () => {
+    const verdict = await judgeWith(
+      ["생산직 모집", "근무지: 서울 강남구 테헤란로 1", "복리후생: 부산 해운대 휴양소 운영"],
+      [place("근무지", "근무지: 서울 강남구 테헤란로 1", "서울", "강남구")],
+      [GANGNAM_HQ],
+    );
+
+    expect(verdict.code).toBe("CONFIRMED");
+  });
+});
+
 describe("공고 판정 — 같은 시·도의 여러 구를 적은 문장을 AI가 한 곳으로만 답한 경우 (검토에서 찾음. 11-22)", () => {
   // 시·도 이름이 하나뿐이어도 '서울 강남구 또는 송파구'는 두 곳이다. AI가 강남구만 답하고 공식 주소가 강남구이면 ①이 나왔다.
   const GANGNAM_HQ: CompanyFact = { ...HQ, value: "서울특별시 강남구 ○○로 1" };
