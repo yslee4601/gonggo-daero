@@ -941,6 +941,42 @@ describe("공고 판정 — 고용형태·전환", () => {
     expect(verdict.code).toBe("CONFIRMED");
   });
 
+  describe("한 문장에 형태를 나란히 적었는데 AI가 하나만 옮긴 경우 (검토에서 찾음. 11-22)", () => {
+    // 엔진은 AI가 형태마다 나눠 답해야 목록인 줄 안다. AI가 '정규직'만 옮기면 '정규직'으로 ①이 나왔다.
+    // 코드가 문장을 읽어, 나열하는 말로 갈린 다른 마디의 형태를 더한다.
+    const judgeOne = async (text: string, value: string, conversion = "") =>
+      (
+        await judgePosting(
+          { posting: ["직원 채용", text].join("\n"), condition: "employment", asOf: AS_OF },
+          { ask: fakeAsk([candidate("고용형태", text, value, conversion)]) },
+        )
+      ).verdict;
+
+    it.each([
+      ["고용형태: 정규직, 계약직", "정규직", "정규직, 계약직"],
+      ["고용형태: 정규직 또는 계약직", "계약직", "계약직, 정규직"], // AI가 옮긴 형태가 앞에 온다
+      ["고용형태: 정규직/계약직/인턴", "정규직", "정규직, 계약직, 인턴"],
+      ["고용형태: 인턴 및 계약직(1년)", "인턴", "인턴, 계약직"],
+      ["고용형태: 무기계약직, 계약직", "무기계약직", "무기계약직, 계약직"],
+    ])("'%s'에서 '%s'만 옮겨도 ①을 내지 않고 ④다", async (text, value, listed) => {
+      const verdict = await judgeOne(text, value);
+
+      expect(verdict.code).toBe("NO_EVIDENCE");
+      expect(verdict.reason).toContain(`공고의 한 문장에 고용형태가 여러 가지 적혀 있습니다(${listed})`);
+    });
+
+    it.each([
+      ["고용형태: 정규직, 수습 3개월", "정규직", ""],
+      ["고용형태: 계약직 (1년, 평가 후 정규직 전환 가능)", "계약직", "기준없음"],
+      ["고용형태: 계약직 1년, 평가 후 정규직 전환 가능", "계약직", "기준없음"],
+      ["고용형태: 체험형 인턴 (기한의 정함이 있는 기간제근로자)", "인턴", ""],
+      ["고용형태: 비정규직(계약직), 1년", "비정규직", ""],
+      ["고용형태: 정규직, 근무성적 우수자 무기계약직 전환", "정규직", ""],
+    ])("한 형태만 적은 '%s'는 전과 같이 ①이다", async (text, value, conversion) => {
+      expect((await judgeOne(text, value, conversion)).code).toBe("CONFIRMED");
+    });
+  });
+
   describe("같은 고용형태 줄이 여러 모집단위에 똑같이 적힌 공고 (실제 AI 호출에서 찾음. 11-22)", () => {
     // 모집분야 여섯 곳 가운데 네 곳이 '고용형태: 정규직', 한 곳이 계약직, 한 곳이 인턴인 공고에서 ②가 나왔다.
     // 똑같은 줄이 여러 모집단위에 있으면 어느 모집단위의 것인지 정하지 못해 '모집단위 밖의 표기'로 셌고,

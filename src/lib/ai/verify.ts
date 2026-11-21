@@ -552,7 +552,45 @@ export function verifyEmployment(
     }
     marks.push(asWrittenIndefinite(mark));
   }
-  return { marks: withoutRepeatedMarks(withoutInternDescriptions(marks, dropped)), dropped };
+  return { marks: withoutRepeatedMarks(withoutInternDescriptions(withListedForms(marks), dropped)), dropped };
+}
+
+/** 코드가 문장에서 직접 읽는 형태 (가리키는 말이 정해져 있는 것) */
+const READABLE_FORMS: readonly EmploymentValue[] = ["정규직", "무기계약직", "인턴", "계약직", "비정규직"];
+
+/**
+ * 한 문장에 형태를 나란히 적었는데('정규직, 계약직') AI가 그 가운데 하나만 옮기면, 엔진은 그 문장을 한 형태로 알고 ①을 낸다
+ * (엔진은 AI가 형태마다 나눠 답해야 목록인 줄 안다). 코드가 문장을 읽어 AI가 옮기지 않은 형태를 표기로 더한다.
+ * 그러면 엔진의 목록 규칙이 ④로 둔다.
+ * - 나열하는 말(쉼표, 빗금, 및, 또는 등)로 나눈 마디마다 형태를 읽고, 한 마디에 한 형태만 적혀 있을 때만 센다.
+ * - 괄호 안의 말은 앞말의 설명으로 보고 읽지 않는다 ('계약직(정규직 전환 가능)', '인턴(기간제근로자)', '비정규직(계약직)').
+ * - 서로 다른 마디에 서로 다른 형태가 둘 이상 있을 때만 목록으로 본다. '정규직, 수습 3개월'은 목록이 아니다.
+ */
+function withListedForms(marks: EmploymentMark[]): EmploymentMark[] {
+  const result = [...marks];
+  const sentenceOf = (mark: EmploymentMark) => JSON.stringify([mark.sourceName, mark.where, mark.text]);
+  const read = new Set<string>();
+  for (const mark of marks) {
+    const sentence = sentenceOf(mark);
+    if (read.has(sentence)) continue;
+    read.add(sentence);
+    const parts = mark.text.replace(/\([^()]*\)|\[[^[\]]*\]/g, " ").split(LIST_SEPARATOR);
+    const listed = new Set(
+      parts.flatMap((part) => {
+        const forms = READABLE_FORMS.filter((form) => statesForm(form, part));
+        return forms.length === 1 ? forms : [];
+      }),
+    );
+    if (listed.size < 2) continue;
+    const marked = new Set(marks.filter((other) => sentenceOf(other) === sentence).map((other) => other.value));
+    for (const form of listed) {
+      if (marked.has(form)) continue;
+      const added: EmploymentMark = { ...mark, value: form };
+      delete added.conversion;
+      result.push(added);
+    }
+  }
+  return result;
 }
 
 /** 0 이상의 수인지 (금액은 정수만) */
