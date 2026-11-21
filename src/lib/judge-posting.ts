@@ -395,13 +395,16 @@ function judgeLocationGroup(
   //    이 검사는 문장을 판정에서 빼지 않는다. 그래서 다른 문장과의 불일치(②)는 위에서 그대로 나온다.
   //    통근 설명('서울 강남역에서 20분')처럼 근무지가 아닌 시·도가 적힌 문장도 여기에 걸려 ④가 된다.
   if (engineVerdict.code === "CONFIRMED" || unreadPlace) {
-    const written = severalSidosWritten(marks);
+    // 시·도 이름이 하나뿐이어도 '서울 강남구 또는 송파구'처럼 시·군·구가 나열돼 있으면 한 곳이 아니다.
+    const sidos = severalSidosWritten(marks);
+    const written = sidos ?? severalDistrictsWritten(marks);
     if (written) {
+      const unit = sidos ? "시·도" : "시·군·구";
       return {
         verdict: {
           condition: "location",
           code: "NO_EVIDENCE",
-          reason: `공고의 근무지 문장에 시·도 이름이 여러 개 적혀 있습니다(${written.join(", ")}). 일하는 곳이 한 곳인지 확인할 수 없어 확정하지 않았습니다. 아래 문장을 직접 확인해 주세요.`,
+          reason: `공고의 근무지 문장에 ${unit} 이름이 여러 개 적혀 있습니다(${written.join(", ")}). 일하는 곳이 한 곳인지 확인할 수 없어 확정하지 않았습니다. 아래 문장을 직접 확인해 주세요.`,
           // 무엇과 견주다 멈췄는지 보이게, 엔진이 본 근거(공고 문장과 공식 주소)를 그대로 둔다.
           evidence: unreadPlace ? marks.map(postingEvidence) : engineVerdict.evidence,
           questions: [`근무지 문장에 적힌 ${written.join(", ")} 가운데 실제로 일하는 곳은 어디인가요?`],
@@ -507,6 +510,50 @@ function severalSidosWritten(marks: LocationMark[]): string[] | undefined {
   for (const mark of marks) {
     const written = sidosWrittenIn(mark.text);
     if (written.length >= 2) return written;
+  }
+  return undefined;
+}
+
+/** 시·군·구 이름처럼 '구·군·시'로 끝나지만 지역 이름이 아닌 말 */
+const NOT_A_DISTRICT = new Set([
+  "지역구", "선거구", "출구", "입구", "연구", "기구", "지구", "가구", "인구", "요구", "문구", "도구", "항구", "영구", "친구", "복구", "누구",
+  "해군", "공군", "육군", "국군", "장군",
+  "즉시", "수시", "상시", "임시", "당시", "동시", "일시", "다시", "역시", "혹시", "반드시", "도시", "표시", "게시", "명시", "제시",
+  "필요시", "협의시", "채용시", "입사시", "근무시", "출근시", "퇴근시", "야간시", "주간시", "잔업시", "유사시",
+]);
+
+/**
+ * 나열하는 말(또는, 및, 쉼표, 빗금 등) 바로 뒤에 적힌 시·군·구 이름. 앞에 시·도나 시 이름이 한두 개 붙어 있어도 된다
+ * ('또는 송파구', '및 서울 송파구', '또는 경기 성남시 수정구'). 주소 뒤의 '5층', '도보 5분' 같은 말은 걸리지 않는다.
+ */
+const LISTED_DISTRICT = /(?:또는|혹은|및|이나|,|\/|·|ㆍ)\s*((?:[가-힣]+\s+){0,2})([가-힣]{1,5}(?:구|군|시))(?=청|[^가-힣]|$)/g;
+
+/** 시·군·구 이름 앞에 붙을 수 있는 말인가: 시·도 이름('서울', '경기도')이나 시 이름('성남시') */
+function isUpperRegionWord(word: string): boolean {
+  return normalizeSido(word) !== undefined || word.endsWith("시");
+}
+
+/**
+ * 근무지 문장 가운데 시·군·구 이름이 둘 이상 나열된 첫 문장의 이름들 (AI가 읽은 이름 + 나열된 다른 이름). 없으면 undefined.
+ * 시·도 이름이 하나뿐이어도 '서울 강남구 또는 송파구'는 두 곳이다. AI가 강남구만 답하면 공식 주소와 견주어 ①이 나올 수 있다.
+ * AI가 읽은 이름과 다른 이름이 나열하는 말 뒤에 적혀 있을 때만 센다. '경기 성남시 분당구'처럼 이어 적은 시와 구는 한 곳이다.
+ */
+function severalDistrictsWritten(marks: LocationMark[]): string[] | undefined {
+  for (const mark of marks) {
+    const own = (mark.sigungu ?? "").split(/\s+/).filter(Boolean);
+    if (own.length === 0) continue;
+    const others: string[] = [];
+    for (const match of mark.text.matchAll(LISTED_DISTRICT)) {
+      const name = match[2];
+      const upper = match[1].trim().split(/\s+/).filter(Boolean);
+      // 앞에 붙은 말이 시·도나 시 이름이 아니면 지역을 나열한 것이 아니다 (', 본사 인근 지구').
+      if (!upper.every(isUpperRegionWord)) continue;
+      // 나열된 말 앞에 다른 시 이름이 붙어 있으면 그 시가 다른 곳이다 ('또는 수원시 영통구').
+      const differs = !own.includes(name) || upper.some((word) => normalizeSido(word) === undefined && !own.includes(word));
+      if (!differs || NOT_A_DISTRICT.has(name) || normalizeSido(name) !== undefined) continue;
+      if (!others.includes(name)) others.push(name);
+    }
+    if (others.length > 0) return [own[own.length - 1], ...others.filter((name) => name !== own[own.length - 1])];
   }
   return undefined;
 }

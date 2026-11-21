@@ -7,6 +7,7 @@ import type { EmploymentMark, EmploymentValue } from "@/engine/employment";
 import type { EntryMark, EntryValue } from "@/engine/entry";
 import type { LocationMark } from "@/engine/location";
 import type { PayMark, PayUnit } from "@/engine/pay";
+import { normalizeSido } from "@/engine/region";
 import { amountSpansIn, isProbationSpan, statesFixedPay, unitWrittenAt, weeklyHoursIn } from "./money";
 
 export type CandidateSource = "posting" | "comparison";
@@ -348,6 +349,19 @@ function writtenSido(sido: string, text: string): string {
 }
 
 /**
+ * AI가 '성남시'까지만 답했는데 문장에는 '성남시 수정구'라고 적혀 있으면 구까지 채운다 (Codex가 찾음. 11-22).
+ * 구를 빼고 두면 공식 주소의 '성남시 분당구'와 같은 곳으로 읽혀, 다른 구인데도 ①이 나올 수 있다.
+ * 시 이름 바로 뒤에 띄어쓰기만 두고 적힌 '○○구'만 읽는다. '성남시청', '성남시 연구단지'의 글자는 구가 아니다.
+ */
+function withWrittenGu(sigungu: string, text: string): string {
+  if (!/^[가-힣]+시$/.test(sigungu) || normalizeSido(sigungu) !== undefined) return sigungu;
+  const at = text.indexOf(sigungu);
+  if (at === -1) return sigungu;
+  const gu = /^\s+([가-힣]{1,4}구)(?=청|[^가-힣]|$)/.exec(text.slice(at + sigungu.length))?.[1];
+  return gu === undefined ? sigungu : `${sigungu} ${gu}`;
+}
+
+/**
  * 근무지 후보를 검사해 판정 재료로 바꾼다.
  * 시·도, 시·군·구, 막연한 표기는 그 문장에 적혀 있어야 한다. 없으면 그 값만 지우고 문장은 남기며,
  * 지운 값은 dropped에 'value-not-in-text'로 적는다.
@@ -386,7 +400,9 @@ export function verifyLocation(
     }
     if (sigungu !== undefined) {
       const tokens = sigungu.split(/\s+/);
-      if (tokens.every((token) => checked.text.includes(token))) mark.sigungu = collapseSpace(sigungu);
+      if (tokens.every((token) => checked.text.includes(token))) {
+        mark.sigungu = withWrittenGu(collapseSpace(sigungu), checked.text);
+      }
       else removed("sigungu");
     }
     if (vague !== undefined) {

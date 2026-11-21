@@ -1310,6 +1310,56 @@ describe("공고 판정 — 여러 곳을 적은 문장과 다른 문장의 불�
   });
 });
 
+describe("공고 판정 — 같은 시·도의 여러 구를 적은 문장을 AI가 한 곳으로만 답한 경우 (검토에서 찾음. 11-22)", () => {
+  // 시·도 이름이 하나뿐이어도 '서울 강남구 또는 송파구'는 두 곳이다. AI가 강남구만 답하고 공식 주소가 강남구이면 ①이 나왔다.
+  const GANGNAM_HQ: CompanyFact = { ...HQ, value: "서울특별시 강남구 ○○로 1" };
+  const judgeWith = async (text: string, sigungu: string, facts: CompanyFact[] = [GANGNAM_HQ], sido = "서울") =>
+    (
+      await judgePosting(
+        { posting: ["생산직 모집", text].join("\n"), condition: "location", facts, asOf: AS_OF },
+        { ask: fakeAsk([{ source: "posting", where: "근무지", text, sido, sigungu, vague: "" }]) },
+      )
+    ).verdict;
+
+  it.each([
+    ["근무지: 서울 강남구 또는 송파구", "강남구, 송파구"],
+    ["근무지: 서울 강남구, 서초구, 송파구 일대", "강남구, 서초구, 송파구"],
+    ["근무지: 서울 강남구 및 서울 송파구", "강남구, 송파구"],
+    ["근무지: 서울 강남구/송파구", "강남구, 송파구"],
+  ])("'%s'에서 강남구만 답해도 ①을 내지 않고 ④다", async (text, written) => {
+    const verdict = await judgeWith(text, "강남구");
+
+    expect(verdict.code).toBe("NO_EVIDENCE");
+    expect(verdict.reason).toBe(
+      `공고의 근무지 문장에 시·군·구 이름이 여러 개 적혀 있습니다(${written}). 일하는 곳이 한 곳인지 확인할 수 없어 확정하지 않았습니다. 아래 문장을 직접 확인해 주세요.`,
+    );
+    expect(verdict.questions).toEqual([`근무지 문장에 적힌 ${written} 가운데 실제로 일하는 곳은 어디인가요?`]);
+    expect(verdict.evidence.map((item) => item.kind)).toEqual(["posting", "official"]);
+  });
+
+  it("'경기 성남시 분당구 또는 경기 성남시 수정구'에서 분당구만 답해도 ④다", async () => {
+    const verdict = await judgeWith("근무지: 경기 성남시 분당구 또는 경기 성남시 수정구", "성남시 분당구", [HQ], "경기");
+
+    expect(verdict.code).toBe("NO_EVIDENCE");
+    expect(verdict.reason).toContain("시·군·구 이름이 여러 개 적혀 있습니다(분당구, 수정구)");
+  });
+
+  it.each([
+    ["근무지: 서울 강남구 테헤란로 152, 5층"],
+    ["근무지: 서울 강남구 역삼동 (역삼역 3번 출구, 도보 5분)"],
+    ["근무지: 서울 강남구 (2호선 강남역, 신분당선 강남역 인근)"],
+    ["근무지: 서울 강남구, 주 5일 근무"],
+    ["근무지: 서울 강남구 및 인근 지역"],
+    ["근무지: 서울 강남구, 필요시 재택근무"],
+  ])("주소 한 곳만 적힌 '%s'는 전과 같이 ①이다", async (text) => {
+    expect((await judgeWith(text, "강남구")).code).toBe("CONFIRMED");
+  });
+
+  it("시와 구를 이어 적은 한 곳('경기 성남시 분당구')은 전과 같이 ①이다", async () => {
+    expect((await judgeWith("근무지: 경기 성남시 분당구 판교역로 1", "성남시 분당구", [HQ], "경기")).code).toBe("CONFIRMED");
+  });
+});
+
 describe("공고 판정 — 여러 곳을 적은 문장을 AI가 한 곳으로만 답한 경우 (검토에서 찾음)", () => {
   // 지시문은 지역마다 후보를 내라고 하지만, AI가 첫 지역 하나만 답할 수 있다.
   // 그래서 AI가 준 값과 상관없이, 문장에 시·도 이름이 둘 이상 적혀 있는지를 코드가 글자로 본다.

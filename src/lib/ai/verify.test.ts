@@ -259,6 +259,32 @@ describe("원문 일치 검사 — 실제 근무지", () => {
     expect(dropped).toEqual([]);
   });
 
+  describe("AI가 시까지만 답했는데 문장에 구가 적혀 있는 경우 (Codex가 찾음. 11-22)", () => {
+    // '성남시'로만 두면 공식 주소의 '성남시 분당구'와 같은 곳으로 읽혀, 공고가 '성남시 수정구'여도 ①이 나올 수 있다.
+    const sigunguOf = (text: string, sigungu: string) =>
+      verifyLocation([{ source: "posting", where: "근무지", text, sido: "경기", sigungu, vague: "" }], { posting: text }, AS_OF).marks[0]
+        ?.sigungu;
+
+    it.each([
+      ["근무지: 경기 성남시 수정구 수정로 1", "성남시", "성남시 수정구"],
+      ["근무지: 경기도 수원시 영통구", "수원시", "수원시 영통구"],
+      ["근무지: 경기 성남시 분당구청 앞", "성남시", "성남시 분당구"],
+      ["근무지: 경기 성남시  분당구 판교역로 1", "성남시", "성남시 분당구"],
+    ])("'%s'에서 '%s'라고만 답하면 문장에 적힌 구까지 채운다", (text, sigungu, expected) => {
+      expect(sigunguOf(text, sigungu)).toBe(expected);
+    });
+
+    it.each([
+      ["근무지: 경기 성남시", "성남시"],
+      ["근무지: 경기 성남시청 인근", "성남시"],
+      ["근무지: 경기 성남시 연구단지 내", "성남시"],
+      ["근무지: 경기 성남시 분당구 판교역로 1", "성남시 분당구"],
+      ["근무지: 경기 화성시 삼성전자로 1", "화성시"],
+    ])("'%s'에서 '%s'는 그대로 둔다 (시 바로 뒤에 구가 적혀 있지 않거나 이미 구까지 답함)", (text, sigungu) => {
+      expect(sigunguOf(text, sigungu)).toBe(sigungu);
+    });
+  });
+
   it("모든 값이 빈 글자면 지역 없는 근무지 문장으로 남긴다", () => {
     const { marks, dropped } = verifyLocation(
       [{ source: "posting", where: "근무지", text: "근무지: 경기 성남시 분당구", sido: "", sigungu: "", vague: "" }],
