@@ -85,6 +85,30 @@ export const demoScenarios: readonly (Verdict & { exampleId: string })[] = [
     ],
   },
   {
+    code: "NO_EVIDENCE",
+    condition: "location",
+    exampleId: "entry",
+    aiWritten: [],
+    reason: "두 공고 모두 서울 마포구를 안내하지만, 실제 배치를 대조할 사업장 자료는 이 예시에 없어요.",
+    evidence: [
+      { kind: "posting", sourceName: "기준 공고 · 근무지", text: "근무지: 서울 마포구", asOf: "2026-11-20" },
+      { kind: "posting", sourceName: "비교 공고 · 근무지", text: "근무지: 서울 마포구", asOf: "2026-11-20" },
+    ],
+    questions: ["입사 후 실제로 출근할 사업장의 주소를 알려 주실 수 있나요?"],
+  },
+  {
+    code: "CONFIRMED",
+    condition: "employment",
+    exampleId: "entry",
+    aiWritten: [],
+    reason: "두 공고 모두 고용형태를 정규직으로 안내해요.",
+    evidence: [
+      { kind: "posting", sourceName: "기준 공고 · 고용형태", text: "고용형태: 정규직", asOf: "2026-11-20" },
+      { kind: "posting", sourceName: "비교 공고 · 고용형태", text: "고용형태: 정규직", asOf: "2026-11-20" },
+    ],
+    questions: [],
+  },
+  {
     code: "CONFIRMED",
     aiWritten: [],
     exampleId: "location",
