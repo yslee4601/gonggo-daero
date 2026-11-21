@@ -215,8 +215,14 @@ const SECTION_LABEL = new RegExp(
     ")$",
 );
 
+/** 표의 머리 칸 가운데 고용형태 열을 알리는 이름 ('고용형태', '채용형태', '근무형태', '채용구분'). 띄어쓰기를 뺀 글자로 견준다. */
+const FORM_COLUMN = /형태$|^(?:채용|고용)구분$/;
+
 /**
- * 공고 글에서 대괄호 표제로 나눈 모집단위를 읽는다. 돌려주는 함수는 문장(quote)이 적힌 모집단위들을 준다(없으면 빈 목록).
+ * 공고 글에서 대괄호 표제와 표의 행으로 나눈 모집단위를 읽는다. 돌려주는 함수는 문장(quote)이 적힌 모집단위들을 준다(없으면 빈 목록).
+ * 표는 머리 줄에 모집분야 열과 고용형태 열이 함께 있을 때만 읽는다 ('모집분야 | 인원 | 고용형태'). 그 아래 행마다
+ * 모집분야 칸의 값이 그 행의 모집단위다. 칸은 탭이나 세로줄로 나눈다. 칸 수가 머리 줄과 다른 행은 읽지 않는다.
+ * ('모집분야 | 영업', '고용형태 | 정규직'처럼 칸 이름과 값을 한 줄씩 적은 것은 표의 행이 아니다.)
  * - '[영업]' 줄부터 다음 모집단위 표제 전까지가 그 모집단위다. 표제와 같은 줄에 적힌 글('[영업] 정규직')도 그 모집단위다.
  * - '[모집분야] 영업'은 '모집분야: 영업'과 같다. 대괄호 뒤(없으면 다음 줄)의 '영업'이 모집단위 이름이다.
  * - '[고용형태]', '[근무조건]' 같은 칸 이름은 모집단위를 바꾸지 않는다. 그 줄은 위의 모집단위에 딸린다
@@ -229,8 +235,24 @@ const SECTION_LABEL = new RegExp(
 function bracketUnitLookup(source: string): (quote: string) => string[] {
   let unit = "";
   let nameOnNextLine = false; // '[모집분야]'만 적힌 줄 다음 줄이 모집단위 이름이다
-  const rows = source.split(/\r?\n/).map((raw) => {
+  let table: { roleColumn: number; columns: number } | undefined; // 읽고 있는 표
+  const rows = source.split(/\r?\n/).map((raw): { line: string; unit: string; cells?: string[] } => {
     const line = collapseSpace(raw);
+    const cells = raw.trim().replace(/^\||\|$/g, "").split(/\||\t/).map(collapseSpace);
+    if (line !== "" && cells.length > 1) {
+      const names = cells.map((cell) => cell.replace(/\s/g, ""));
+      const roleColumn = names.findIndex((name) => ROLE_LABEL.test(name));
+      if (roleColumn !== -1 && names.some((name) => FORM_COLUMN.test(name))) {
+        table = { roleColumn, columns: cells.length };
+        return { line, unit: "", cells };
+      }
+      if (table) {
+        const divider = cells.every((cell) => /^:?-{3,}:?$/.test(cell));
+        return { line, unit: !divider && cells.length === table.columns ? cells[table.roleColumn] : "", cells };
+      }
+    } else if (line !== "") {
+      table = undefined; // 칸으로 나누지 않은 줄이 나오면 표가 끝난 것이다
+    }
     const heading = BRACKET_HEADING.exec(line);
     if (heading) {
       const name = heading[1].replace(/\s/g, "");

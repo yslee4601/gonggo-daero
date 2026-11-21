@@ -941,6 +941,68 @@ describe("공고 판정 — 고용형태·전환", () => {
     expect(verdict.code).toBe("CONFIRMED");
   });
 
+  describe("표의 행으로 나눈 모집단위 — 모집분야 열과 고용형태 열이 있는 표 (검토에서 찾음. 11-22)", () => {
+    // 근무지 열이 있는 표는 근무지와 같은 방법으로 읽는다. 근무지 열이 없는 표는 행을 모집단위로 읽지 못해
+    // '영업 행은 정규직, 개발 행은 계약직'이 서로 다른 문장의 불일치(②)로 나왔다.
+    const UNITS_REASON =
+      "고용형태가 모집단위마다 다르게 적혀 있습니다. 어느 형태가 지원할 모집단위에 적용되는지 공고만으로 확인할 수 없습니다.";
+    const judgeTable = async (lines: string[], quotes: [string, string][]) =>
+      (
+        await judgePosting(
+          { posting: ["2026년 하반기 직원 채용", ...lines].join("\n"), condition: "employment", asOf: AS_OF },
+          { ask: fakeAsk(quotes.map(([text, value]) => candidate("본문", text, value))) },
+        )
+      ).verdict;
+    const TABS = ["모집분야\t인원\t고용형태", "영업\t2명\t정규직", "개발\t1명\t계약직"];
+    const PIPES = ["| 모집분야 | 고용형태 |", "| --- | --- |", "| 영업 | 정규직 |", "| 개발 | 계약직 |"];
+
+    it.each([
+      ["탭으로 나눈 표, AI가 행을 옮김", TABS, [["영업 2명 정규직", "정규직"], ["개발 1명 계약직", "계약직"]]],
+      ["탭으로 나눈 표, AI가 칸의 값만 옮김", TABS, [["정규직", "정규직"], ["계약직", "계약직"]]],
+      ["세로줄로 나눈 표, AI가 행을 옮김", PIPES, [["| 영업 | 정규직 |", "정규직"], ["| 개발 | 계약직 |", "계약직"]]],
+      ["세로줄로 나눈 표, AI가 칸의 값만 옮김", PIPES, [["정규직", "정규직"], ["계약직", "계약직"]]],
+    ] as [string, string[], [string, string][]][])("행마다 형태가 다르면 ②가 아니라 ④다: %s", async (_name, lines, quotes) => {
+      const verdict = await judgeTable(lines, quotes);
+
+      expect(verdict.code).toBe("NO_EVIDENCE");
+      expect(verdict.reason).toBe(UNITS_REASON);
+    });
+
+    it("세 행은 정규직, 한 행은 계약직이어도 ④다", async () => {
+      const verdict = await judgeTable(
+        ["모집분야\t고용형태", "영업\t정규직", "물류\t정규직", "품질\t정규직", "회계\t계약직"],
+        [["정규직", "정규직"], ["계약직", "계약직"]],
+      );
+
+      expect(verdict.code).toBe("NO_EVIDENCE");
+      expect(verdict.reason).toBe(UNITS_REASON);
+    });
+
+    it("모든 행의 형태가 같으면 ①이다", async () => {
+      const verdict = await judgeTable(["모집분야\t고용형태", "영업\t정규직", "개발\t정규직"], [["정규직", "정규직"]]);
+
+      expect(verdict.code).toBe("CONFIRMED");
+    });
+
+    it("표 밖의 문장이 모든 행과 어긋나면 ②다", async () => {
+      const verdict = await judgeTable(
+        ["모집분야\t고용형태", "영업\t정규직", "개발\t정규직", "", "유의사항: 본 채용은 1년 계약직 채용입니다."],
+        [["정규직", "정규직"], ["유의사항: 본 채용은 1년 계약직 채용입니다.", "계약직"]],
+      );
+
+      expect(verdict.code).toBe("CONFLICT");
+    });
+
+    it.each([
+      [["구분\t내용", "고용형태\t정규직", "비고\t입사 후 1년은 계약직으로 근무"]],
+      [["모집분야 | 영업", "고용형태 | 정규직", "비고 | 입사 후 1년은 계약직으로 근무"]],
+    ])("모집분야 열과 고용형태 열이 함께 있는 표가 아니면 행을 모집단위로 읽지 않는다 (전과 같이 ②): %j", async (lines) => {
+      const verdict = await judgeTable(lines, [["정규직", "정규직"], ["입사 후 1년은 계약직으로 근무", "계약직"]]);
+
+      expect(verdict.code).toBe("CONFLICT");
+    });
+  });
+
   describe("한 문장에 형태를 나란히 적었는데 AI가 하나만 옮긴 경우 (검토에서 찾음. 11-22)", () => {
     // 엔진은 AI가 형태마다 나눠 답해야 목록인 줄 안다. AI가 '정규직'만 옮기면 '정규직'으로 ①이 나왔다.
     // 코드가 문장을 읽어, 나열하는 말로 갈린 다른 마디의 형태를 더한다.
