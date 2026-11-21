@@ -158,6 +158,9 @@ function hasCondition(clause: string): boolean {
   return false;
 }
 
+/** 괄호 안의 글이 조건을 잇는 말이나 '~자'로 끝나는지 ('평가 미달 시', '근무평가 부적격자'). '계약 만료 시 근로관계 종료'는 아니다. */
+const ENDS_AS_CONDITION = /(?:시|경우|면|때|자)(?:에는|에도|에|는|은|만)?\s*$/;
+
 /** 쉼표 앞 토막이 조건을 잇는 말로 끝나는지 ('평가 미달 시, 정규직 전환 불가'의 '평가 미달 시') */
 const ENDS_WITH_CONNECTOR = /(?:시|경우|면|때)(?:에는|에도|에|는|만)?\s*$/;
 
@@ -167,9 +170,12 @@ const ENDS_WITH_CONNECTOR = /(?:시|경우|면|때)(?:에는|에도|에|는|만)
  * '11개월 이하'는 전환의 조건이 아니다.
  */
 function clauseBefore(prefix: string): string {
-  // 닫힌 괄호는 기호만 지우고 안의 글은 남긴다 ('평가 미달 시(70점 미만)', '인턴(평가 미달 시)').
-  // 괄호 안에만 있는 조건도 읽어야 한다. 열린 채로 남은 괄호는 마디의 시작이다.
-  const flat = prefix.replace(/\(([^()]*)\)/g, " $1 ");
+  // 닫힌 괄호: 안의 글이 조건을 잇는 말로 끝나면('인턴(평가 미달 시)', '(근무평가 부적격자)') 기호만 지우고 글은 남긴다.
+  // 그 밖의 괄호('(70.5점 미만)', '(1년, 필요시 연장)')는 덧붙인 말이라 통째로 뺀다. 남기는 글 안의 마침표·쌍반점은
+  // 마디를 끊지 않게 띄어쓰기로 바꾼다. 열린 채로 남은 괄호는 마디의 시작이다.
+  const flat = prefix.replace(/\(([^()]*)\)/g, (_, inner: string) =>
+    ENDS_AS_CONDITION.test(inner) ? ` ${inner.replace(/[.;]/g, " ")} ` : " ",
+  );
   const parts = (flat.split(/[.;\n()]/).pop() ?? "").split(",");
   let clause = parts.pop() ?? "";
   while (parts.length > 0 && ENDS_WITH_CONNECTOR.test(parts[parts.length - 1])) clause = `${parts.pop()},${clause}`;
@@ -189,7 +195,7 @@ function saysNoConversion(text: string): boolean {
     if (!NO_CONVERSION_AFTER.test(after) || hasCondition(clauseBefore(parts[index]))) return false;
     // '전환 불가(평가 미달 시)'처럼 없다는 말 바로 뒤의 괄호에 조건이 있어도 '전환 없음'이 아니다.
     const trailing = /^[가-힣\s]{0,14}\(([^()]*)\)/.exec(after)?.[1];
-    return trailing === undefined || !hasCondition(` ${trailing} `);
+    return trailing === undefined || !ENDS_AS_CONDITION.test(trailing) || !hasCondition(` ${trailing} `);
   });
 }
 
