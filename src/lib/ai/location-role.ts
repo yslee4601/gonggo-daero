@@ -4,7 +4,7 @@ const ROLE_FIELD = /^(?:모집\s*(단위|분야|직무)|채용\s*(분야)|(직�
 const WORKPLACE = /^근무(?:지(?:역)?|\s*장소|처)/;
 const SECTION = /^(?:근무\s*(?:조건|환경|장소|지역|지)|모집\s*요강|담당\s*업무|직무\s*내용|지원\s*자격|우대\s*사항|(?:채용\s*|전형\s*)?절차|복리\s*후생)$/;
 
-type Unit = { fields: Map<string, string>; tags: Set<string> };
+type Unit = { fields: Map<string, string>; workplaceTags: Set<string> };
 
 function roleKey(unit: Unit) {
   const fields = [...unit.fields].sort(([a], [b]) => a.localeCompare(b));
@@ -12,14 +12,15 @@ function roleKey(unit: Unit) {
   return "role:" + JSON.stringify(fields.length === 1 ? fields[0][1] : fields);
 }
 
-export function locationRoleLookup(source: string) {
+export function locationRoleLookup(source: string, quotedWorkplaces: ReadonlySet<string>) {
   const units: Unit[] = [];
+  const unassignedWorkplaceTags = new Set<string>();
   let unit: Unit | undefined;
   let tag = "";
   let roleColumns: { key: string; index: number }[] = [];
   let placeColumn = -1;
   function newUnit() {
-    const next: Unit = { fields: new Map(), tags: new Set() };
+    const next: Unit = { fields: new Map(), workplaceTags: new Set() };
     units.push(next);
     return next;
   }
@@ -57,10 +58,12 @@ export function locationRoleLookup(source: string) {
         rowTag = tag = "";
       } else if (bracket && !SECTION.test(bracket[1].trim()) && (!bracket[2] || WORKPLACE.test(bracket[2]))) {
         rowTag = tag = bracket[1].trim();
-        unit?.tags.add(tag);
       }
     }
-    return { line, unit: rowUnit, tag: rowTag, workplaceCell };
+    const content = line.replace(/^\[[^\]]+\]\s*/, "").replace(/^[-*•·ㆍ]\s*/, "");
+    const workplace = WORKPLACE.test(content) || quotedWorkplaces.has(line) || quotedWorkplaces.has(content);
+    if (rowTag && workplace) (rowUnit?.workplaceTags ?? unassignedWorkplaceTags).add(rowTag);
+    return { line, content, unit: rowUnit, tag: rowTag, workplaceCell, workplace };
   });
 
   const namedRoles = new Set<string>();
@@ -73,15 +76,17 @@ export function locationRoleLookup(source: string) {
       roleByFieldValue.set(value, previous && previous !== role ? "ambiguous" : role);
     }
   }
+  const multipleUnits = namedRoles.size > 1;
   const locatedRows = rows.map((row) => {
     const parent = row.unit ? roleKey(row.unit) : "";
-    // 한 모집단위 안의 대괄호 표제 하나는 별도 모집단위의 증거가 아니다.
-    const separateTag = row.tag && (!row.unit || row.unit.tags.size > 1);
+    // 각각 근무지를 가진 표제가 여러 개일 때만 자리를 나눈다. 업무·자격 같은 서식 표제는 세지 않는다.
+    const workplaceTags = row.unit?.workplaceTags ?? unassignedWorkplaceTags;
+    const separateTag = workplaceTags.size > 1 && workplaceTags.has(row.tag);
     // 공통 근무조건란의 '개발 근무지: …'는 위의 마지막 직무보다 해당 줄의 직무명이 우선한다.
-    const qualifier = /^(.+?)\s+근무(?:지(?:역)?|\s*장소|처)\s*[:：]/.exec(row.line)?.[1];
-    const explicitRole = qualifier && roleByFieldValue.get(qualifier);
+    const qualifier = /^(.+?)\s+근무(?:지(?:역)?|\s*장소|처)\s*[:：]/.exec(row.content)?.[1];
+    const explicitRole = qualifier && (roleByFieldValue.get(qualifier) ?? (multipleUnits ? "ambiguous" : ""));
     const role = explicitRole || (separateTag ? "tag:" + JSON.stringify([parent, row.tag]) : parent);
-    if (separateTag && WORKPLACE.test(row.line.replace(/^\[[^\]]+\]\s*/, ""))) namedRoles.add(role);
+    if (separateTag && row.workplace) namedRoles.add(role);
     return { ...row, role };
   });
   function contextFor(quote: string) {

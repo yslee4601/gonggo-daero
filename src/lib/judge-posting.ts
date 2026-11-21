@@ -89,8 +89,12 @@ function judge(
   }
   const { marks: verifiedMarks, dropped } = verifyLocation(candidates, texts, input.asOf);
   const facts = input.facts ?? [];
-  const postingRole = locationRoleLookup(texts.posting);
-  const comparisonRole = locationRoleLookup(texts.comparison ?? "");
+  function roleLookup(source: keyof SourceTexts) {
+    const quotes = verifiedMarks.filter((mark) => mark.sourceName === SOURCE_NAMES[source] && !mark.where.endsWith("제목"));
+    return locationRoleLookup(texts[source] ?? "", new Set(quotes.map((mark) => mark.text)));
+  }
+  const postingRole = roleLookup("posting");
+  const comparisonRole = roleLookup("comparison");
   const marks = verifiedMarks.map((mark) => {
     const lookup = mark.sourceName === SOURCE_NAMES.posting ? postingRole : comparisonRole;
     return { ...mark, ...lookup.contextFor(mark.text) };
