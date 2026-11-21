@@ -231,8 +231,8 @@ const FORM_COLUMN = /형태$|^(?:채용|고용)구분$/;
  * ('모집분야 | 영업', '고용형태 | 정규직'처럼 칸 이름과 값을 한 줄씩 적은 것은 표의 행이 아니다.)
  * - '[영업]' 줄부터 다음 모집단위 표제 전까지가 그 모집단위다. 표제와 같은 줄에 적힌 글('[영업] 정규직')도 그 모집단위다.
  * - '[모집분야] 영업'은 '모집분야: 영업'과 같다. 대괄호 뒤(없으면 다음 줄)의 '영업'이 모집단위 이름이다.
- * - 제목 줄의 '[회사명] … 채용'은 모집단위가 아니다.
- * - 모집단위마다 되풀이되는 이름('[영업]', '[개발]' 아래마다 적힌 '[근무지역]')은 목록에 없어도 칸 이름으로 본다.
+ * - 글의 첫 줄(제목)의 '[회사명] … 채용'은 모집단위가 아니다.
+ * - 목록에 없는 대괄호 이름은 한 번 나오는 것과 되풀이되는 것을 둘 다 모집단위의 열쇠에 넣는다 (아래 주석).
  * - '[고용형태]', '[근무조건]' 같은 칸 이름은 모집단위를 바꾸지 않는다. 그 줄은 위의 모집단위에 딸린다
  *   (모든 칸을 대괄호로 적는 양식: '[모집분야] 영업', '[고용형태] 정규직'). 근무지의 '모집분야: …' 읽기와 같다.
  *   모집단위들 뒤에 붙은 공통 칸은 마지막 모집단위에 붙어 읽힌다.
@@ -247,7 +247,7 @@ function bracketUnitLookup(
 ): (quote: string) => string[] {
   const lines = source.split(/\r?\n/).map((raw) => ({ raw, line: collapseSpace(raw) }));
 
-  // 먼저 대괄호 표제를 모두 읽어, 어느 것이 모집단위 이름인지 가린다.
+  // 먼저 대괄호 표제를 모두 읽는다.
   const headings = lines.map(({ line }) => {
     const heading = BRACKET_HEADING.exec(line);
     if (!heading) return undefined;
@@ -259,29 +259,45 @@ function bracketUnitLookup(
   // 값 없이 '[모집분야]'만 한 번 적힌 것은 모집분야를 늘어놓는 칸의 제목이라 세지 않는다.
   const roleLabels = found.filter((heading) => heading.role);
   const declared = roleLabels.some((heading) => heading.rest !== "") || roleLabels.length >= 2;
-  // 제목 줄의 '[회사명] … 채용'은 모집단위가 아니다. AI가 제목이라고 옮긴 줄이거나, 글의 첫 줄이고 '채용'·'모집' 같은 말이 뒤따를 때다.
-  // 다만 '[영업] 영업직 모집', '[개발] 개발직 모집'처럼 같은 모양의 줄이 또 있으면 첫 줄도 모집단위 줄이다.
+  // 글의 첫 줄 '[회사명] … 채용'은 제목이다. 그 대괄호는 모집단위가 아니다. 첫 줄만 제목으로 본다.
+  // - AI가 제목이라고 옮긴 글에 그 대괄호 표제가 들어 있을 때. AI가 제목에서 '정규직'처럼 값만 옮기면
+  //   '[영업] 정규직' 줄에도 그 글자가 있으므로, 대괄호 표제까지 옮겼을 때만 제목으로 본다.
+  // - 또는 대괄호 뒤에 '채용'·'모집' 같은 말이 올 때. 같은 모양의 줄이 또 있으면('[영업] 영업직 모집',
+  //   '[개발] 개발직 모집') 제목이 아니라 모집단위 줄이다.
   const firstLine = lines.find(({ line }) => line !== "")?.line;
   const announcing = found.filter((heading) => TITLE_WORD.test(heading.rest));
   const isTitle = (heading: (typeof found)[number]) =>
+    heading.line === firstLine &&
     heading.rest !== "" &&
-    (titles.some((title) => heading.line.includes(title) || title.includes(heading.line)) ||
-      (heading.line === firstLine && announcing.length === 1 && TITLE_WORD.test(heading.rest)));
-  const candidates = found.filter((heading) => !heading.role && !SECTION_LABEL.test(heading.name) && !isTitle(heading));
+    (titles.some((title) => title.includes(heading.line) || (heading.line.includes(title) && title.includes(heading.shown))) ||
+      (announcing.length === 1 && TITLE_WORD.test(heading.rest)));
+  const isCandidate = (heading: (typeof found)[number]) =>
+    !declared && !heading.role && !SECTION_LABEL.test(heading.name) && !isTitle(heading);
   const count = new Map<string, number>();
-  for (const { name } of candidates) count.set(name, (count.get(name) ?? 0) + 1);
-  // 한 번만 나오는 이름이 둘 이상이면 그것들이 모집단위이고, 되풀이되는 이름은 모집단위마다 적은 칸 이름이다
-  // ('[영업]', '[개발]' 아래마다 '[근무지역]'). 모든 이름이 되풀이되면 칸마다 모집단위를 다시 적은 글이다
-  // ('[담당업무]' 아래 [영업]·[개발], '[근무조건]' 아래 [영업]·[개발]).
-  const unique = [...count.values()].filter((times) => times === 1).length;
-  const unitNames = new Set(
-    declared ? [] : candidates.filter(({ name }) => unique < 2 || count.get(name) === 1).map(({ name }) => name),
-  );
+  for (const heading of found.filter(isCandidate)) count.set(heading.name, (count.get(heading.name) ?? 0) + 1);
 
-  let unit = "";
+  // 대괄호 이름 가운데 어느 것이 모집단위이고 어느 것이 목록에 없는 칸 이름인지는 글의 모양에 따라 다르다.
+  // - '[영업]' 아래마다 '[근무지역]', '[고용형태]'를 적은 글: 한 번 나오는 이름(영업)이 모집단위, 되풀이되는 이름(근무지역)이 칸.
+  // - '[고용형태]' 아래에 '[영업] 정규직', '[개발] 계약직'을, '[근무지]' 아래에 다시 '[영업] …'을 적은 글:
+  //   되풀이되는 이름(영업)이 모집단위, 한 번 나오는 이름('[인재상]')이 칸.
+  // 어느 쪽인지 고르면 다른 쪽 글에서 틀린 ②가 난다(#20·#33 검토에서 두 번 그랬다). 그래서 고르지 않는다.
+  // 그 줄에 걸려 있는 '한 번 나오는 이름'과 '되풀이되는 이름'을 둘 다 모집단위의 열쇠에 넣는다.
+  // 둘 가운데 하나라도 다르면 다른 자리로 세므로, 어느 쪽이 진짜 모집단위든 서로 다른 자리의 형태를 견주지 않는다.
+  let once = ""; // 지금 걸려 있는 '한 번 나오는 이름'
+  let repeated = ""; // 지금 걸려 있는 '되풀이되는 이름'
+  let declaredUnit = ""; // '[모집분야] 영업'으로 알린 모집단위
   let nameOnNextLine = false; // '[모집분야]'만 적힌 줄 다음 줄이 모집단위 이름이다
   let table: { roleColumn: number; columns: number } | undefined; // 읽고 있는 표
+  const unitNow = () => {
+    if (declared) return declaredUnit === "" ? "" : JSON.stringify(declaredUnit);
+    if (once !== "" && repeated !== "") return JSON.stringify([once, repeated]);
+    // 이름이 하나뿐이면 '모집분야: 영업'으로 적은 모집단위와 같은 열쇠가 된다(location-role.ts의 roleKey).
+    // 기준 공고는 '모집분야: 영업', 두 번째 게시본은 '[영업]'으로 적어도 같은 자리로 센다.
+    return once + repeated === "" ? "" : JSON.stringify(once + repeated);
+  };
   const rows = lines.map(({ raw, line }, index): { line: string; unit: string; cells?: string[] } => {
+    // 빈 줄은 표의 끝이다. 빈 줄 뒤에 이어지는 다른 표의 행을 앞 표의 모집단위로 읽지 않는다.
+    if (line === "") table = undefined;
     const cells = raw.trim().replace(/^\||\|$/g, "").split(/\||\t/).map(collapseSpace);
     if (line !== "" && cells.length > 1) {
       const names = cells.map((cell) => cell.replace(/\s/g, ""));
@@ -292,7 +308,8 @@ function bracketUnitLookup(
       }
       if (table) {
         const divider = cells.every((cell) => /^:?-{3,}:?$/.test(cell));
-        return { line, unit: !divider && cells.length === table.columns ? cells[table.roleColumn] : "", cells };
+        const name = !divider && cells.length === table.columns ? cells[table.roleColumn] : "";
+        return { line, unit: name === "" ? "" : JSON.stringify(name), cells };
       }
     } else if (line !== "") {
       table = undefined; // 칸으로 나누지 않은 줄이 나오면 표가 끝난 것이다
@@ -301,22 +318,25 @@ function bracketUnitLookup(
     if (heading) {
       nameOnNextLine = false;
       if (heading.role && declared) {
-        unit = heading.rest;
+        declaredUnit = heading.rest;
         nameOnNextLine = heading.rest === "";
-      } else if (unitNames.has(heading.name) && !isTitle(heading)) {
-        unit = heading.shown;
+      } else if (isCandidate(heading)) {
+        if (count.get(heading.name) === 1) {
+          once = heading.shown;
+          repeated = ""; // 새 묶음이 시작됐다. 앞 묶음의 되풀이 이름은 이어지지 않는다.
+        } else {
+          repeated = heading.shown;
+        }
       }
     } else if (nameOnNextLine && line !== "") {
-      unit = line;
+      declaredUnit = line;
       nameOnNextLine = false;
     }
-    return { line, unit };
+    return { line, unit: unitNow() };
   });
   return (quote) => {
     const units = new Set(linesQuoting(rows, quote).map((row) => row.unit));
-    // '모집분야: 영업'으로 적은 모집단위와 같은 열쇠를 쓴다(location-role.ts의 roleKey). 기준 공고는 '모집분야: 영업',
-    // 두 번째 게시본은 '[영업]'으로 적어도 같은 자리로 센다.
-    return [...units].filter((unit) => unit !== "").map((unit) => `role:${JSON.stringify(unit)}`);
+    return [...units].filter((unit) => unit !== "").map((unit) => `role:${unit}`);
   };
 }
 
@@ -660,17 +680,20 @@ function severalSidosWritten(marks: LocationMark[]): string[] | undefined {
   return undefined;
 }
 
-/** 시·군·구 이름처럼 '구·군·시'로 끝나지만 지역 이름이 아닌 말 */
+/** 시·군·구 이름처럼 '구·군'으로 끝나지만 지역 이름이 아닌 말 */
 const NOT_A_DISTRICT = new Set([
   "지역구", "선거구", "출구", "입구", "연구", "기구", "지구", "가구", "인구", "요구", "문구", "도구", "항구", "영구", "친구", "복구", "누구",
   "해군", "공군", "육군", "국군", "장군",
-  "즉시", "수시", "상시", "임시", "당시", "동시", "일시", "다시", "역시", "혹시", "반드시", "도시", "표시", "게시", "명시", "제시",
-  "필요시", "협의시", "채용시", "입사시", "근무시", "출근시", "퇴근시", "야간시", "주간시", "잔업시", "유사시",
 ]);
+
+/** 바로 뒤에 띄어쓰기만 두고 '○○구'가 이어지는가 ('수원시 영통구'의 수원시 뒤) */
+const GU_FOLLOWS = /^\s+[가-힣]{1,4}구(?=청|[^가-힣]|$)/;
 
 /**
  * 나열하는 말(또는, 및, 쉼표, 빗금 등) 바로 뒤에 적힌 시·군·구 이름. 앞에 시·도나 시 이름이 한두 개 붙어 있어도 된다
  * ('또는 송파구', '및 서울 송파구', '또는 경기 성남시 수정구'). 주소 뒤의 '5층', '도보 5분' 같은 말은 걸리지 않는다.
+ * '시'로 끝나는 말은 '희망시', '출장시', '합격시'처럼 '~할 때'를 뜻하는 말이 끝없이 많다. 낱말 목록으로 거르지 않고,
+ * 앞에 시·도 이름이 붙어 있거나('또는 경기 수원시') 바로 뒤에 구가 이어질 때('또는 수원시 영통구')만 시 이름으로 센다.
  */
 const LISTED_DISTRICT = /(?:또는|혹은|및|이나|,|\/|·|ㆍ)\s*((?:[가-힣]+\s+){0,2})([가-힣]{1,5}(?:구|군|시))(?=청|[^가-힣]|$)/g;
 
@@ -689,7 +712,8 @@ function severalDistrictsWritten(marks: LocationMark[]): string[] | undefined {
     const own = (mark.sigungu ?? "").split(/\s+/).filter(Boolean);
     if (own.length === 0) continue;
     const others: string[] = [];
-    for (const match of lineOf(mark).matchAll(LISTED_DISTRICT)) {
+    const line = lineOf(mark);
+    for (const match of line.matchAll(LISTED_DISTRICT)) {
       const name = match[2];
       const upper = match[1].trim().split(/\s+/).filter(Boolean);
       // 앞에 붙은 말이 시·도나 시 이름이 아니면 지역을 나열한 것이 아니다 (', 본사 인근 지구').
@@ -697,6 +721,7 @@ function severalDistrictsWritten(marks: LocationMark[]): string[] | undefined {
       // 나열된 말 앞에 다른 시 이름이 붙어 있으면 그 시가 다른 곳이다 ('또는 수원시 영통구').
       const differs = !own.includes(name) || upper.some((word) => normalizeSido(word) === undefined && !own.includes(word));
       if (!differs || NOT_A_DISTRICT.has(name) || normalizeSido(name) !== undefined) continue;
+      if (name.endsWith("시") && upper.length === 0 && !GU_FOLLOWS.test(line.slice(match.index + match[0].length))) continue;
       if (!others.includes(name)) others.push(name);
     }
     if (others.length > 0) return [own[own.length - 1], ...others.filter((name) => name !== own[own.length - 1])];
