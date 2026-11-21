@@ -22,7 +22,7 @@ export const views = [
 ] as const;
 
 export const conditions = [
-  { id: "entry", title: "신입 지원 가능", description: "경력 요건과 신입 지원 여부" },
+  { id: "entry", title: "신입 지원 여부", description: "경력 요건과 신입 지원 여부" },
   { id: "location", title: "실제 근무지", description: "출근할 사업장 주소" },
   { id: "employment", title: "고용형태·전환", description: "계약 기간과 정규직 전환 조건" },
   { id: "pay", title: "보수", description: "급여와 근무시간" },

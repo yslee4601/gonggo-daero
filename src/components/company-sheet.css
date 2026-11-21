@@ -11,6 +11,7 @@
 .sheet-findings [data-current=true] { border-left: 4px solid var(--accent); background: var(--accent-soft); }
 .sheet-findings dt, .company-sheet h3 { font-weight: 750; }
 .sheet-findings dd small { display: block; }
+.sheet-headline { display: block; margin-bottom: .2rem; font-size: 1.05rem; font-weight: 800; overflow-wrap: anywhere; }
 .company-sheet h3 { margin-top: 1rem; }
 .sheet-evidence li, .sheet-questions li { padding: .35rem 0; }
 .sheet-evidence li + li { border-top: 1px solid var(--border); }

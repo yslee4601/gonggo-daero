@@ -7,7 +7,7 @@ describe("공고 입력 화면", () => {
     const html = renderToStaticMarkup(<PostingWorkspace />);
 
     expect(html).toContain("기준 공고");
-    for (const title of ["신입 지원 가능", "실제 근무지", "고용형태·전환", "보수"]) {
+    for (const title of ["신입 지원 여부", "실제 근무지", "고용형태·전환", "보수"]) {
       expect(html).toContain(title);
     }
     expect(html).toContain("판정 보기");

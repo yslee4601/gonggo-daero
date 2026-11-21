@@ -489,6 +489,7 @@ button:disabled { cursor: default; }
 .verdict-panel { margin-block: 0.9rem 1.15rem; padding: 0.85rem 1rem; border-left: 3px solid var(--verdict); border-radius: 0.4rem; background: var(--verdict-soft); }
 .verdict-panel strong { display: block; color: var(--verdict); font-size: 1.075rem; font-weight: 800; }
 .verdict-panel p { margin-top: 0.25rem; }
+.verdict-panel .verdict-headline { margin: 0 0 0.35rem; font-size: 1.3rem; font-weight: 850; line-height: 1.35; overflow-wrap: anywhere; word-break: keep-all; }
 .evidence-heading, .demo-question h3 { font-size: 1rem; font-weight: 800; }
 .evidence-list { display: grid; gap: 0.6rem; margin-top: 0.55rem; }
 .evidence-list li { padding: 0.65rem 0.75rem; border: 1px solid var(--border); border-radius: 0.55rem; }

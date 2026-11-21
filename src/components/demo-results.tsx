@@ -52,6 +52,7 @@ export function DemoResults({ verdict, subtitle, postingDateLabel = "공고 기�
         <h2>{conditionTitle}</h2>
         {subtitle && <p className="demo-subtitle">{subtitle}</p>}
         <div className="verdict-panel">
+          {verdict.headline && <p className="verdict-headline">{verdict.headline}</p>}
           <strong>{verdictLabels[verdict.code]}</strong>
           <p>{verdict.reason}</p>
           {verdict.aiWritten.includes("reason") && <small>AI가 만든 설명</small>}

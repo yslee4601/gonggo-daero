@@ -60,3 +60,34 @@ describe("① 근거로 확인의 안내", () => {
     expect(html).toContain("이 조건은 공고에 적힌 표기로 확인했어요. 공식 자료와 대조한 것은 아니에요");
   });
 });
+
+describe("판정 카드의 첫 줄", () => {
+  it("첫 줄이 있으면 판정 이름보다 먼저, 판정 이름과 이유 순서로 보여 준다", () => {
+    const html = renderToStaticMarkup(
+      <DemoResults verdict={{ ...verdict, code: "CONFIRMED", condition: "entry", headline: "경력 3년 이상 필수" }} />,
+    );
+    const panel = html.slice(html.indexOf('<div class="verdict-panel">'));
+
+    expect(panel).toContain('<p class="verdict-headline">경력 3년 이상 필수</p>');
+    const headlineAt = panel.indexOf("경력 3년 이상 필수");
+    const labelAt = panel.indexOf("① 근거로 확인");
+    const reasonAt = panel.indexOf("급여 기준이 달라요");
+    expect(headlineAt).toBeGreaterThan(-1);
+    expect(headlineAt).toBeLessThan(labelAt);
+    expect(labelAt).toBeLessThan(reasonAt);
+  });
+
+  it("첫 줄이 없으면 판정 이름과 이유만 지금처럼 보여 준다", () => {
+    const html = renderToStaticMarkup(<DemoResults verdict={verdict} />);
+
+    expect(html).not.toContain("verdict-headline");
+    expect(html).toContain('<div class="verdict-panel"><strong>③ 기준이 달라 비교 곤란</strong><p>급여 기준이 달라요</p></div>');
+  });
+
+  it("신입 조건의 카드 제목은 답처럼 읽히지 않게 '신입 지원 여부'다", () => {
+    const html = renderToStaticMarkup(<DemoResults verdict={{ ...verdict, condition: "entry" }} />);
+
+    expect(html).toContain("<h2>신입 지원 여부</h2>");
+    expect(html).not.toContain("신입 지원 가능");
+  });
+});

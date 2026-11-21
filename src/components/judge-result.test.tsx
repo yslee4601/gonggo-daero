@@ -137,6 +137,15 @@ describe("판정 결과 화면", () => {
     expect(html).toContain("신입도 지원할 수 있나요?");
   });
 
+  it("판정에 첫 줄이 있으면 판정 이름보다 먼저 보여 준다", () => {
+    const html = renderToStaticMarkup(
+      <JudgeResult verdict={{ ...verdict, headline: "신입 지원 여부가 다르게 적혀 있어요" }} notes={quiet} />,
+    );
+
+    expect(html.indexOf("신입 지원 여부가 다르게 적혀 있어요")).toBeGreaterThan(-1);
+    expect(html.indexOf("신입 지원 여부가 다르게 적혀 있어요")).toBeLessThan(html.indexOf("② 출처 간 불일치"));
+  });
+
   it("알리는 글을 판정 아래에 적는다", () => {
     const html = renderToStaticMarkup(
       <JudgeResult verdict={verdict} notes={{ ...quiet, masked: { phone: 1, email: 0, name: 0 } }} />,

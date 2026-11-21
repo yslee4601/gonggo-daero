@@ -48,7 +48,8 @@ export function CompanySheet({ verdict, title, source, postingDateLabel = "판�
         {Object.entries(sections).map(([code, label]) => (
           <div key={code} data-current={verdict.code === code}>
             <dt>{label}</dt>
-            <dd>{verdict.code === code ? excerpt(verdict.reason, 240) : "이번 판정 해당 없음"}
+            <dd>{verdict.code === code && verdict.headline && <strong className="sheet-headline">{verdict.headline}</strong>}
+              {verdict.code === code ? excerpt(verdict.reason, 240) : "이번 판정 해당 없음"}
               {verdict.code === code && verdict.aiWritten.includes("reason") && <small>AI가 만든 설명</small>}
             </dd>
           </div>
