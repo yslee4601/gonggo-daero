@@ -1,0 +1,27 @@
+{
+  "id": "pha",
+  "name": "피에이치에이",
+  "aliases": [
+    "피에이치에이(주)",
+    "피에이치에이주식회사"
+  ],
+  "lookalikes": [],
+  "type": "상장",
+  "fair": {
+    "booth": true,
+    "interview": false,
+    "online": false
+  },
+  "facts": [
+    {
+      "key": "hq_address",
+      "value": "대구광역시 달서구 성서4차첨단로 392 (대천동)",
+      "level": "official",
+      "sourceName": "피에이치에이 제41기 사업보고서 (2025년)",
+      "sourceUrl": "https://kind.krx.co.kr/external/2026/03/18/000288/20260318001559/11011.htm",
+      "asOf": "2025-12-31",
+      "checkedBy": "예소",
+      "checkedOn": "2026-11-21"
+    }
+  ]
+}

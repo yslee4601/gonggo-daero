@@ -1,0 +1,57 @@
+{
+  "id": "fadu",
+  "name": "파두",
+  "aliases": [
+    "주식회사 파두",
+    "FADU"
+  ],
+  "lookalikes": [],
+  "type": "상장",
+  "fair": {
+    "booth": true,
+    "interview": false,
+    "online": true
+  },
+  "facts": [
+    {
+      "key": "founded_on",
+      "value": "2015-06-30",
+      "level": "official",
+      "sourceName": "파두 제11기 사업보고서 (2025년)",
+      "sourceUrl": "https://kind.krx.co.kr/external/2026/03/18/001358/20260318006296/11011.htm",
+      "asOf": "2025-12-31",
+      "checkedBy": "",
+      "checkedOn": ""
+    },
+    {
+      "key": "listed_market",
+      "value": "코스닥 (2023-08-07 상장)",
+      "level": "official",
+      "sourceName": "파두 제11기 사업보고서 (2025년)",
+      "sourceUrl": "https://kind.krx.co.kr/external/2026/03/18/001358/20260318006296/11011.htm",
+      "asOf": "2025-12-31",
+      "checkedBy": "",
+      "checkedOn": ""
+    },
+    {
+      "key": "avg_pay",
+      "value": "2025년 직원 1인 평균 급여액 119,000,000원 (원문 119백만원; 주식매수선택권 행사이익 포함; 신입 초봉 아님)",
+      "level": "official",
+      "sourceName": "파두 제11기 사업보고서 (2025년)",
+      "sourceUrl": "https://kind.krx.co.kr/external/2026/03/18/001358/20260318006296/11011.htm",
+      "asOf": "2025-12-31",
+      "checkedBy": "",
+      "checkedOn": ""
+    },
+    {
+      "key": "employees",
+      "value": "직원 287명 (기간의 정함이 없는 근로자 285명, 기간제 2명)",
+      "level": "official",
+      "sourceName": "파두 제11기 사업보고서 (2025년)",
+      "sourceUrl": "https://kind.krx.co.kr/external/2026/03/18/001358/20260318006296/11011.htm",
+      "asOf": "2025-12-31",
+      "checkedBy": "",
+      "checkedOn": ""
+    }
+  ]
+}

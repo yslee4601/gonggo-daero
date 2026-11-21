@@ -24,7 +24,9 @@ export function DemoPicker({ selected, onChange }: {
   );
 }
 
-export function DemoResults({ verdict, subtitle }: { verdict: Verdict; subtitle?: string }) {
+export function DemoResults({ verdict, subtitle, postingDateLabel = "공고 기준일" }: {
+  verdict: Verdict; subtitle?: string; postingDateLabel?: string;
+}) {
   const [copyStatus, setCopyStatus] = useState("");
   const conditionTitle = conditions.find((condition) => condition.id === verdict.condition)?.title;
   // 공고 문장끼리만 비교한 ①과, 공식 자료나 계산까지 대조한 ①을 나눠 적는다.
@@ -59,8 +61,8 @@ export function DemoResults({ verdict, subtitle }: { verdict: Verdict; subtitle?
           {verdict.evidence.map(({ kind, sourceName, sourceUrl, text, asOf }, index) => (
             <li key={index}>
               <p className="evidence-source">
-                {sourceUrl && /^https?:\/\//i.test(sourceUrl) ? <a href={sourceUrl}>{sourceName}</a> : sourceName}
-                {" · "}{kind === "posting" ? "공고 기준일" : "자료 기준일"} <time dateTime={asOf}>{asOf}</time>
+                {sourceUrl && /^https?:\/\//i.test(sourceUrl) ? <a href={sourceUrl} target="_blank" rel="noreferrer">{sourceName}</a> : sourceName}
+                {" · "}{kind === "posting" ? postingDateLabel : "자료 기준일"} <time dateTime={asOf}>{asOf}</time>
               </p>
               <blockquote>{text}</blockquote>
             </li>

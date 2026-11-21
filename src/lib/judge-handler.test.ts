@@ -228,7 +228,7 @@ describe("판정 주소 — 회사 사실 잇기", () => {
 
     expect(response.status).toBe(200);
     const body = await response.json();
-    expect(body.company).toEqual({ status: "candidates", candidates: [{ id: "ganada", name: "가나다전자" }] });
+    expect(body.company).toEqual({ status: "candidates", candidates: [{ id: "ganada", name: "가나다전자", detail: `본사 · ${GANADA_ADDRESS} (기준일 2026-09-30, 확인일 2026-11-20)` }] });
     expect(officialEvidence(body)).toEqual([]);
     expect(JSON.stringify(body.verdict)).not.toContain(GANADA_ADDRESS);
     expect(body.verdict.code).toBe("NO_EVIDENCE");
@@ -241,7 +241,7 @@ describe("판정 주소 — 회사 사실 잇기", () => {
     );
     const body = await response.json();
 
-    expect(body.company).toEqual({ status: "candidates", candidates: [{ id: "ganada", name: "가나다전자" }] });
+    expect(body.company).toEqual({ status: "candidates", candidates: [{ id: "ganada", name: "가나다전자", detail: `본사 · ${GANADA_ADDRESS} (기준일 2026-09-30, 확인일 2026-11-20)` }] });
     expect(officialEvidence(body)).toEqual([]);
     expect(body.verdict.code).not.toBe("CONFIRMED");
   });
@@ -256,8 +256,8 @@ describe("판정 주소 — 회사 사실 잇기", () => {
     expect(body.company).toEqual({
       status: "candidates",
       candidates: [
-        { id: "ganada", name: "가나다전자" },
-        { id: "ramaba", name: "라마바화학" },
+        { id: "ganada", name: "가나다전자", detail: `본사 · ${GANADA_ADDRESS} (기준일 2026-09-30, 확인일 2026-11-20)` },
+        { id: "ramaba", name: "라마바화학", detail: `본사 · ${RAMABA_ADDRESS} (기준일 2026-09-30, 확인일 2026-11-20)` },
       ],
     });
     expect(officialEvidence(body)).toEqual([]);
@@ -276,6 +276,11 @@ describe("판정 주소 — 회사 사실 잇기", () => {
     expect(body.verdict.evidence).toContainEqual(
       expect.objectContaining({ kind: "official", text: GANADA_ADDRESS }),
     );
+  });
+
+  it("원문 확인 전 주소는 회사 선택 단서에도 쓰지 않는다", async () => {
+    const { response } = await judgeLocation("가나다전자 " + WORKPLACE, [makeCompany("ganada", "가나다전자", "")]);
+    expect((await response.json()).company.candidates[0]).not.toHaveProperty("detail");
   });
 
   it("고른 회사여도 확인자가 없는 주소는 쓰지 않아 ④ 근거 부족이다", async () => {
