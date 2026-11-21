@@ -98,6 +98,7 @@ const NO_CONVERSION_AFTER = new RegExp(
       "미해당",
       "대상\\s*(?:이\\s*)?아(?:님|닙니다|닌)", // 대상 아님
       "(?:예정|계획)\\s*(?:이|은)?\\s*없", // 계획 없음
+      "가능성\\s*(?:이|은|도)?\\s*없", // 가능성 없음
       "무관",
       "아(?:님|닙니다|닌)", // 전환형이 아닌
     ].join("|") +
@@ -105,30 +106,52 @@ const NO_CONVERSION_AFTER = new RegExp(
 );
 
 /**
- * '전환' 앞에 붙어, 전환되지 않는 경우를 좁히는 말. 예: '평가 70점 미만 시', '부적격자는', '탈락하면'.
+ * '전환' 앞에 붙어, 전환되지 않는 경우를 좁히는 말. 예: '평가 70점 미만 시', '부적격자는', '탈락하면', 'C등급 이하인 경우'.
  * 이런 말이 붙은 '전환 불가'는 '어떤 경우에는 전환되지 않는다'이지 '전환이 없다'가 아니다.
+ * '미만'·'이하' 같은 말만으로는 조건이 아니다 ('계약기간 11개월 이하, 정규직 전환 없음'). '~ 시', '~ 경우', '~면', '~자는'처럼
+ * 조건을 잇는 말이 있어야 한다.
  */
 const CONDITION_BEFORE =
-  /미달|미만|미흡|부적격|탈락|불합격|저조|이하|(?:경우|때)(?:에는|에도|에|는|만)?\s|\s시(?:에는|에|는)?\s|(?:이|하|되|으)면\s|에\s*한(?:해|하여)|에\s*따라/;
+  /(?:미달|미만|이하|미흡|저조|부적격|탈락|불합격)\s*(?:인\s*)?자(?:는|은|의|에게는)?(?=[\s,]|$)|(?:경우|때)(?:에는|에도|에|는|만)?(?=[\s,]|$)|\s시(?:에는|에|는)?(?=[\s,]|$)|(?:이|하|되|으)면(?=[\s,]|$)|에\s*한(?:해|하여)/;
+
+/** 쉼표 앞 토막이 조건을 잇는 말로 끝나는지 ('평가 미달 시, 정규직 전환 불가'의 '평가 미달 시') */
+const ENDS_WITH_CONNECTOR = /(?:시|경우|면|때)(?:에는|에도|에|는|만)?\s*$/;
+
+/**
+ * 이 '전환' 바로 앞의 마디. 마침표·쌍반점·줄바꿈·괄호 뒤부터 본다.
+ * 쉼표로 나뉜 앞 토막은 조건을 잇는 말로 끝날 때만 같은 마디로 본다. '계약기간 11개월 이하, 정규직 전환 없음'의
+ * '11개월 이하'는 전환의 조건이 아니다.
+ */
+function clauseBefore(prefix: string): string {
+  const parts = (prefix.split(/[.;\n()]/).pop() ?? "").split(",");
+  let clause = parts.pop() ?? "";
+  while (parts.length > 0 && ENDS_WITH_CONNECTOR.test(parts[parts.length - 1])) clause = `${parts.pop()},${clause}`;
+  return clause;
+}
 
 /**
  * 문장이 정규직 전환이 없다고 적었는지. 문장에 나오는 '전환'마다 바로 뒤의 말을 본다.
  * 모두 없다는 말이어야 한다. '전환 가능, 단 평가 미달 시 전환 불가'처럼 하나라도 다르면 아니다.
  * (실제 공고의 '정규직 전환 해당없음'을 AI가 '기준없음'이라고 답해, 이미 답이 있는 전환 기준을 물었다.)
- * '전환' 앞쪽(같은 마디 안)에 조건을 다는 말이 있어도 아니다. 그때는 AI가 답한 값을 그대로 둔다.
+ * '전환' 앞의 같은 마디에 조건을 다는 말이 있어도 아니다. 그때는 AI가 답한 값을 그대로 둔다.
  */
 function saysNoConversion(text: string): boolean {
   const parts = text.split("전환");
   if (parts.length < 2) return false;
-  return parts.slice(1).every((after, index) => {
-    // 이 '전환' 앞의 글 가운데 같은 마디(마침표·쌍반점·줄바꿈·괄호 뒤)만 본다.
-    const clauseBefore = parts[index].split(/[.;\n()]/).pop() ?? "";
-    return NO_CONVERSION_AFTER.test(after) && !CONDITION_BEFORE.test(clauseBefore);
-  });
+  return parts
+    .slice(1)
+    .every((after, index) => NO_CONVERSION_AFTER.test(after) && !CONDITION_BEFORE.test(clauseBefore(parts[index])));
+}
+
+/**
+ * 문장이 정규직 전환을 말하는지. '무기계약직 전환'만 말하는 문장은 아니다 (정규직 전환과 다른 전환이다).
+ */
+function mentionsConversion(text: string): boolean {
+  return text.replace(/\s/g, "").replace(/무기계약직?(?:으로)?전환/g, "").includes("전환");
 }
 
 /** 나란히 적은 목록을 가르는 말 */
-const LIST_SEPARATOR = /,|\/|·|ㆍ|및|또는|혹은/;
+const LIST_SEPARATOR = /,|\/|\||·|ㆍ|및|또는|혹은/;
 const CONTRACT_WORD = /계약직|기간제/;
 
 /**
@@ -367,13 +390,13 @@ function statesForm(value: EmploymentValue, text: string): boolean {
   if (words === undefined) return true;
   const compact = text.replace(/\s/g, "");
   // 다른 말 안에 든 글자는 그 형태를 적은 것이 아니다: '정규직 전환'·'정규직으로 전환'·'비정규직'의 정규직, '무기계약직'의 계약직.
-  // '무기계약직 전환'의 무기계약직도 바뀐 뒤의 형태다.
+  // '무기계약직 전환'의 무기계약직도 바뀐 뒤의 형태다. 그 말뿐인 문장은 무기계약직으로도 '기타'로도 받지 않는다.
   const checked =
     value === "정규직"
       ? compact.replaceAll("비정규직", "").replace(/정규직(?:으로)?전환/g, "")
       : value === "계약직"
         ? compact.replaceAll("무기계약직", "")
-        : value === "무기계약직"
+        : value === "무기계약직" || value === "기타"
           ? compact.replace(/무기계약직?(?:으로)?전환/g, "")
           : compact;
   return words.some((word) => checked.includes(word));
@@ -396,17 +419,26 @@ function asWrittenIndefinite(mark: EmploymentMark): EmploymentMark {
 
 /**
  * 같은 문장을 같은 형태로 두 번 옮긴 표기는 하나만 남긴다. 이유에 같은 말이 두 번 나오지 않게 한다.
+ * 전환 값만 다르게 두 번 옮긴 것도 하나로 본다.
  * (실제 호출에서 AI가 '공무직(무기계약직)' 한 줄을 '기타'와 '무기계약직'으로 나눠 답했고, 둘 다 무기계약직으로 읽혔다.)
  * 형태가 다르면 남긴다. 한 문장에 형태가 여러 가지 적힌 목록은 엔진이 알아봐야 한다.
  */
 function withoutRepeatedMarks(marks: EmploymentMark[]): EmploymentMark[] {
-  const seen = new Set<string>();
-  return marks.filter((mark) => {
-    const key = JSON.stringify([mark.sourceName, mark.where, mark.text, mark.value, mark.conversion ?? ""]);
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
+  const kept = new Map<string, EmploymentMark>();
+  const result: EmploymentMark[] = [];
+  for (const mark of marks) {
+    const key = JSON.stringify([mark.sourceName, mark.where, mark.text, mark.value]);
+    const first = kept.get(key);
+    if (!first) {
+      const copy = { ...mark };
+      kept.set(key, copy);
+      result.push(copy);
+    } else if (first.conversion === undefined && mark.conversion !== undefined) {
+      // 같은 표기를 전환 값만 다르게 또 옮긴 것이다. 앞의 것에 전환 값이 없으면 뒤의 값을 쓴다.
+      first.conversion = mark.conversion;
+    }
+  }
+  return result;
 }
 
 /**
@@ -441,11 +473,13 @@ export function verifyEmployment(
       continue;
     }
     const mark: EmploymentMark = { ...markBase(checked, asOf), value: value as EmploymentValue };
-    if (saysNoConversion(checked.text)) {
+    // '무기계약직 전환'만 말하는 문장은 정규직 전환을 말하지 않는다. 전환 값을 붙이지 않는다.
+    const aboutConversion = mentionsConversion(checked.text);
+    if (aboutConversion && saysNoConversion(checked.text)) {
       // 전환이 없다고 적힌 문장은 AI의 답과 상관없이 코드가 읽는다.
       mark.conversion = "없음";
     } else if (conversion !== undefined) {
-      if (checked.text.includes("전환")) mark.conversion = conversion as "기준있음" | "기준없음";
+      if (aboutConversion) mark.conversion = conversion as "기준있음" | "기준없음";
       else dropped.push({ text: checked.text, reason: "value-not-in-text", field: "conversion" });
     }
     marks.push(asWrittenIndefinite(mark));

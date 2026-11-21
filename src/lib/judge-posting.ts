@@ -166,6 +166,7 @@ const EMPLOYMENT_UNITS_QUESTION = "제가 지원하는 모집단위의 고용형
  * - '모집분야: 영업' 아래의 '정규직'과 '모집분야: 개발' 아래의 '계약직'처럼, 이름이 붙은 모집단위가 둘 이상이고
  *   형태가 모집단위마다 다르면 어느 형태가 지원할 자리에 적용되는지 알 수 없다. ④로 두고 묻는다.
  * - 한 모집단위 안의 표기끼리 어긋나면 그 표기들만 근거로 ②를 낸다.
+ * - 제목처럼 모집단위 밖에 적힌 표기가 모든 모집단위와 어긋나면 엔진의 ②를 그대로 낸다.
  * - 이름이 붙은 모집단위가 없거나 하나뿐이면 엔진의 판정(제목과 본문, 두 게시본의 불일치)을 그대로 둔다.
  * 모집단위는 근무지와 같은 방법으로 읽는다('모집단위·모집분야·직무: …' 표제). 같은 문장이 여러 모집단위에 있으면
  * 어느 쪽인지 정하지 않고(모호), 그런 표기는 모집단위가 없는 것으로 센다. 표의 행과 대괄호 표제는 아직 읽지 못한다.
@@ -184,6 +185,15 @@ function employmentWithinUnits(marks: EmploymentMark[], texts: SourceTexts, conf
   for (const unit of named) {
     const within = judgeEmployment(byUnit.get(unit) ?? []);
     if (within.code === "CONFLICT") return within;
+  }
+  // 제목처럼 모집단위 밖에 적힌 표기가 모든 모집단위의 표기와 어긋나면, 어느 모집단위에 지원해도 어긋난다.
+  // 엔진의 ②를 그대로 낸다 (근무지의 '제목의 지역이 근무지 목록 어디와도 다르면 ②'와 같다).
+  const outside = stated.filter((mark) => !unitOf(mark).startsWith("role:"));
+  if (
+    outside.length > 0 &&
+    named.every((unit) => judgeEmployment([...outside, ...(byUnit.get(unit) ?? [])]).code === "CONFLICT")
+  ) {
+    return conflict;
   }
   return {
     condition: "employment",
