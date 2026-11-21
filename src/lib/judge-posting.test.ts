@@ -872,6 +872,28 @@ describe("공고 판정 — 고용형태·전환", () => {
     expect(verdict.code).toBe("CONFIRMED");
   });
 
+  it("모집단위가 모두 '인턴'이고 한 모집단위에만 '계약직' 줄이 더 있어도 ①이다 (세 번째 검토에서 찾음)", async () => {
+    // 공고 끝의 공통 조건 줄('계약기간: 6개월 계약직')은 마지막 모집단위에 붙어 읽힌다. 모든 모집단위에 함께 적힌 형태(인턴)가 있다.
+    const posting = [
+      "청년인턴 채용 공고",
+      "모집분야: 영업",
+      "고용형태: 청년인턴 (영업)",
+      "모집분야: 개발",
+      "고용형태: 청년인턴 (개발)",
+      "계약기간: 6개월 계약직",
+    ].join("\n");
+    const ask = fakeAsk([
+      candidate("고용형태", "고용형태: 청년인턴 (영업)", "인턴"),
+      candidate("고용형태", "고용형태: 청년인턴 (개발)", "인턴"),
+      candidate("본문", "계약기간: 6개월 계약직", "계약직"),
+    ]);
+
+    const { verdict } = await judgePosting({ posting, condition: "employment", asOf: AS_OF }, { ask });
+
+    expect(verdict.code).toBe("CONFIRMED");
+    expect(verdict.reason).not.toContain("모집단위마다 다르게");
+  });
+
   it("같은 모집분야 아래의 두 줄이 어긋나면, 모집단위가 여럿이어도 그 두 줄을 근거로 ②다", async () => {
     const posting = [
       "2026년 하반기 직원 채용",
