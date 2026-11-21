@@ -167,8 +167,9 @@ const ENDS_WITH_CONNECTOR = /(?:시|경우|면|때)(?:에는|에도|에|는|만)
  * '11개월 이하'는 전환의 조건이 아니다.
  */
 function clauseBefore(prefix: string): string {
-  // 닫힌 괄호('평가 미달 시(70점 미만)')는 덧붙인 말이라 빼고 본다. 열린 채로 남은 괄호는 마디의 시작이다.
-  const flat = prefix.replace(/\([^()]*\)/g, " ");
+  // 닫힌 괄호는 기호만 지우고 안의 글은 남긴다 ('평가 미달 시(70점 미만)', '인턴(평가 미달 시)').
+  // 괄호 안에만 있는 조건도 읽어야 한다. 열린 채로 남은 괄호는 마디의 시작이다.
+  const flat = prefix.replace(/\(([^()]*)\)/g, " $1 ");
   const parts = (flat.split(/[.;\n()]/).pop() ?? "").split(",");
   let clause = parts.pop() ?? "";
   while (parts.length > 0 && ENDS_WITH_CONNECTOR.test(parts[parts.length - 1])) clause = `${parts.pop()},${clause}`;
@@ -184,9 +185,12 @@ function clauseBefore(prefix: string): string {
 function saysNoConversion(text: string): boolean {
   const parts = text.split("전환");
   if (parts.length < 2) return false;
-  return parts
-    .slice(1)
-    .every((after, index) => NO_CONVERSION_AFTER.test(after) && !hasCondition(clauseBefore(parts[index])));
+  return parts.slice(1).every((after, index) => {
+    if (!NO_CONVERSION_AFTER.test(after) || hasCondition(clauseBefore(parts[index]))) return false;
+    // '전환 불가(평가 미달 시)'처럼 없다는 말 바로 뒤의 괄호에 조건이 있어도 '전환 없음'이 아니다.
+    const trailing = /^[가-힣\s]{0,14}\(([^()]*)\)/.exec(after)?.[1];
+    return trailing === undefined || !hasCondition(` ${trailing} `);
+  });
 }
 
 /**
