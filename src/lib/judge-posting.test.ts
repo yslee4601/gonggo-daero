@@ -753,6 +753,22 @@ describe("공고 판정 — 고용형태·전환", () => {
     expect(verdict.reason).not.toContain("그 밖의 형태");
   });
 
+  it("제목 '공무직(무기계약직)'을 AI가 기타와 무기계약직으로 나눠 답해도, 이유에 같은 말을 두 번 적지 않는다 (실제 AI 호출에서 찾음)", async () => {
+    const title = "공무직(무기계약직) 채용 공고";
+    const posting = [title, "고용형태: 무기계약직"].join("\n");
+    const ask = fakeAsk([
+      candidate("제목", title, "기타"),
+      candidate("제목", title, "무기계약직"),
+      candidate("고용형태", "고용형태: 무기계약직", "무기계약직"),
+    ]);
+
+    const { verdict } = await judgePosting({ posting, condition: "employment", asOf: AS_OF }, { ask });
+
+    expect(verdict.code).toBe("CONFIRMED");
+    expect(verdict.reason).toMatch(/^제목은 '무기계약직', 고용형태는 '무기계약직'입니다\. 고용형태는 무기계약직입니다\./);
+    expect(verdict.evidence.map((item) => item.text)).toEqual([title, "고용형태: 무기계약직"]);
+  });
+
   it("고용형태 칸에 '무기계약직'만 적힌 공고는 ①이고 '무기계약직'이라고 적는다", async () => {
     const posting = ["시설관리원 채용", "고용형태", "무기계약직"].join("\n");
     const ask = fakeAsk([candidate("고용형태", "무기계약직", "무기계약직")]);

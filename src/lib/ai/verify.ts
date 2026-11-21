@@ -382,6 +382,21 @@ function asWrittenIndefinite(mark: EmploymentMark): EmploymentMark {
 }
 
 /**
+ * 같은 문장을 같은 형태로 두 번 옮긴 표기는 하나만 남긴다. 이유에 같은 말이 두 번 나오지 않게 한다.
+ * (실제 호출에서 AI가 '공무직(무기계약직)' 한 줄을 '기타'와 '무기계약직'으로 나눠 답했고, 둘 다 무기계약직으로 읽혔다.)
+ * 형태가 다르면 남긴다. 한 문장에 형태가 여러 가지 적힌 목록은 엔진이 알아봐야 한다.
+ */
+function withoutRepeatedMarks(marks: EmploymentMark[]): EmploymentMark[] {
+  const seen = new Set<string>();
+  return marks.filter((mark) => {
+    const key = JSON.stringify([mark.sourceName, mark.where, mark.text, mark.value, mark.conversion ?? ""]);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+/**
  * 고용형태·전환 후보를 검사해 판정 재료로 바꾼다.
  * - 형태(value)는 허용 목록 안이어야 하고, 그 형태를 가리키는 말이 문장에 있어야 한다 ('표기없음'만 예외).
  *   없으면 후보를 버린다 ('value-not-in-text', field "value").
@@ -422,5 +437,5 @@ export function verifyEmployment(
     }
     marks.push(asWrittenIndefinite(mark));
   }
-  return { marks: withoutInternDescriptions(marks, dropped), dropped };
+  return { marks: withoutRepeatedMarks(withoutInternDescriptions(marks, dropped)), dropped };
 }

@@ -778,10 +778,22 @@ describe("원문 일치 검사 — '무기계약직'은 문장에 그 말이 있
     expect(values([candidate("공무직(무기계약직) 채용 공고", "기타")])).toEqual(["무기계약직"]);
   });
 
-  it("'공무직(무기계약직)'을 AI가 두 후보로 나눠 답해도 한 형태(무기계약직)로 읽는다", () => {
+  it("'공무직(무기계약직)'을 AI가 두 후보로 나눠 답해도 표기 하나(무기계약직)로 읽는다 (실제 AI 호출에서 찾음)", () => {
     const text = "공무직(무기계약직) 채용 공고";
 
-    expect(values([candidate(text, "기타"), candidate(text, "무기계약직")])).toEqual(["무기계약직", "무기계약직"]);
+    expect(values([candidate(text, "기타"), candidate(text, "무기계약직")])).toEqual(["무기계약직"]);
+  });
+
+  it("같은 문장을 같은 형태로 두 번 옮긴 후보는 하나만 남긴다", () => {
+    const text = "고용형태: 무기계약직";
+
+    expect(values([candidate(text, "무기계약직"), candidate(text, "무기계약직")])).toEqual(["무기계약직"]);
+  });
+
+  it("같은 문장이라도 형태가 다르면 둘 다 남긴다 (목록으로 읽혀야 한다)", () => {
+    const text = "무기계약직, 파견";
+
+    expect(values([candidate(text, "무기계약직"), candidate(text, "기타"), candidate(text, "기타")])).toEqual(["무기계약직", "기타"]);
   });
 
   it("'무기계약직, 파견'처럼 다른 형태가 함께 적힌 문장의 기타는 그대로 둔다 (목록으로 읽히게)", () => {
