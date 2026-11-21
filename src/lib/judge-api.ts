@@ -1,25 +1,33 @@
 /**
  * 화면에서 판정 주소(/api/judge)를 부르는 곳. 브라우저에서 돈다.
  *
- * - 서버 전용 파일(src/lib/ai, judge-posting 등)을 불러오지 않는다. 타입만 가져온다.
+ * - 서버 전용 파일(src/lib/ai, judge-posting 등)을 불러오지 않는다. 타입과, 아무것도 불러오지 않는
+ *   judge-request.ts의 회사 id 검사만 가져온다.
  * - 서버의 답을 그대로 믿지 않고 판정 틀(src/types.ts의 Verdict)에 맞는지 본다.
  * - 실패하면 던지지 않고, 화면에 그대로 낼 수 있는 쉬운 안내문을 돌려준다.
  */
 import type { Condition, Evidence, Verdict, VerdictCode } from "@/types";
+import { isCompanyId } from "./judge-request";
 
 /** 화면에서 받은 입력 */
 export interface JudgeDraft {
   posting: string;
   comparison: string;
   condition: Condition;
-  /** 화면에서 고른 회사의 id. 비어 있으면 보내지 않고, 서버가 공고 글에서 회사를 찾는다. */
+  /** 화면에서 고른 회사의 id. 비어 있으면 보내지 않고, 서버는 공고 글에서 찾은 회사를 후보로만 알린다. */
   companyId?: string;
 }
 
-/** 어느 회사의 공식 자료와 대조했는지 */
+/** 공고에서 찾은 회사 후보. 사용자가 고르면 id를 보내 다시 판정한다. */
+export interface CompanyCandidate {
+  id: string;
+  name: string;
+}
+
+/** 어느 회사의 공식 자료와 대조했는지, 또는 사용자가 고를 후보 */
 export type CompanyNote =
-  | { status: "matched"; name: string; by: "chosen" | "name" }
-  | { status: "ambiguous"; names: string[] }
+  | { status: "matched"; id: string; name: string; by: "chosen" }
+  | { status: "candidates"; candidates: CompanyCandidate[] }
   | { status: "none" };
 
 /** 판정과 함께 화면에 알릴 것 */
@@ -32,13 +40,26 @@ export interface JudgeNotes {
   aiFailed: boolean;
   /** 글이 너무 길어 AI에 보내지 않았다 */
   tooLong: boolean;
-  /** 어느 회사의 공식 자료와 대조했나 */
+  /** 어느 회사의 공식 자료와 대조했나, 또는 고를 후보 */
   company: CompanyNote;
 }
 
 export type JudgeOutcome =
   | { ok: true; verdict: Verdict; notes: JudgeNotes }
   | { ok: false; message: string };
+
+const AI_FAILED_AGAIN =
+  "AI가 공고를 다시 읽지 못했어요. 앞의 판정을 그대로 두었어요. 잠시 뒤 다시 시도해 주세요.";
+
+/**
+ * 결과 화면에서 (회사를 골라) 다시 받은 답을 쓸 수 없으면 그 안내를 돌려준다. 쓸 수 있으면 undefined.
+ * 요청이 실패했거나 AI가 공고를 읽지 못한 답이면, 이미 보여 준 판정을 그 답으로 바꾸지 않고 안내만 보여 준다.
+ * (입력 화면에서 처음 판정할 때는 AI가 읽지 못한 답도 그대로 보여 준다.)
+ */
+export function rejudgeIssue(outcome: JudgeOutcome): string | undefined {
+  if (!outcome.ok) return outcome.message;
+  return outcome.notes.aiFailed ? AI_FAILED_AGAIN : undefined;
+}
 
 type FetchLike = (url: string, init: RequestInit) => Promise<Response>;
 
@@ -125,23 +146,28 @@ function isFilledString(value: unknown): value is string {
   return typeof value === "string" && value.trim() !== "";
 }
 
-/** 서버가 알린 회사를 읽는다. 모양이 틀리면 회사를 찾지 못한 것으로 본다. */
+function readCandidate(value: unknown): CompanyCandidate | undefined {
+  if (isRecord(value) && isCompanyId(value.id) && isFilledString(value.name)) {
+    return { id: value.id, name: value.name };
+  }
+  return undefined;
+}
+
+/**
+ * 서버가 알린 회사를 읽는다. 모양이 틀리면 회사를 찾지 못한 것으로 본다.
+ * 후보는 모양이 맞는 것만 남기고, 남은 것이 없으면 찾지 못한 것으로 본다.
+ */
 function readCompany(value: unknown): CompanyNote {
   if (isRecord(value)) {
-    if (
-      value.status === "matched" &&
-      isFilledString(value.name) &&
-      (value.by === "chosen" || value.by === "name")
-    ) {
-      return { status: "matched", name: value.name, by: value.by };
+    if (value.status === "matched" && value.by === "chosen") {
+      const company = readCandidate(value);
+      if (company) return { status: "matched", ...company, by: "chosen" };
     }
-    if (
-      value.status === "ambiguous" &&
-      Array.isArray(value.names) &&
-      value.names.length >= 2 &&
-      value.names.every(isFilledString)
-    ) {
-      return { status: "ambiguous", names: [...value.names] };
+    if (value.status === "candidates" && Array.isArray(value.candidates)) {
+      const candidates = value.candidates
+        .map(readCandidate)
+        .filter((item): item is CompanyCandidate => item !== undefined);
+      if (candidates.length > 0) return { status: "candidates", candidates };
     }
   }
   return { status: "none" };

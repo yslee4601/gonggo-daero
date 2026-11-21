@@ -70,42 +70,32 @@ describe("판정과 함께 알리는 글", () => {
 });
 
 // 회사 이름은 지어낸 것이다.
+const CANDIDATES: JudgeNotes["company"] = {
+  status: "candidates",
+  candidates: [
+    { id: "ganada", name: "가나다전자" },
+    { id: "ramaba", name: "라마바화학" },
+  ],
+};
 const AI_LINE =
   "공고에서 문장을 찾는 일은 AI가 했어요. 찾은 문장이 공고에 그대로 있는지 확인하고 판정한 것은 정해진 규칙(코드)이에요.";
 const NONE_LINE =
   "자료를 준비한 회사 목록에서 이 공고의 회사를 찾지 못했어요. 그래서 공식 자료와 대조하지 않았어요.";
 
 describe("판정과 함께 알리는 글 — 어느 회사와 대조했나", () => {
-  it("근무지를 공고의 회사 이름으로 찾은 회사와 대조했으면, 다른 회사일 수 있다고 함께 적는다", () => {
-    const lines = describeNotes(
-      { ...quiet, company: { status: "matched", name: "가나다전자", by: "name" } },
-      "location",
-    );
-
-    expect(lines).toEqual([
-      AI_LINE,
-      "공고에 적힌 회사 이름으로 '가나다전자'의 공식 자료를 찾았어요. 다른 회사의 공고라면 이 판정은 맞지 않을 수 있어요.",
-    ]);
-  });
-
   it("고른 회사와 대조했으면 그 회사 이름을 적는다", () => {
     const lines = describeNotes(
-      { ...quiet, company: { status: "matched", name: "가나다전자", by: "chosen" } },
+      { ...quiet, company: { status: "matched", id: "ganada", name: "가나다전자", by: "chosen" } },
       "location",
     );
 
-    expect(lines).toContain("고른 회사 '가나다전자'의 공식 자료를 찾았어요.");
+    expect(lines).toEqual([AI_LINE, "고른 회사 '가나다전자'의 공식 자료를 찾았어요."]);
   });
 
-  it("회사 이름이 여러 개라 정하지 못했으면 그 이름들을 적는다", () => {
-    const lines = describeNotes(
-      { ...quiet, company: { status: "ambiguous", names: ["가나다전자", "라마바화학"] } },
-      "location",
-    );
+  it("고를 후보가 있으면 알리는 글에는 회사 줄을 적지 않는다 (회사 고르기 묶음에서 알린다)", () => {
+    const lines = describeNotes({ ...quiet, company: CANDIDATES }, "location");
 
-    expect(lines).toContain(
-      "공고에 회사 이름이 여러 개 보여서(가나다전자, 라마바화학) 어느 회사의 공고인지 정하지 못했어요. 그래서 공식 자료와 대조하지 않았어요.",
-    );
+    expect(lines).toEqual([AI_LINE]);
   });
 
   it("회사를 찾지 못했으면 그렇게 적는다", () => {
@@ -120,7 +110,7 @@ describe("판정과 함께 알리는 글 — 어느 회사와 대조했나", () 
 
   it("신입 지원 가능 판정에는 회사 줄을 적지 않는다", () => {
     const lines = describeNotes(
-      { ...quiet, company: { status: "matched", name: "가나다전자", by: "name" } },
+      { ...quiet, company: { status: "matched", id: "ganada", name: "가나다전자", by: "chosen" } },
       "entry",
     );
 
@@ -161,7 +151,7 @@ describe("판정 결과 화면", () => {
     const html = renderToStaticMarkup(
       <JudgeResult
         verdict={location}
-        notes={{ ...quiet, company: { status: "matched", name: "가나다전자", by: "chosen" } }}
+        notes={{ ...quiet, company: { status: "matched", id: "ganada", name: "가나다전자", by: "chosen" } }}
       />,
     );
 
@@ -172,5 +162,143 @@ describe("판정 결과 화면", () => {
     const html = renderToStaticMarkup(<JudgeResult verdict={verdict} notes={quiet} />);
 
     expect(html).not.toContain("회사 목록에서");
+  });
+});
+
+const location: Verdict = { ...verdict, condition: "location", code: "NO_EVIDENCE" };
+const CHOICE_TITLE = "어느 회사의 채용공고인가요?";
+const CHOICE_TEXT =
+  "공고 글에 아래 회사 이름이 보여요. 맞는 회사를 고르면 그 회사의 공식 자료와 대조해요. 지금 판정은 공식 자료 없이 낸 것이에요.";
+const choose = () => {};
+
+/** 회사 고르기에 쓰는 단추 태그만 뽑는다 (판정 카드의 '질문 복사' 단추는 뺀다). */
+function buttons(html: string): string[] {
+  return (html.match(/<button[^>]*>[^<]*<\/button>/g) ?? []).filter((tag) => !tag.includes("질문 복사"));
+}
+
+describe("판정 결과 화면 — 회사 고르기", () => {
+  it("근무지 판정에 후보가 있으면 제목, 설명, 후보 이름 단추를 보여 준다", () => {
+    const html = renderToStaticMarkup(
+      <JudgeResult verdict={location} notes={{ ...quiet, company: CANDIDATES }} onChooseCompany={choose} />,
+    );
+
+    expect(html).toContain(CHOICE_TITLE);
+    expect(html).toContain(CHOICE_TEXT);
+    expect(html).toContain("이 가운데 없으면 고르지 않아도 돼요.");
+    const names = buttons(html).filter((tag) => /가나다전자|라마바화학/.test(tag));
+    expect(names).toHaveLength(2);
+    for (const tag of names) {
+      expect(tag).toContain('type="button"');
+      expect(tag).not.toContain("disabled");
+    }
+    // 목록 순서대로
+    expect(html.indexOf(">가나다전자<")).toBeLessThan(html.indexOf(">라마바화학<"));
+  });
+
+  it("고를 함수가 없으면 단추 없이 글만 보여 준다", () => {
+    const html = renderToStaticMarkup(<JudgeResult verdict={location} notes={{ ...quiet, company: CANDIDATES }} />);
+
+    expect(html).toContain(CHOICE_TITLE);
+    expect(html).toContain("가나다전자");
+    expect(html).toContain("라마바화학");
+    expect(buttons(html)).toEqual([]);
+  });
+
+  it("고른 회사가 있으면 그 줄과 '회사 다시 고르기' 단추를 보여 준다", () => {
+    const html = renderToStaticMarkup(
+      <JudgeResult
+        verdict={location}
+        notes={{ ...quiet, company: { status: "matched", id: "ganada", name: "가나다전자", by: "chosen" } }}
+        onChooseCompany={choose}
+      />,
+    );
+
+    expect(html).toContain("고른 회사 &#x27;가나다전자&#x27;의 공식 자료를 찾았어요.");
+    expect(buttons(html).some((tag) => tag.includes("회사 다시 고르기"))).toBe(true);
+    expect(html).not.toContain(CHOICE_TITLE);
+  });
+
+  it("회사를 찾지 못했으면 지금의 안내만 보이고 단추는 없다", () => {
+    const html = renderToStaticMarkup(<JudgeResult verdict={location} notes={quiet} onChooseCompany={choose} />);
+
+    expect(html).toContain("자료를 준비한 회사 목록에서 이 공고의 회사를 찾지 못했어요.");
+    expect(html).not.toContain(CHOICE_TITLE);
+    expect(buttons(html)).toEqual([]);
+  });
+
+  it("신입 지원 가능 판정에는 후보가 있어도 회사 고르기가 나오지 않는다", () => {
+    const html = renderToStaticMarkup(
+      <JudgeResult verdict={verdict} notes={{ ...quiet, company: CANDIDATES }} onChooseCompany={choose} />,
+    );
+
+    expect(html).not.toContain(CHOICE_TITLE);
+    expect(html).not.toContain("가나다전자");
+  });
+
+  it("AI가 읽지 못했으면 회사 고르기가 나오지 않는다", () => {
+    const html = renderToStaticMarkup(
+      <JudgeResult
+        verdict={location}
+        notes={{ ...quiet, aiFailed: true, company: CANDIDATES }}
+        onChooseCompany={choose}
+      />,
+    );
+
+    expect(html).not.toContain(CHOICE_TITLE);
+    expect(html).not.toContain("가나다전자");
+  });
+
+  it("글이 너무 길면 회사 고르기가 나오지 않는다", () => {
+    const html = renderToStaticMarkup(
+      <JudgeResult
+        verdict={location}
+        notes={{ ...quiet, tooLong: true, company: CANDIDATES }}
+        onChooseCompany={choose}
+      />,
+    );
+
+    expect(html).not.toContain(CHOICE_TITLE);
+  });
+
+  it("판정을 다시 받는 동안(busy)에는 후보 단추를 잠근다", () => {
+    const html = renderToStaticMarkup(
+      <JudgeResult verdict={location} notes={{ ...quiet, company: CANDIDATES }} onChooseCompany={choose} busy />,
+    );
+
+    const tags = buttons(html);
+    expect(tags).toHaveLength(2);
+    for (const tag of tags) {
+      expect(tag).toContain("disabled");
+      expect(tag).toContain('aria-busy="true"');
+    }
+  });
+
+  it("판정을 다시 받는 동안(busy)에는 '회사 다시 고르기' 단추도 잠근다", () => {
+    const html = renderToStaticMarkup(
+      <JudgeResult
+        verdict={location}
+        notes={{ ...quiet, company: { status: "matched", id: "ganada", name: "가나다전자", by: "chosen" } }}
+        onChooseCompany={choose}
+        busy
+      />,
+    );
+
+    const again = buttons(html).find((tag) => tag.includes("회사 다시 고르기"));
+    expect(again).toContain("disabled");
+    expect(again).toContain('aria-busy="true"');
+  });
+
+  it("다시 받지 못했으면 결과 화면 안에 실패 안내를 보여 준다", () => {
+    const html = renderToStaticMarkup(
+      <JudgeResult
+        verdict={location}
+        notes={{ ...quiet, company: CANDIDATES }}
+        onChooseCompany={choose}
+        error="판정하지 못했어요. 잠시 뒤 다시 시도해 주세요."
+      />,
+    );
+
+    expect(html).toContain('<p class="field-error" role="alert">판정하지 못했어요. 잠시 뒤 다시 시도해 주세요.</p>');
+    expect(html).toContain(CHOICE_TITLE);
   });
 });
