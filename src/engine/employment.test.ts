@@ -298,45 +298,6 @@ describe("판정 규칙 C: 고용형태·전환 — 인턴과 계약직 (실제 
   });
 });
 
-describe("판정 규칙 C: 고용형태·전환 — 전환이 없다고 적힌 공고 (실제 공고에서 찾음)", () => {
-  const NO_CONVERSION = "근무형태 : 체험형인턴 (기한의 정함이 있는 기간제근로자로 정규직 전환 해당없음)";
-
-  it("'정규직 전환 해당없음'이라고 적힌 인턴은 ①이고, 이미 답이 있는 전환 기준을 묻지 않는다", () => {
-    const verdict = judgeEmployment([mark("고용형태", "인턴", NO_CONVERSION, { conversion: "없음" })]);
-
-    expect(verdict.code).toBe("CONFIRMED");
-    expect(verdict.reason).toBe(
-      "고용형태는 '인턴'입니다. 고용형태는 인턴입니다. 공고에서 표기를 찾은 곳은 이 한 곳뿐이고, 공식 자료와 대조한 것은 아닙니다. 공고에 정규직 전환은 없다고 적혀 있습니다.",
-    );
-    expect(verdict.questions).toEqual([]);
-  });
-
-  it("전환이 없다는 문장과 전환할 수 있다는 문장이 함께 있으면 형태는 ①로 두고 어느 쪽이 맞는지 묻는다", () => {
-    const verdict = judgeEmployment([
-      mark("고용형태", "인턴", NO_CONVERSION, { conversion: "없음" }),
-      mark("본문", "표기없음", "우수 인턴은 정규직 전환 가능", { conversion: "기준없음" }),
-    ]);
-
-    expect(verdict.code).toBe("CONFIRMED");
-    expect(verdict.reason).toContain(" 정규직 전환에 대해서는 문장마다 다르게 적혀 있습니다(근거 부족).");
-    expect(verdict.questions).toEqual([
-      "공고에 정규직 전환이 없다는 문장과 전환할 수 있다는 문장이 함께 있는데, 어느 쪽이 맞나요?",
-    ]);
-    expect(texts(verdict)).toEqual([NO_CONVERSION, "우수 인턴은 정규직 전환 가능"]);
-  });
-
-  it("전환이 없다는 문장과 전환 기준이 적힌 문장이 함께 있어도 어느 쪽이 맞는지 묻는다", () => {
-    const verdict = judgeEmployment([
-      mark("고용형태", "인턴", NO_CONVERSION, { conversion: "없음" }),
-      mark("본문", "표기없음", "근무 평가 80점 이상이면 6개월 뒤 정규직 전환", { conversion: "기준있음" }),
-    ]);
-
-    expect(verdict.code).toBe("CONFIRMED");
-    expect(verdict.reason).toContain("문장마다 다르게 적혀 있습니다(근거 부족).");
-    expect(verdict.questions).toHaveLength(1);
-  });
-});
-
 describe("판정 규칙 C: 고용형태·전환 — '무기계약직' (11-21 두 사람이 정함)", () => {
   // 공공기관 채용정보의 고용형태 칸은 '정규직', '무기계약직', '비정규직'을 서로 다른 형태로 나눠 적는다.
 
@@ -400,6 +361,45 @@ describe("판정 규칙 C: 고용형태·전환 — '무기계약직' (11-21 두
 
     expect(verdict.code).toBe("CONFLICT");
     expect(verdict.questions).toEqual(["고용형태는 비정규직, 본문은 무기계약직으로 되어 있는데, 실제 고용형태는 무엇인가요?"]);
+  });
+});
+
+describe("판정 규칙 C: 고용형태·전환 — 전환이 없다고 적힌 공고 (실제 공고에서 찾음)", () => {
+  const NO_CONVERSION = "근무형태 : 체험형인턴 (기한의 정함이 있는 기간제근로자로 정규직 전환 해당없음)";
+
+  it("'정규직 전환 해당없음'이라고 적힌 인턴은 ①이고, 이미 답이 있는 전환 기준을 묻지 않는다", () => {
+    const verdict = judgeEmployment([mark("고용형태", "인턴", NO_CONVERSION, { conversion: "없음" })]);
+
+    expect(verdict.code).toBe("CONFIRMED");
+    expect(verdict.reason).toBe(
+      "고용형태는 '인턴'입니다. 고용형태는 인턴입니다. 공고에서 표기를 찾은 곳은 이 한 곳뿐이고, 공식 자료와 대조한 것은 아닙니다. 공고에 정규직 전환은 없다고 적혀 있습니다.",
+    );
+    expect(verdict.questions).toEqual([]);
+  });
+
+  it("전환이 없다는 문장과 전환할 수 있다는 문장이 함께 있으면 형태는 ①로 두고 어느 쪽이 맞는지 묻는다", () => {
+    const verdict = judgeEmployment([
+      mark("고용형태", "인턴", NO_CONVERSION, { conversion: "없음" }),
+      mark("본문", "표기없음", "우수 인턴은 정규직 전환 가능", { conversion: "기준없음" }),
+    ]);
+
+    expect(verdict.code).toBe("CONFIRMED");
+    expect(verdict.reason).toContain(" 정규직 전환에 대해서는 문장마다 다르게 적혀 있습니다(근거 부족).");
+    expect(verdict.questions).toEqual([
+      "공고에 정규직 전환이 없다는 문장과 전환할 수 있다는 문장이 함께 있는데, 어느 쪽이 맞나요?",
+    ]);
+    expect(texts(verdict)).toEqual([NO_CONVERSION, "우수 인턴은 정규직 전환 가능"]);
+  });
+
+  it("전환이 없다는 문장과 전환 기준이 적힌 문장이 함께 있어도 어느 쪽이 맞는지 묻는다", () => {
+    const verdict = judgeEmployment([
+      mark("고용형태", "인턴", NO_CONVERSION, { conversion: "없음" }),
+      mark("본문", "표기없음", "근무 평가 80점 이상이면 6개월 뒤 정규직 전환", { conversion: "기준있음" }),
+    ]);
+
+    expect(verdict.code).toBe("CONFIRMED");
+    expect(verdict.reason).toContain("문장마다 다르게 적혀 있습니다(근거 부족).");
+    expect(verdict.questions).toHaveLength(1);
   });
 });
 
