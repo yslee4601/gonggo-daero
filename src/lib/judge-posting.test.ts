@@ -970,6 +970,20 @@ describe("공고 판정 — 근무지 칸에 여러 줄로 적힌 목록 (실제
   });
 
   it.each([
+    ["경기", "근무지: 경기 성남시 분당구", "근무지: 경기 성남시 분당구", "CONFIRMED"],
+    ["부산", "근무지: 경기 성남시 분당구", "근무지: 경기 성남시 분당구", "CONFLICT"],
+    ["부산", "회사 주소: 경기 성남시 분당구 정자동", "경기 성남시 분당구", "CONFLICT"],
+  ])("한 자리의 요약·상세에 같은 근무지가 반복돼도 제목 지역 %s와 대조한다", async (sido, summary, quote, code) => {
+    const title = `[${sido}] 개발자 채용`;
+    const posting = [title, summary, "모집분야: 개발", "근무지: 경기 성남시 분당구"].join("\n");
+    const { verdict } = await judgePosting(
+      { posting, condition: "location", asOf: AS_OF, facts: [HQ] },
+      { ask: fakeAsk([place("posting", "제목", title, sido, ""), place("posting", "근무지", quote, "경기", "성남시 분당구")]) },
+    );
+    expect(verdict.code).toBe(code);
+  });
+
+  it.each([
     ["모집분야: 개발\n[근무조건]", "[서울] 개발자 채용", "서울", "CONFLICT"],
     ["모집분야: 개발\n[모집요강]", "[경기] 개발자 채용", "경기", "CONFIRMED"],
     ["직무: 백엔드 개발\n모집분야: 신입 공채", "[서울] 개발자 채용", "서울", "CONFLICT"],
@@ -1006,6 +1020,17 @@ describe("공고 판정 — 근무지 칸에 여러 줄로 적힌 목록 (실제
     const { verdict } = await judgePosting(
       { posting: [sentence, "[근무조건]", detail].join("\n"), condition: "location", asOf: AS_OF, facts: [HQ] },
       { ask: fakeAsk([place("posting", "본문", sentence, "경기", ""), place("posting", "근무지", detail, "경기", "성남시 분당구")]) },
+    );
+    expect(verdict.code).toBe("CONFIRMED");
+  });
+
+  it("공공기관 양식에서 값 한 줄과 상세 주소에 같은 시·도가 나오면 공식 주소와 대조한다", async () => {
+    const detail = "ㆍ근 무 처: 가나다의학원(경기도 성남시 분당구)";
+    const posting = ["[직원채용] 정규직 의사직 상시 모집", "근무지", "경기", "[직무내용]", "ㆍ병리과 업무",
+      "[우대사항]", "ㆍ분자 병리 경력자", "[근무조건]", detail, "[절차]", "1. 서류심사"].join("\n");
+    const { verdict } = await judgePosting(
+      { posting, condition: "location", asOf: AS_OF, facts: [HQ] },
+      { ask: fakeAsk([place("posting", "근무지", "경기", "경기", ""), place("posting", "본문", detail, "경기도", "성남시 분당구")]) },
     );
     expect(verdict.code).toBe("CONFIRMED");
   });
