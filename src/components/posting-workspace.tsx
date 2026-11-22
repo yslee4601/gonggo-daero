@@ -296,7 +296,9 @@ export function PostingWorkspace({ imageInput = true }: { imageInput?: boolean }
     const thumbnail = form.current?.querySelector<HTMLButtonElement>("[data-pending-scan]");
     if (!thumbnail) return false;
     if (thumbnail.closest(".optional-posting")?.hasAttribute("hidden")) setComparisonOpen(true);
-    requestAnimationFrame(() => thumbnail.click());
+    requestAnimationFrame(() => {
+      if (!form.current?.hidden && thumbnail.isConnected) thumbnail.click();
+    });
     return true;
   }
 
@@ -319,7 +321,12 @@ export function PostingWorkspace({ imageInput = true }: { imageInput?: boolean }
     if (draft.condition) void judge({ ...draft, condition: draft.condition });
   }
 
+  function closeEditorDialogs() {
+    form.current?.querySelectorAll<HTMLDialogElement>("dialog[open]").forEach((dialog) => dialog.close());
+  }
+
   function showResult(next: Judged) {
+    closeEditorDialogs();
     setJudged(next);
     setDraft(next.input);
     setResultIssue(undefined);
@@ -381,6 +388,7 @@ export function PostingWorkspace({ imageInput = true }: { imageInput?: boolean }
   }
 
   function openDemo(next: (typeof demoScenarios)[number]) {
+    closeEditorDialogs();
     dropPending();
     setScenario(next);
     focusAfterRender("demo-title");
