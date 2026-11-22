@@ -44,9 +44,9 @@ export function judgeEntry(marks: EntryMark[]): Verdict {
   }
 
   const evidence = marked.map(postingEvidence);
-  const summary = marked
-    .map((mark) => `${withTopic(mark.where)} '${LABELS[mark.value]}'`)
-    .join(", ");
+  // 같은 칸의 같은 표기가 여러 줄이면 한 번만 적는다 (직급마다 경력을 적은 공고에서 "지원자격은 '경력'"이 줄 수만큼 되풀이됐다).
+  // 근거 문장(evidence)은 줄이지 않는다.
+  const summary = [...new Set(marked.map((mark) => `${withTopic(mark.where)} '${LABELS[mark.value]}'`))].join(", ");
   const firstOpen = marked.find((mark) => mark.value !== "경력만");
   const firstCareerOnly = marked.find((mark) => mark.value === "경력만");
 

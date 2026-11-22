@@ -254,7 +254,8 @@ export function judgeEmployment(marks: EmploymentMark[]): Verdict {
   const second = clash?.[1];
   const concrete = first.value === "기타" && second?.value === "기타";
   const labelOf = (mark: EmploymentMark) => (concrete && mark.otherForm) || LABELS[mark.value];
-  const summary = stated.map((mark) => `${withTopic(mark.where)} '${labelOf(mark)}'`).join(", ");
+  // 같은 칸의 같은 표기가 여러 줄이면 한 번만 적는다. 근거 문장(evidence)은 줄이지 않는다.
+  const summary = [...new Set(stated.map((mark) => `${withTopic(mark.where)} '${labelOf(mark)}'`))].join(", ");
 
 
   if (second) {

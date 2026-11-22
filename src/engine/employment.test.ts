@@ -25,6 +25,20 @@ function mark(
 
 const texts = (verdict: { evidence: { text: string }[] }) => verdict.evidence.map((item) => item.text);
 
+describe("판정 규칙 C: 고용형태·전환 — 이유 문장", () => {
+  it("같은 칸의 같은 표기가 여러 줄이어도 이유에는 한 번만 적는다", () => {
+    const verdict = judgeEmployment([
+      mark("제목", "정규직", "[정규직] 사무직 채용"),
+      mark("고용형태", "계약직", "고용형태: 계약직"),
+      mark("고용형태", "계약직", "계약직(1년) 채용"),
+    ]);
+
+    expect(verdict.code).toBe("CONFLICT");
+    expect(verdict.reason).toBe("제목은 '정규직', 고용형태는 '계약직'입니다. 공고 안에서 고용형태가 서로 다르게 적혀 있습니다.");
+    expect(verdict.evidence).toHaveLength(3);
+  });
+});
+
 describe("판정 규칙 C: 고용형태·전환 — ① 확인", () => {
   it("제목과 고용형태 칸이 모두 정규직이면 ① 확인이고 질문이 없다", () => {
     const verdict = judgeEmployment([
