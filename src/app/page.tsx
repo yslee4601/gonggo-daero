@@ -1,6 +1,8 @@
 import { PostingWorkspace } from "../components/posting-workspace";
-import { clovaConfigured } from "@/lib/ai/client";
+import { headers } from "next/headers";
+import { clovaConfigured, isLocalOcrHost } from "@/lib/ai/client";
 
-export default function Home() {
-  return <PostingWorkspace imageInput={clovaConfigured()} />;
+export default async function Home() {
+  const imageInput = clovaConfigured() && isLocalOcrHost((await headers()).get("host"));
+  return <PostingWorkspace imageInput={imageInput} />;
 }

@@ -150,6 +150,10 @@ export function clovaConfigured() {
     && Boolean(process.env.CLOVA_OCR_INVOKE_URL && process.env.CLOVA_OCR_SECRET);
 }
 
+export function isLocalOcrHost(host: string | null) {
+  return host !== null && /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(host);
+}
+
 export async function recognizeClova(bytes: Uint8Array<ArrayBuffer>, format: "png" | "jpg", signal: AbortSignal) {
   const endpoint = new URL(process.env.CLOVA_OCR_INVOKE_URL!);
   if (endpoint.protocol !== "https:" || !endpoint.hostname.endsWith(".apigw.ntruss.com") || endpoint.username || endpoint.password) {

@@ -69,6 +69,8 @@ export function PostingImageInput({ enabled, label, fieldId, onScan, onApply, ch
     const valid = files.filter((file) => imageTypes.includes(file.type) && file.size > 0 && file.size <= maxBytes);
     setError(valid.length === files.length ? "" : "이미지는 한 장당 12MB 이하의 PNG 또는 JPG만 추가할 수 있어요.");
     if (!valid.length) return;
+    const confirmed = window.confirm(`이미지 ${valid.length}장에 담당자 이름·전화번호·이메일이 없거나 모두 가려졌나요?\n확인을 누르면 네이버 클로바로 보내고, 읽은 글이 바로 입력됩니다.`);
+    if (!confirmed) return;
     const additions = valid.map((file) => {
       const url = URL.createObjectURL(file);
       liveUrls.current.add(url);

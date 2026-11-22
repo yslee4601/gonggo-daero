@@ -42,6 +42,7 @@ describe("클로바 공고 이미지 입력", () => {
     vi.mocked(readPostingImage).mockImplementation((url, signal) => new Promise((resolve, reject) =>
       requests.push({ url, signal, done: resolve, fail: reject })));
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    vi.stubGlobal("confirm", vi.fn(() => true));
     vi.spyOn(URL, "createObjectURL").mockImplementation(() => "blob:fixture-" + (++next));
     vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
     host = document.createElement("div");
@@ -146,6 +147,17 @@ describe("클로바 공고 이미지 입력", () => {
     await paste(field(), [new File(["data"], "공고.gif", { type: "image/gif" })]);
     expect(host.querySelector('[role="alert"]')?.textContent).toContain("PNG 또는 JPG");
     expect(requests).toHaveLength(0);
+  });
+
+  it("개인정보를 가렸는지 한 묶음에 한 번 묻고 취소한 이미지는 전송하지 않는다", async () => {
+    vi.mocked(window.confirm).mockReturnValueOnce(false);
+    await input(field(), "작성 중");
+    await paste(field(), [png, png]);
+    expect(window.confirm).toHaveBeenCalledTimes(1);
+    expect(window.confirm).toHaveBeenCalledWith(expect.stringContaining("이미지 2장"));
+    expect(requests).toHaveLength(0);
+    expect(URL.createObjectURL).not.toHaveBeenCalled();
+    expect(field().value).toBe("작성 중");
   });
 
   it("빠른 입력 화면에서 첨부 전 전송처와 개인정보 가리기 안내를 제공한다", () => {
