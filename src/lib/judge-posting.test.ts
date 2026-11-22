@@ -3870,6 +3870,17 @@ describe("공고 판정 — '무기계약직'과 '계약직'·'인턴'이 따로
     expect(verdict.headline).toBe("무기계약직");
   });
 
+  it.each(["모집분야: 영업", "[모집분야] 영업"])("영업 전체 표기는 영업의 하위 직무에만 적용한다 (%s)", async (role) => {
+    const title = "정규직 채용";
+    const common = "영업 전체 고용형태: 무기계약직";
+    const marks = [form("제목", title, "정규직"), form("고용형태", "무기계약직", "무기계약직")];
+    const lines = [title, role, common, "직무 | 고용형태", "내근 | 상동", "외근 | 상동"];
+    const verdict = await judgeForms(lines, marks);
+    expect(verdict.code).toBe("CONFIRMED");
+    expect(verdict.headline).toBe("무기계약직");
+    expect((await judgeForms([...lines, "모집분야: 연구", "자격: 학사"], marks)).code).toBe("NO_EVIDENCE");
+  });
+
   it("공통 제목의 무기계약직은 정규직과 무기계약직을 각각 적은 두 직무에 모두 적용한다", async () => {
     const lines = ["무기계약직 채용", "모집분야: 시설", "고용형태: 정규직", "모집분야: 연구", "고용형태: 무기계약직"];
     const verdict = await judgeForms(lines, [form("제목", lines[0], "무기계약직"), form("고용형태", lines[2], "정규직"), form("고용형태", lines[4], "무기계약직")]);
@@ -4022,6 +4033,15 @@ describe("공고 판정 — 보수: 상여금이 들어 있다고 적힌 금액 
     expect(verdict.code).toBe("NOT_COMPARABLE");
     expect(verdict.questions.join(" ")).toContain("상여금");
     expect(verdict.evidence.map((e) => e.text)).toContain(line);
+  });
+
+  it("부분 인용한 월급 뒤 괄호의 상여금 포함 연봉은 월급에 적용하지 않는다", async () => {
+    const line = "급여: 월 250만원 (상여금 포함 연봉 3,400만원)";
+    const actual = async (quote: string, unit: string, amount: number) =>
+      (await judgePosting({ posting: [line, HOURS].join("\n"), condition: "pay", asOf: AS_OF },
+        { ask: fakeAsk([pay("급여", quote, unit, amount), pay("근무시간", HOURS, "", 0, 40)]) })).verdict;
+    expect((await actual("월 250만원", "월급", 2_500_000)).code).toBe("CONFIRMED");
+    expect((await actual("연봉 3,400만원", "연봉", 34_000_000)).code).toBe("NOT_COMPARABLE");
   });
 
   it.each([
