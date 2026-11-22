@@ -256,6 +256,40 @@ describe("원문 일치 검사 — 실제 근무지", () => {
     expect(dropped).toEqual([]);
   });
 
+  describe("AI가 시까지만 답했는데 문장에 구가 적혀 있는 경우 (Codex가 찾음. 11-22)", () => {
+    // '성남시'로만 두면 공식 주소의 '성남시 분당구'와 같은 곳으로 읽혀, 공고가 '성남시 수정구'여도 ①이 나올 수 있다.
+    const sigunguOf = (text: string, sigungu: string) =>
+      verifyLocation([{ source: "posting", where: "근무지", text, sido: "경기", sigungu, vague: "" }], { posting: text }, AS_OF).marks[0]
+        ?.sigungu;
+
+    it.each([
+      ["근무지: 경기 성남시 수정구 수정로 1", "성남시", "성남시 수정구"],
+      ["근무지: 경기도 수원시 영통구", "수원시", "수원시 영통구"],
+      ["근무지: 경기 성남시 분당구청 앞", "성남시", "성남시 분당구"],
+      ["근무지: 경기 성남시  분당구 판교역로 1", "성남시", "성남시 분당구"],
+    ])("'%s'에서 '%s'라고만 답하면 문장에 적힌 구까지 채운다", (text, sigungu, expected) => {
+      expect(sigunguOf(text, sigungu)).toBe(expected);
+    });
+
+    it.each([
+      ["근무지: 경기 성남시 연구 센터", "성남시"],
+      ["근무지: 경기 수원시 지구 단위 사업장", "수원시"],
+      ["근무지: 경기 성남시 출구 앞 건물", "성남시"],
+    ])("'%s'의 '구'로 끝나는 다른 말은 구 이름으로 채우지 않는다 (CodeRabbit)", (text, sigungu) => {
+      expect(sigunguOf(text, sigungu)).toBe(sigungu);
+    });
+
+    it.each([
+      ["근무지: 경기 성남시", "성남시"],
+      ["근무지: 경기 성남시청 인근", "성남시"],
+      ["근무지: 경기 성남시 연구단지 내", "성남시"],
+      ["근무지: 경기 성남시 분당구 판교역로 1", "성남시 분당구"],
+      ["근무지: 경기 화성시 삼성전자로 1", "화성시"],
+    ])("'%s'에서 '%s'는 그대로 둔다 (시 바로 뒤에 구가 적혀 있지 않거나 이미 구까지 답함)", (text, sigungu) => {
+      expect(sigunguOf(text, sigungu)).toBe(sigungu);
+    });
+  });
+
   it("모든 값이 빈 글자면 지역 없는 근무지 문장으로 남긴다", () => {
     const { marks, dropped } = verifyLocation(
       [{ source: "posting", where: "근무지", text: "근무지: 경기 성남시 분당구", sido: "", sigungu: "", vague: "" }],
@@ -768,6 +802,27 @@ describe("원문 일치 검사 — 전환이 없다고 적힌 문장 (실제 공
   const conversionOf = (text: string, value: string, conversion: string) =>
     verifyEmployment([candidate(text, value, conversion)], { posting: text }, AS_OF).marks[0]?.conversion;
 
+  it.each([
+    ["인턴 기간 종료 후 계약직으로 전환 가능", "인턴"],
+    ["인턴 6개월 근무 후 기간제로 전환", "인턴"],
+    ["인턴 종료 후 평가를 거쳐 기간제근로자로 전환할 수 있음", "인턴"],
+  ])("'%s'의 전환 값은 받지 않는다 (계약직으로 바뀌는 것은 정규직 전환이 아니다. 검토에서 찾음)", (text, value) => {
+    const { marks, dropped } = verifyEmployment([candidate(text, value, "기준없음")], { posting: text }, AS_OF);
+
+    expect(marks[0].value).toBe(value);
+    expect(marks[0]).not.toHaveProperty("conversion");
+    expect(dropped).toEqual([{ text, reason: "value-not-in-text", field: "conversion" }]);
+  });
+
+  it.each([
+    ["인턴 종료 후 정규직으로 전환 가능", "인턴", "기준없음", "기준없음"],
+    ["계약직으로 1년 근무 후 정규직 전환 가능", "계약직", "기준없음", "기준없음"],
+    ["계약직 전환 없음", "계약직", "기준없음", "없음"],
+    ["인턴 종료 후 계약직으로 전환, 이후 평가에 따라 정규직 전환 가능", "인턴", "기준없음", "기준없음"],
+  ])("'%s'는 정규직 전환을 말하므로 전과 같이 읽는다", (text, value, answered, expected) => {
+    expect(conversionOf(text, value, answered)).toBe(expected);
+  });
+
   it("'정규직 전환 해당없음'은 AI가 '기준없음'이라고 답해도 전환 없음으로 읽는다", () => {
     const text = "□ 근무형태 : 체험형인턴 (기한의 정함이 있는 기간제근로자로 정규직 전환 해당없음)";
 
@@ -816,6 +871,7 @@ describe("원문 일치 검사 — 전환이 없다고 적힌 문장 (실제 공
   it.each([
     ["계약직 (정규직 전환 가능, 단 평가 미달 시 전환 불가)", "기준있음"],
     ["인턴 (정규직 전환 시 결격사유 없는 자 우대)", "기준없음"],
+    ["계약직: 서울 배치시 정규직 전환 불가", "기준없음"],
     ["계약직: 근무지 이탈시 정규직 전환 불가", "기준없음"],
     ["계약직 (별도 심사 없이 정규직 전환)", "기준있음"],
     ["인턴 6개월 근무 후 평가 80점 이상이면 정규직 전환", "기준있음"],

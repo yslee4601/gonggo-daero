@@ -84,8 +84,10 @@ describe("AI 호출 — 키와 모델", () => {
       type: "json_schema",
       schema: REQUEST.schema,
     });
-    expect(body.max_tokens).toBeGreaterThan(0);
-    expect(body.max_tokens).toBeLessThanOrEqual(4096);
+    // 모집분야가 열여섯 곳인 긴 공고(약 8,000자)의 급여 문장은 생각을 더해 4,096토큰을 넘었다 (실제 호출, 11-22).
+    // 넉넉히 두되 한 번의 호출이 쓸 수 있는 값에는 한도를 둔다.
+    expect(body.max_tokens).toBeGreaterThanOrEqual(8000);
+    expect(body.max_tokens).toBeLessThanOrEqual(16000);
     expect(body).not.toHaveProperty("temperature");
   });
 

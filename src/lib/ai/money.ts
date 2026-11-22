@@ -129,7 +129,7 @@ export function amountSpansIn(text: string): AmountSpan[] {
  * 수습이 끝난 뒤를 말하는 말. '수습' 뒤에 오면 그 금액은 수습 기간의 금액이 아니다.
  * '후'는 '후생', '후원', '후보'의 후가 아닐 때만 본다.
  */
-const AFTER_PROBATION = /종료|만료|완료|끝나|끝난|마치|마친|지나|지난|이후|뒤|후(?![생원보배])/;
+const AFTER_PROBATION = /(?:정규직|본채용)\s*(?:으로\s*)?전환\s*(?:시|후|뒤)|종료|만료|완료|끝나|끝난|마치|마친|지나|지난|이후|뒤|후(?![생원보배])/;
 
 /**
  * 금액 조각이 수습 기간의 금액인지. 조각 바로 앞 토막(앞 조각의 끝, 없으면 문장 처음부터 이 조각의 시작까지)에
@@ -154,9 +154,11 @@ const EXTRA_WORK = String.raw`(?:연장|시간외|야간|휴일|초과\s*근무|
  * '포괄임금', '고정 연장수당 포함', '고정OT 포함', '고정 초과근무수당 포함', '연장·야간수당 포함',
  * '시간외수당 포함', '제수당 포함', '각종 수당 포함'. '포함' 앞에 괄호 설명이 붙어도 된다 ('연장수당(월 20시간) 포함').
  * '식대 별도', '상여금 별도', '연장수당 미포함'은 아니다.
+ * 포괄임금제를 쓰지 않는다는 말('포괄임금제 미적용', '포괄임금제 아님', '비포괄임금제', '포괄임금제 폐지', '포괄임금제를 운영하지 않습니다')도 아니다.
  */
+const NO_INCLUSIVE_WAGE = String.raw`(?!(?:제도|제)?\s*(?:[은는이가를을]\s*)?(?:미\s*적용|비\s*적용|적용\s*(?:안|하지)|운영\s*(?:안|하지)|아님|아닙니다|아니|없음|없습니다|폐지|미\s*운영))`;
 const FIXED_PAY = new RegExp(
-  String.raw`포괄\s*임금|(?:(?:고정\s*)?(?:${EXTRA_WORK}(?:\s*[·ㆍ,/및]\s*${EXTRA_WORK})*\s*수당|OT|오티)|(?<![가-힣])제\s*수당|각종\s*수당)\s*(?:\([^)]*\)\s*)?포함(?!\s*(?:하지\s*(?:않|아니)|하지는\s*않|되(?:어\s*있)?지\s*(?:않|아니)|하지\s*못|안\s*(?:됨|되|함|한)|아님))`,
+  String.raw`(?<!비\s?)포괄\s*임금${NO_INCLUSIVE_WAGE}|(?:(?:고정\s*)?(?:${EXTRA_WORK}(?:\s*[·ㆍ,/및]\s*${EXTRA_WORK})*\s*수당|OT|오티)|(?<![가-힣])제\s*수당|각종\s*수당)\s*(?:\([^)]*\)\s*)?포함(?!\s*(?:하지\s*(?:않|아니)|하지는\s*않|되(?:어\s*있)?지\s*(?:않|아니)|하지\s*못|안\s*(?:됨|되|함|한)|아님))`,
   "i",
 );
 
@@ -174,10 +176,6 @@ const PER_WEEK = new RegExp(String.raw`${HOURS}\s*\/\s*주`, "g");
 const DAILY = new RegExp(String.raw`(?:(?<!\d)1\s*일|하루|(?<![가-힣\d])일)\s*${HOURS}`, "g");
 /** 주 5일 */
 const DAYS = /주\s*(\d)\s*일/g;
-
-function numbersOf(text: string, pattern: RegExp): number[] {
-  return [...text.matchAll(pattern)].map((match) => Number(match[1]));
-}
 
 /** 바로 뒤에 오면 일하기로 한 시간이 아니라 한도를 적은 말 ('주 52시간 이내') */
 const LIMIT_AFTER = /^\s*(?:이내|이하|미만|한도|까지|[을를]\s*(?:넘지|초과하지))/;
@@ -206,8 +204,11 @@ export function weeklyHoursIn(text: string): number | undefined {
   const values = [...scheduledHours(text, WEEKLY), ...scheduledHours(text, PER_WEEK)];
   // 하루 시간도 한도('1일 8시간 이내')는 읽지 않는다. 주 근무시간과 같은 검사(scheduledHours)를 쓴다.
   const daily = [...new Set(scheduledHours(text, DAILY))];
-  const days = [...new Set(numbersOf(text, DAYS))];
-  if (daily.length === 1 && days.length === 1) values.push(daily[0] * days[0]);
+  // 근무일 수도 한도('주 5일 이내', '최대 주 5일')는 읽지 않는다.
+  const scheduledDays = scheduledHours(text, DAYS);
+  const days = [...new Set(scheduledDays)];
+  const hasLimitedDays = Array.from(text.matchAll(DAYS)).length > scheduledDays.length;
+  if (daily.length === 1 && days.length === 1 && !hasLimitedDays) values.push(daily[0] * days[0]);
   const distinct = [...new Set(values)];
   return distinct.length === 1 ? distinct[0] : undefined;
 }
@@ -246,15 +247,25 @@ const UNIT_AFTER: Record<PayUnit, RegExp> = {
 };
 
 const ALL_UNITS = Object.keys(UNIT_WORDS) as PayUnit[];
+/** 금액 바로 뒤 괄호 안에 적은 요일 목록 ('(월·수·금 근무)', '(월, 수, 금)', '(일·월 휴무)'). '(월)', '(일급)'은 아니다. */
+const WEEKDAYS_AFTER = /^\s*\(\s*[월화수목금토일](?:\s*[·ㆍ,/~-]\s*[월화수목금토일](?![가-힣]))+/;
 
 /** index번째 조각 바로 앞 토막: 앞 조각의 끝(그 조각 뒤에 붙인 단위는 빼고), 없으면 문장 처음부터 이 조각의 첫 글자까지 */
 function stretchBefore(text: string, spans: readonly AmountSpan[], index: number): string {
   let from = 0;
   if (index > 0) {
     const previousEnd = spans[index - 1].end;
-    const after = text.slice(previousEnd);
-    const attached = ALL_UNITS.map((unit) => UNIT_AFTER[unit].exec(after)?.[0].length ?? 0);
-    from = previousEnd + Math.max(...attached);
+    const between = text.slice(previousEnd, spans[index].start);
+    const weekdays = WEEKDAYS_AFTER.exec(between);
+    if (weekdays) {
+      // 다음 금액이 괄호 안에 있으면 요일만 건너뛰고 그 뒤의 '토요일 일급' 같은 단위는 남긴다.
+      const close = between.indexOf(")");
+      from = previousEnd + (close === -1 ? weekdays[0].length : close + 1);
+    } else {
+      const after = text.slice(previousEnd);
+      const lengths = ALL_UNITS.map((unit) => UNIT_AFTER[unit].exec(after)?.[0].length ?? 0);
+      from = previousEnd + Math.max(...lengths);
+    }
   }
   // 조각의 첫 글자(숫자)까지 넣는다. '월250만원', '연 3,000만원'의 단위 말은 바로 뒤에 숫자가 와야 읽힌다.
   return text.slice(from, spans[index].start + 1);
@@ -268,8 +279,13 @@ function stretchBefore(text: string, spans: readonly AmountSpan[], index: number
  */
 export function unitWrittenAt(unit: PayUnit, text: string, spans: readonly AmountSpan[], index: number): boolean {
   const after = text.slice(spans[index].end);
-  if (UNIT_AFTER[unit].test(after)) return true;
-  if (ALL_UNITS.some((other) => UNIT_AFTER[other].test(after))) return false;
+  // 금액 바로 뒤 괄호 안의 요일 목록('(월·수·금 근무)', '(일·월 휴무)')은 단위 말이 아니다. 뒤에 붙은 단위로 읽지 않는다.
+  if (!WEEKDAYS_AFTER.test(after)) {
+    if (UNIT_AFTER[unit].test(after)) return true;
+    // 이 금액 바로 뒤에 다른 단위가 붙어 있으면 그것이 이 금액의 단위다. 앞 금액의 단위를 잇지 않는다
+    // ('연봉 3,000만원, 250만원/월'의 250만원을 AI가 연봉이라고 답해도 받지 않는다).
+    if (ALL_UNITS.some((other) => other !== unit && UNIT_AFTER[other].test(after))) return false;
+  }
   for (let at = index; at >= 0; at -= 1) {
     const before = stretchBefore(text, spans, at);
     if (UNIT_WORDS[unit].test(before)) return true;
@@ -277,6 +293,8 @@ export function unitWrittenAt(unit: PayUnit, text: string, spans: readonly Amoun
     if (at > 0) {
       // 앞 조각 뒤에 붙여 적은 단위('250만원/월, 300만원')도 이어 쓴다.
       const attached = text.slice(spans[at - 1].end);
+      // 앞 조각 뒤 괄호 안의 요일 목록은 단위가 아니다. 그 앞의 단위 말('시급 12,000원(월·수·금 근무), 13,000원'의 시급)을 이어 쓴다.
+      if (WEEKDAYS_AFTER.test(attached)) continue;
       if (UNIT_AFTER[unit].test(attached)) return true;
       if (ALL_UNITS.some((other) => UNIT_AFTER[other].test(attached))) return false;
     }

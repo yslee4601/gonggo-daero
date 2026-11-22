@@ -8,6 +8,26 @@ const SECTION = /^(?:근무\s*(?:조건|환경|장소|지역|지)|모집\s*요�
 
 type Unit = { fields: Map<string, string>; workplaceTags: Set<string> };
 
+/**
+ * 문장(quote)이 적힌 줄들. 줄 전체이거나 칸의 값 전체로 적힌 줄('고용형태: 정규직'의 '정규직', 표의 칸)이 있으면 그 줄들만 준다.
+ * 없으면 그 글자가 들어 있는 줄을 모두 준다. AI가 칸 이름 없이 값만 옮기면 '정규직'이라는 글자는
+ * '계약직 (정규직 전환 가능)' 줄에도 들어 있어서, 글자가 들어 있는 줄을 모두 세면 다른 자리의 줄까지 잡힌다.
+ */
+export function linesQuoting<Row extends { line: string; cells?: readonly string[] }>(
+  rows: readonly Row[],
+  quote: string,
+): Row[] {
+  const contains = rows.filter(({ line }) => line.includes(quote));
+  const whole = contains.filter(
+    ({ line, cells }) =>
+      line === quote ||
+      // 표의 칸 하나가 통째로 그 글일 때 ('영업 | 정규직' 행의 '정규직')
+      cells?.includes(quote) ||
+      (line.endsWith(quote) && /[:：\]】］|]\s*$/.test(line.slice(0, -quote.length))),
+  );
+  return whole.length > 0 ? whole : contains;
+}
+
 function roleKey(unit: Unit) {
   const fields = [...unit.fields].sort(([a], [b]) => a.localeCompare(b));
   // 한 속성만 적은 두 양식은 기존처럼 이름을 비교한다. 여러 속성은 모두 일치해야 한다.
@@ -113,7 +133,12 @@ export function locationRoleLookup(source: string, quotedWorkplaces: ReadonlySet
     const contains = locatedRows.filter(({ line }) => line.includes(quote));
     const exact = contains.filter(({ line }) => line === quote);
     // 한 자리의 독립된 값 줄은 상세 주소의 일부와 구별한다. 여러 직무 사이의 중복은 보수적으로 둔다.
-    const matches = exact.length && namedRoles.size <= 1 ? exact : contains;
+    const preferred = exact.length && namedRoles.size <= 1 ? exact : contains;
+    // 복리후생·교육란에서 같은 글을 인용해도 명시적인 근무지 칸이 하나면 그 줄을 쓴다.
+    const workplaceRows = preferred.filter(({ content, line, workplaceCell }) =>
+      WORKPLACE.test(content) || /^\[근무(?:지|지역|장소|처)\]/.test(line) || (workplaceCell && workplaceCell.includes(quote)),
+    );
+    const matches = quotedWorkplaces.has(rawQuote) && workplaceRows.length === 1 ? workplaceRows : preferred;
     const roles = new Set(matches.map(({ role }) => role));
     const [onlyRole] = namedRoles;
     if (namedRoles.size === 1 && roles.has(onlyRole)) roles.delete("");
@@ -128,5 +153,6 @@ export function locationRoleLookup(source: string, quotedWorkplaces: ReadonlySet
       inWorkplaceCell: Boolean(row?.workplaceCell && (row.workplaceCell.includes(quote) || quote.includes(row.workplaceCell))),
     };
   }
+  // rowRoles: 줄마다 읽은 모집단위 (글의 줄 순서대로). 급여와 고용형태 판정이 줄 번호로 맞춰 쓴다.
   return { namedRoles, contextFor, rowRoles: locatedRows.map((row) => row.role) };
 }
