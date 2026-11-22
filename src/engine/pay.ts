@@ -199,15 +199,20 @@ function merged(kept: Paid, mark: Paid): Paid {
   return withBonusTerms(result, other);
 }
 
-/** 같은 급여 원문에서 지급 정보를 보완한다. 월 지급과 다른 구체적인 설명이 함께 있으면 두 원문을 보이고 확인한다. */
+/** 같은 급여 표기에서 지급 방식을 보완한다. 다른 구체적인 주기가 함께 적히면 매월 지급으로 단정하지 않는다. */
+export function combinedBonusTerms(terms: PayMark["includesBonus"][]): PayMark["includesBonus"] {
+  return terms.includes("방식적힘") ? "방식적힘" : terms.includes("매월") ? "매월"
+    : terms.includes("방식모름") ? "방식모름" : undefined;
+}
+
 function withBonusTerms(pay: Paid, other: Paid): Paid {
-  if (!pay.separateMonthlyBonus && other.separateMonthlyBonus) {
-    pay = { ...pay, separateMonthlyBonus: other.separateMonthlyBonus, bonusSources: [...(pay.bonusSources ?? []), other] };
-  }
-  if (!other.includesBonus) return pay;
-  const terms = [pay.includesBonus, other.includesBonus];
-  const includesBonus = terms.includes("방식적힘") ? "방식적힘" : terms.includes("매월") ? "매월" : "방식모름";
-  return { ...pay, includesBonus, bonusSources: [...(pay.bonusSources ?? []), other, ...(other.bonusSources ?? [])] };
+  if (!other.includesBonus && !other.separateMonthlyBonus) return pay;
+  return {
+    ...pay,
+    includesBonus: combinedBonusTerms([pay.includesBonus, other.includesBonus]),
+    separateMonthlyBonus: pay.separateMonthlyBonus ?? other.separateMonthlyBonus,
+    bonusSources: [...new Set([...(pay.bonusSources ?? []), other, ...(other.bonusSources ?? [])])],
+  };
 }
 
 /** 같은 공고의 직무·공통 조건에서 확인한 시간만 사용한다. */

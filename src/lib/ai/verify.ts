@@ -6,7 +6,7 @@
 import { EMPLOYMENT_WORDS, formPosition, type EmploymentMark, type EmploymentValue } from "@/engine/employment";
 import type { EntryMark, EntryValue } from "@/engine/entry";
 import type { LocationMark } from "@/engine/location";
-import type { PayMark, PayUnit } from "@/engine/pay";
+import { combinedBonusTerms, type PayMark, type PayUnit } from "@/engine/pay";
 import { normalizeSido } from "@/engine/region";
 import { CITY_NAMES, GENERAL_GU } from "./administrative-areas";
 import { separateMonthlyBonus, bonusIncludedIn, amountSpansIn, isProbationSpan, statesFixedPay, unitWrittenAt, weeklyHoursIn } from "./money";
@@ -694,15 +694,20 @@ export function verifyPay(candidates: readonly unknown[], texts: SourceTexts, as
         if (isProbationSpan(checked.text, spans, index)) mark.probation = true;
         if (statesFixedPay(checked.text)) mark.includesFixedPay = true;
         // 상여금이 들어 있다고 적었는지도 코드가 문장에서 읽는다 (매월 준다고 적힌 상여금은 빼고).
-        const bonus = bonusIncludedIn(checked.text, span);
-        // 기본급 칸의 일부만 인용했어도 같은 줄에 바로 붙은 상여액은 함께 보여 준다.
-        const lines = (texts[checked.source] ?? "").split(/\r?\n/).filter((line) => line.includes(checked.text));
-        const line = lines.length === 1 && lines[0].indexOf(checked.text) === lines[0].lastIndexOf(checked.text)
-          ? lines[0].trim() : checked.text;
-        const separate = separateMonthlyBonus(line, line.indexOf(checked.text) + span.start);
-        if (separate) {
-          mark.separateMonthlyBonus = separate;
-          mark.text = line;
+        const bonus = combinedBonusTerms(candidates.map(({ span }) => bonusIncludedIn(checked.text, span)));
+        // 일부만 인용해도 같은 줄에 있는 별도 상여액을 찾는다. 위치는 공백을 줄인 글에서, 근거는 원문에서 가져온다.
+        const lines = (texts[checked.source] ?? "").split(/\r?\n/).map((raw) => ({ raw, text: collapseSpace(raw) }))
+          .filter((line) => line.text.includes(checked.text));
+        const line = lines.length === 1 && lines[0].text.indexOf(checked.text) === lines[0].text.lastIndexOf(checked.text)
+          ? lines[0] : { raw: checked.quote, text: checked.text };
+        const offset = line.text.indexOf(checked.text);
+        for (const { span } of candidates) {
+          const separate = separateMonthlyBonus(line.text, offset + span.start);
+          if (separate) {
+            mark.separateMonthlyBonus = separate;
+            mark.text = line.raw.trim();
+            break;
+          }
         }
         if (bonus !== undefined) mark.includesBonus = bonus;
       }
