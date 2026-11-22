@@ -300,7 +300,9 @@ function bracketUnitLookup(
   titles: readonly string[] = [],
   rowRoles: readonly string[] = [],
   valueColumn: { test(name: string): boolean } = FORM_COLUMN,
+  roleNamesFromFields: Iterable<string> = [],
 ) {
+  const roleNames = new Set(roleNamesFromFields);
   const lines = source.split(/\r?\n/).map((raw) => ({ raw, line: collapseSpace(raw) }));
 
   // 먼저 대괄호 표제를 모두 읽는다.
@@ -361,6 +363,7 @@ function bracketUnitLookup(
   const unitNow = () => {
     // '[모집분야] 영업' 안을 다시 '[신입]', '[경력]'으로 나눈 글도 있다. 걸려 있는 이름을 모두 열쇠에 넣는다.
     const names = [declaredUnit, once, repeated].filter((name) => name !== "");
+    if (valueColumn === ENTRY_COLUMN) for (const name of names) roleNames.add(name);
     // 이름이 하나뿐이면 '모집분야: 영업'으로 적은 모집단위와 같은 열쇠가 된다(location-role.ts의 roleKey).
     // 기준 공고는 '모집분야: 영업', 두 번째 게시본은 '[영업]'으로 적어도 같은 자리로 센다.
     return names.length === 0 ? "" : JSON.stringify(names.length === 1 ? names[0] : names);
@@ -394,6 +397,7 @@ function bracketUnitLookup(
         if (labels.length && labels.every((value) => /^(?:계|합계|소계|총계)$/.test(value.replace(/\s/g, "")))) {
           return { line, unit: "", role: "", cells };
         }
+        if (valueColumn === ENTRY_COLUMN) for (const name of values.filter(Boolean)) roleNames.add(name);
         const unit = values.some((value) => value !== "")
           ? JSON.stringify(values.length === 1 ? values[0] : values)
           : JSON.stringify(["표의 행", sourceName, index]);
@@ -455,6 +459,8 @@ function bracketUnitLookup(
   const tableParents = new Set<string>();
   const explicitEntryUnits = new Set<string>();
   const commonEntryRows = new Set<(typeof rows)[number]>();
+  // '경력'·'신입'은 모집단위 이름이기도 하고 자격 값 자체이기도 하다.
+  const scopeNames = [...roleNames].map((name) => name.replace(/\s/g, "")).filter((name) => !/^(?:신입|경력)$/.test(name));
   let inCommonEntry = false;
   for (const row of rows) {
     const key = keyOf(row);
@@ -468,7 +474,8 @@ function bracketUnitLookup(
       if (heading && /^(?:공통|공통사항|공통지원자격|공통자격요건)$/.test(label)) inCommonEntry = true;
       else if (row.cells || ROLE_LABEL.test(field) || (heading && (!ENTRY_COLUMN.test(label) || label === "경력"))) inCommonEntry = false;
       // 공통 칸 안에서도 예외나 특정 직무에만 붙인 조건을 모든 직무에 적용하지 않는다.
-      if (inCommonEntry && !/다만|예외|제외|에\s*한(?:해|하여|함)|(?:직무|분야|직종|부문)만/.test(row.line) &&
+      if (inCommonEntry && !/다만|예외|제외|에\s*한(?:해|하여|함)|(?:직|직무|분야|직종|부문)(?:만|은|는)/.test(row.line) &&
+        !scopeNames.some((name) => row.line.replace(/\s/g, "").includes(name)) &&
         (heading || !/[:：]/.test(first) || ENTRY_COLUMN.test(field))) {
         commonEntryRows.add(row);
         continue;
@@ -688,6 +695,7 @@ function marksByUnit<Mark extends PostingMark>(
       titlesOf(SOURCE_NAMES[source]),
       lookups.get(SOURCE_NAMES[source])?.rowRoles,
       valueColumn,
+      lookups.get(SOURCE_NAMES[source])?.roleNames,
     );
   const units = new Map([
     [SOURCE_NAMES.posting, unitLookup("posting")],
