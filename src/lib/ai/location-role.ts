@@ -14,7 +14,10 @@ export const WORKPLACE_LABEL =
 /** 근무지 배정 전 교육이나 '근무지 아님'에 나온 낱말만으로 근무지라고 단정하지 않는다. */
 export function statesWorkplace(sentence: string): boolean {
   const text = sentence.replace(/근무\s*(?:예정\s*)?(?:지역|지|장소|처|위치)(?:는|가)?\s*(?:아님|아닙니다|아닌|아니며)/g, "");
-  return WORKPLACE_LABEL.test(text.replace(LINE_BULLET, "")) ||
+  // 교육을 마친 뒤의 배치 안내는 실제 근무지를 밝힌다. '배정 전 교육'은 이 표기에 들지 않는다.
+  const assignment = /근무\s*(?:예정\s*)?(?:지역|지|장소|처|위치)\s*(?:[(（][^()（）]*(?:배치|배정|결정)[^()（）]*[)）]\s*[:：]|(?:배치|배정|결정)\s*[:：])/;
+  const afterTraining = /(?:교육|연수|면접)[^.!?]*?(?:후|이후|뒤)(?:에는|에)?\s*근무지\s*(?:배치|배정|결정)(?!\s*(?:이?전|대비))/;
+  return WORKPLACE_LABEL.test(text.replace(LINE_BULLET, "")) || assignment.test(text) || afterTraining.test(text) ||
     /(?:근무지|근무처|근무\s*장소)(?:는|가|입니다|로\s*배정|[:：])|(?:에서|에)\s*근무|근무합니다|근무하게|근무하며|근무함/.test(text) ||
     (!/교육|연수|면접/.test(text) && /근무지|근무\s*장소|근무처|근무\s*예정지/.test(text));
 }
