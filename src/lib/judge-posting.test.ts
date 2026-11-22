@@ -1021,6 +1021,31 @@ describe("공고 판정 — 고용형태·전환", () => {
       expect(verdict.reason).toBe(UNITS_REASON);
     });
 
+    it("두 게시본의 표에서 모집분야 칸이 빈 행이 같은 줄 번호에 있어도, 서로 다른 행을 한 자리로 묶지 않는다 (④ · #33 일곱 번째 검토)", async () => {
+      // 빈 칸 행의 열쇠에 줄 번호를 쓰면 '영업·외근의 계약직'과 '개발·프론트의 정규직'이 한 자리가 되어 틀린 ②가 난다.
+      const { verdict } = await judgePosting(
+        {
+          posting: ["직원 채용", "모집분야 | 근무내용 | 고용형태", "영업 | 내근 | 정규직", " | 외근 | 계약직", "개발 | 백엔드 | 정규직"].join("\n"),
+          comparison: ["직원 채용", "모집분야 | 근무내용 | 고용형태", "개발 | 백엔드 | 정규직", " | 프론트 | 정규직", "영업 | 내근 | 정규직"].join("\n"),
+          condition: "employment",
+          asOf: AS_OF,
+        },
+        {
+          ask: fakeAsk([
+            candidate("고용형태", "영업 | 내근 | 정규직", "정규직"),
+            candidate("고용형태", "| 외근 | 계약직", "계약직"),
+            candidate("고용형태", "개발 | 백엔드 | 정규직", "정규직"),
+            { ...candidate("고용형태", "개발 | 백엔드 | 정규직", "정규직"), source: "comparison" },
+            { ...candidate("고용형태", "| 프론트 | 정규직", "정규직"), source: "comparison" },
+            { ...candidate("고용형태", "영업 | 내근 | 정규직", "정규직"), source: "comparison" },
+          ]),
+        },
+      );
+
+      expect(verdict.code).toBe("NO_EVIDENCE");
+      expect(verdict.reason).toBe(UNITS_REASON);
+    });
+
     it("모든 행이 같은 형태이면 모집분야 칸이 빈 행이 있어도 ①이다", async () => {
       const verdict = await judgeTable(
         ["| 모집분야 | 근무내용 | 고용형태 |", "| 영업 | 내근 | 정규직 |", "|  | 외근 | 정규직 (외근) |", "| 개발 | 백엔드 | 정규직 (개발) |"],
@@ -1985,6 +2010,14 @@ describe("공고 판정 — 같은 시·도의 여러 구를 적은 문장을 AI
 
     expect(verdict.code).toBe("NO_EVIDENCE");
     expect(verdict.reason).toContain(`시·군·구 이름이 여러 개 적혀 있습니다(${written})`);
+  });
+
+  it.each([
+    ["근무지: 대전 유성구 (대학과 공동연구 진행)", "유성구", "대전", "대전광역시 유성구 ○○로 1"],
+    ["근무지: 서울 강남구 / 업무: 보험금 지급과 청구 심사", "강남구", "서울", "서울특별시 강남구 ○○로 1"],
+    ["근무지: 서울 강남구 (고객사와 공동구 점검)", "강남구", "서울", "서울특별시 강남구 ○○로 1"],
+  ])("낱말 끝의 '과'·'와'는 나열하는 말이 아니다: '%s' (① · #33 일곱 번째 검토)", async (text, sigungu, sido, address) => {
+    expect((await judgeWith(text, sigungu, [{ ...HQ, value: address }], sido)).code).toBe("CONFIRMED");
   });
 
   it.each([
