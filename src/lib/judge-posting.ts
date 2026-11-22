@@ -503,8 +503,8 @@ function bracketUnitLookup(
         continue;
       }
       // 안내 표제와 달리 직무별 업무나 자격 칸, 표의 행은 모집단위가 있다는 근거다.
-      const education = /^학력\s*(?:무관|불문)[.!]?$/.test(content.trim());
-      if (row.cells || education || [label, field].some((name) => ENTRY_COLUMN.test(name) || /^(?:담당업무|직무내용|주요업무|수행업무)$/.test(name))) {
+      const education = /^(?:학력|전공)\s*(?:무관|불문)[.!]?$/.test(content.trim());
+      if (row.cells || education || [label, field].some((name) => ENTRY_COLUMN.test(name) || /^(?:담당업무|직무내용|주요업무|수행업무|(?:최종)?학력(?:사항|조건|요건)?|전공(?:분야|사항|요건)?|자격증)$/.test(name))) {
         explicitEntryUnits.add(key);
       }
     }

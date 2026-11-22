@@ -4288,6 +4288,16 @@ describe("공고 판정 — 신입 조건의 모집단위 (11-22에 정함. 기�
     expect(same.code).toBe("CONFLICT");
   });
 
+  it.each(["학력: 무관", "학력: 대졸 이상", "학력사항 | 무관", "[학력조건] 학사 이상", "전공: 경제학", "자격증: 운전면허"])("직무별 학력·전공·자격증 칸도 자리가 있다는 근거로 센다 (%s)", async (field) => {
+    const title = "신입사원 공개채용";
+    const required = "지원자격: 경력 3년 이상";
+    const result = await judgeEntryOf([title, "[영업]", field, "[연구]", required], [
+      entry("제목", title, "신입가능"), entry("지원자격", required, "경력만"),
+    ]);
+    expect(result.code).toBe("NO_EVIDENCE");
+    expect(result.reason).toContain("경력 요건이 적혀 있지 않은 모집단위");
+  });
+
   it.each(["[공통]", "[공통사항]", "■ 【공통사항】"])("전체 지원자격 %s와 제목이 어긋나면 모집단위가 여럿이어도 ②다", async (heading) => {
     const title = "신입사원 공개채용";
     const require = "지원자격: 관련 경력 3년 이상";
