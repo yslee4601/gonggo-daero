@@ -25,11 +25,13 @@ describe("공고 이미지 입력", () => {
   function named(label: string) {
     return host.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!;
   }
-  async function paste(target: HTMLTextAreaElement, image?: File, plain = "") {
+  async function paste(target: HTMLTextAreaElement, image?: File | File[], plain = "") {
     const event = new Event("paste", { bubbles: true, cancelable: true });
     const items = [];
     if (plain || !image) items.push({ kind: "string", type: "text/plain" });
-    if (image) items.push({ kind: "file", type: image.type, getAsFile: () => image });
+    for (const file of image ? (Array.isArray(image) ? image : [image]) : []) {
+      items.push({ kind: "file", type: file.type, getAsFile: () => file });
+    }
     Object.defineProperty(event, "clipboardData", { value: { items, getData: () => plain } });
     await act(() => { target.dispatchEvent(event); });
     return event;
@@ -41,13 +43,14 @@ describe("공고 이미지 입력", () => {
       field.dispatchEvent(new Event("input", { bubbles: true }));
     });
   }
-  async function imageLoaded() {
-    await act(() => { host.querySelector("dialog img")!.dispatchEvent(new Event("load")); });
+  async function imageLoaded(index = 0) {
+    await act(() => { host.querySelectorAll("dialog img")[index].dispatchEvent(new Event("load")); });
     return FakeWorker.last;
   }
   beforeEach(async () => {
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
     vi.stubGlobal("Worker", FakeWorker);
+    vi.spyOn(HTMLImageElement.prototype, "complete", "get").mockReturnValue(false);
     vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:scan");
     vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
     host = document.createElement("div");
@@ -151,5 +154,62 @@ describe("공고 이미지 입력", () => {
     await act(() => button("다른 사이트의 같은 공고 추가").click());
     expect(host.querySelector<HTMLElement>("#optional-posting")?.hidden).toBe(false);
     expect(named("비교 공고 이미지 첨부")).toBeTruthy();
+  });
+
+  it("공고만 제출하면 조건 오류를 알리고 첫 번째 조건으로 포커스를 옮긴다", async () => {
+    await input(host.querySelector<HTMLTextAreaElement>("#posting")!, "공고 내용");
+    await act(() => button("판정 보기").click());
+    await act(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
+    expect(host.querySelector('#condition-error[role="alert"]')?.textContent).toContain("조건");
+    expect(document.activeElement?.id).toBe("condition-entry");
+  });
+
+  it.each(["파일 선택", "붙여넣기"])("%s으로 여러 장을 받아 고친 글을 첨부 순서대로 한 번만 합친다", async (method) => {
+    const field = host.querySelector<HTMLTextAreaElement>("#posting")!;
+    const second = new File(["second"], "2.png", { type: "image/png" });
+    const third = new File(["third"], "3.jpg", { type: "image/jpeg" });
+    await input(field, "공고 제목");
+    if (method === "파일 선택") {
+      const picker = host.querySelector<HTMLInputElement>('input[type="file"]')!;
+      expect(picker.multiple).toBe(true);
+      Object.defineProperty(picker, "files", { configurable: true, value: [png, second] });
+      await act(() => { picker.dispatchEvent(new Event("change", { bubbles: true })); });
+    } else {
+      await paste(field, [png, second]);
+    }
+    await paste(field, third);
+    expect(host.querySelectorAll("[data-pending-scan]")).toHaveLength(3);
+    await act(() => named("기준 공고 2장 이미지 확인").click());
+    for (const [index, file] of [png, second, third].entries()) {
+      const worker = await imageLoaded(index);
+      expect(worker.postMessage).toHaveBeenCalledWith(file);
+      expect(button("기준 공고에 3장 순서대로 추가").disabled).toBe(true);
+      await act(() => worker.onmessage?.({ data: { type: "done", text: `공고 ${index + 1}` } }));
+    }
+    await input(host.querySelectorAll<HTMLTextAreaElement>("dialog textarea")[1], "고친 2장");
+    await act(() => button("기준 공고에 3장 순서대로 추가").click());
+    expect(field.value).toBe("공고 제목\n공고 1\n\n고친 2장\n\n공고 3");
+    await paste(field, png);
+    const extra = await imageLoaded(3);
+    await act(() => extra.onmessage?.({ data: { type: "done", text: "마지막 장" } }));
+    await act(() => named("기준 공고 4장 이미지 확인").click());
+    await act(() => button("기준 공고에 추가").click());
+    expect(field.value).toBe("공고 제목\n공고 1\n\n고친 2장\n\n공고 3\n마지막 장");
+  });
+
+  it("읽는 장을 제거하면 다음 장부터 이어서 처리하고 이전 결과를 버린다", async () => {
+    const field = host.querySelector<HTMLTextAreaElement>("#posting")!;
+    const second = new File(["second"], "2.png", { type: "image/png" });
+    await paste(field, [png, second]);
+    const firstWorker = await imageLoaded();
+    await act(() => named("기준 공고 1장 첨부 이미지 제거").click());
+    await act(() => firstWorker.onmessage?.({ data: { type: "done", text: "삭제된 글" } }));
+    expect(firstWorker.terminate).toHaveBeenCalled();
+    const secondWorker = await imageLoaded();
+    expect(secondWorker.postMessage).toHaveBeenCalledWith(second);
+    await act(() => secondWorker.onmessage?.({ data: { type: "done", text: "남은 글" } }));
+    await act(() => named("기준 공고 이미지 확인").click());
+    await act(() => button("기준 공고에 추가").click());
+    expect(field.value).toBe("남은 글");
   });
 });

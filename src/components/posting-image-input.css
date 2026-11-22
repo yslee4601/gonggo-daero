@@ -58,12 +58,14 @@
 }
 .scan-add-wrap:hover .scan-tooltip,
 .scan-add:focus-visible + .scan-tooltip { visibility: visible; }
-.scan-file-chip {
-  position: relative;
-  width: min(7.625rem, 100%);
+.scan-file-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .75rem;
   margin-block-start: -.2rem;
   margin-inline-start: -.25rem;
 }
+.scan-file-chip { position: relative; width: min(7.625rem, 100%); }
 .scan-file-thumb {
   position: relative;
   display: block;
@@ -81,6 +83,7 @@
 .scan-file-remove { position: absolute; top: -.3rem; right: -.3rem; display: grid; place-items: center; width: 1.5rem; height: 1.5rem; padding: 0; border: 1px solid var(--field-border); border-radius: 50%; background: white; color: var(--ink); line-height: 1; }
 .clear-dialog.scan-dialog { width: min(56rem, calc(100% - 1.5rem)); }
 .scan-review { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; margin-block: 1rem; }
+.scan-review-page + .scan-review-page { border-top: 1px solid var(--border); }
 .scan-preview { max-height: 48dvh; overflow: auto; border: 1px solid var(--border); border-radius: .7rem; }
 .scan-preview img { display: block; width: 100%; height: auto; }
 .scan-status { margin-block: .75rem; color: var(--muted); font-size: .875rem; }
