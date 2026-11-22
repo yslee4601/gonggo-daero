@@ -119,7 +119,7 @@ function CompanyChoice({
  * error: 다시 받지 못했을 때의 안내.
  */
 export function JudgeResult({
-  verdict, notes, sample, onChooseCompany, busy = false, error,
+  verdict, notes, sample, onChooseCompany, busy = false, error, fromImage = false,
 }: {
   verdict: Verdict;
   notes: JudgeNotes;
@@ -127,6 +127,7 @@ export function JudgeResult({
   onChooseCompany?: ChooseCompany;
   busy?: boolean;
   error?: string;
+  fromImage?: boolean;
 }) {
   const lines = describeNotes(notes, verdict.condition);
   const company = showsCompany(notes, verdict.condition) ? notes.company : undefined;
@@ -135,6 +136,7 @@ export function JudgeResult({
 
   return (
     <section className="demo-results" aria-labelledby="result-title">
+      {fromImage && <p className="review-note">이 공고를 입력할 때 이미지에서 읽은 글을 사용했어요. 급여·경력 숫자는 원본 이미지와 대조해 주세요.</p>}
       <DemoResults verdict={verdict} postingDateLabel="판정일" />
       {notes.aiFailed && <p className="review-note" role="status">AI가 공고를 읽지 못했어요. 입력 화면으로 돌아가면 작성한 글을 그대로 다시 보낼 수 있어요.</p>}
       {error && <p className="field-error" role="alert">{error}</p>}
