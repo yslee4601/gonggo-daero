@@ -133,7 +133,12 @@ export function locationRoleLookup(source: string, quotedWorkplaces: ReadonlySet
     const contains = locatedRows.filter(({ line }) => line.includes(quote));
     const exact = contains.filter(({ line }) => line === quote);
     // 한 자리의 독립된 값 줄은 상세 주소의 일부와 구별한다. 여러 직무 사이의 중복은 보수적으로 둔다.
-    const matches = exact.length && namedRoles.size <= 1 ? exact : contains;
+    const preferred = exact.length && namedRoles.size <= 1 ? exact : contains;
+    // 복리후생·교육란에서 같은 글을 인용해도 명시적인 근무지 칸이 하나면 그 줄을 쓴다.
+    const workplaceRows = preferred.filter(({ content, line, workplaceCell }) =>
+      WORKPLACE.test(content) || /^\[근무(?:지|지역|장소|처)\]/.test(line) || (workplaceCell && workplaceCell.includes(quote)),
+    );
+    const matches = quotedWorkplaces.has(rawQuote) && workplaceRows.length === 1 ? workplaceRows : preferred;
     const roles = new Set(matches.map(({ role }) => role));
     const [onlyRole] = namedRoles;
     if (namedRoles.size === 1 && roles.has(onlyRole)) roles.delete("");

@@ -129,7 +129,7 @@ export function amountSpansIn(text: string): AmountSpan[] {
  * 수습이 끝난 뒤를 말하는 말. '수습' 뒤에 오면 그 금액은 수습 기간의 금액이 아니다.
  * '후'는 '후생', '후원', '후보'의 후가 아닐 때만 본다.
  */
-const AFTER_PROBATION = /종료|만료|완료|끝나|끝난|마치|마친|지나|지난|이후|뒤|후(?![생원보배])/;
+const AFTER_PROBATION = /(?:정규직|본채용)\s*(?:으로\s*)?전환\s*(?:시|후|뒤)|종료|만료|완료|끝나|끝난|마치|마친|지나|지난|이후|뒤|후(?![생원보배])/;
 
 /**
  * 금액 조각이 수습 기간의 금액인지. 조각 바로 앞 토막(앞 조각의 끝, 없으면 문장 처음부터 이 조각의 시작까지)에
@@ -259,8 +259,10 @@ export function weeklyHoursIn(text: string): number | undefined {
   // 하루 시간도 한도('1일 8시간 이내')는 읽지 않는다. 주 근무시간과 같은 검사(scheduledHours)를 쓴다.
   const daily = [...new Set(scheduledHours(text, DAILY))];
   // 근무일 수도 한도('주 5일 이내', '최대 주 5일')는 읽지 않는다.
-  const days = [...new Set(scheduledHours(text, DAYS))];
-  if (daily.length === 1 && days.length === 1) values.push(daily[0] * days[0]);
+  const scheduledDays = scheduledHours(text, DAYS);
+  const days = [...new Set(scheduledDays)];
+  const hasLimitedDays = Array.from(text.matchAll(DAYS)).length > scheduledDays.length;
+  if (daily.length === 1 && days.length === 1 && !hasLimitedDays) values.push(daily[0] * days[0]);
   const distinct = [...new Set(values)];
   return distinct.length === 1 ? distinct[0] : undefined;
 }
@@ -300,19 +302,24 @@ const UNIT_AFTER: Record<PayUnit, RegExp> = {
 
 const ALL_UNITS = Object.keys(UNIT_WORDS) as PayUnit[];
 /** 금액 바로 뒤 괄호 안에 적은 요일 목록 ('(월·수·금 근무)', '(월, 수, 금)', '(일·월 휴무)'). '(월)', '(일급)'은 아니다. */
-const WEEKDAYS_AFTER = /^\s*\(\s*[월화수목금토일]\s*[·ㆍ,/~-]\s*[월화수목금토일](?![가-힣])/;
+const WEEKDAYS_AFTER = /^\s*\(\s*[월화수목금토일](?:\s*[·ㆍ,/~-]\s*[월화수목금토일](?![가-힣]))+/;
 
 /** index번째 조각 바로 앞 토막: 앞 조각의 끝(그 조각 뒤에 붙인 단위는 빼고), 없으면 문장 처음부터 이 조각의 첫 글자까지 */
 function stretchBefore(text: string, spans: readonly AmountSpan[], index: number): string {
   let from = 0;
   if (index > 0) {
     const previousEnd = spans[index - 1].end;
-    const after = text.slice(previousEnd);
-    // 앞 조각 뒤 괄호 안의 요일 목록('(월·수·금 근무)')은 붙여 적은 단위가 아니다.
-    const attached = WEEKDAYS_AFTER.test(after)
-      ? [0]
-      : ALL_UNITS.map((unit) => UNIT_AFTER[unit].exec(after)?.[0].length ?? 0);
-    from = previousEnd + Math.max(...attached);
+    const between = text.slice(previousEnd, spans[index].start);
+    const weekdays = WEEKDAYS_AFTER.exec(between);
+    if (weekdays) {
+      // 다음 금액이 괄호 안에 있으면 요일만 건너뛰고 그 뒤의 '토요일 일급' 같은 단위는 남긴다.
+      const close = between.indexOf(")");
+      from = previousEnd + (close === -1 ? weekdays[0].length : close + 1);
+    } else {
+      const after = text.slice(previousEnd);
+      const lengths = ALL_UNITS.map((unit) => UNIT_AFTER[unit].exec(after)?.[0].length ?? 0);
+      from = previousEnd + Math.max(...lengths);
+    }
   }
   // 조각의 첫 글자(숫자)까지 넣는다. '월250만원', '연 3,000만원'의 단위 말은 바로 뒤에 숫자가 와야 읽힌다.
   return text.slice(from, spans[index].start + 1);
