@@ -18,6 +18,8 @@ import {
 
 /** 공고에서 뽑은 근무지 문장 하나와, 그 문장에서 정리한 지역. */
 export interface LocationMark extends PostingMark {
+  /** 인용문이 속한 원문의 줄. 입력 단계에서 그 줄을 찾은 경우에 사용한다. */
+  sourceLine?: string;
   /** 문장에 적힌 시·도. 예: "경기", "경기도" */
   sido?: string;
   /** 문장에 적힌 시·군·구. 예: "화성시", "동탄구", "성남시 분당구" */
@@ -179,19 +181,37 @@ function isCoveredBy(other: Region, primary: Region): boolean {
  * 같은 게시본의 같은 문장이고, 원문에서 지역 이름 바로 뒤에 '본사'가 오거나 '본사(' 괄호 안에 지역 이름이 있을 때만 그렇다.
  * '본사 또는 서울 강남구 물류센터', '서울 강남구 지점 또는 본사'는 한 문장이어도 서로 다른 곳일 수 있다.
  */
-function writtenTogether(place: Stated, hq: Stated): boolean {
-  const same = (key: "where" | "text" | "sourceName" | "sourceUrl" | "asOf") => place.mark[key] === hq.mark[key];
-  if (!same("where") || !same("text") || !same("sourceName") || !same("sourceUrl") || !same("asOf")) return false;
-  // 원문의 ‘서울특별시’, ‘수원특례시’ 등도 비교할 때만 표시명과 같은 단위로 맞춘다.
+function writtenTogether(places: Stated[], hq: Stated): boolean {
+  const [place] = places;
+  const line = hq.mark.sourceLine ?? hq.mark.text;
+  if (!places.every(({ mark, label }) =>
+    label === place.label && mark.where === hq.mark.where &&
+    mark.sourceName === hq.mark.sourceName && mark.sourceUrl === hq.mark.sourceUrl &&
+    mark.asOf === hq.mark.asOf && (mark.sourceLine ?? mark.text) === line
+  )) return false;
+  // 괄호에 출근 횟수만 고르는 말이 있으면 근무지 선택으로 세지 않는다.
+  const workplace = line.replace(/[(（]\s*(?:주|월)?\s*\d+\s*(회|일)(?:\s*(?:또는|혹은|아니면)\s*(?:주|월)?\s*\d+\s*\1)+\s*(?:출근|근무|방문)?\s*[)）]/g, " ");
+  if (/또는|혹은|아니면/.test(workplace)) return false;
+
+  // 원문의 ‘서울특별시’, ‘수원특례시’ 등도 표시명과 같은 단위로 비교한다.
   const units = (name: string) => name.trim().split(/\s+/).flatMap(splitUnits).map((word) => normalizeSido(word) ?? word);
-  const expected = units(place.label);
-  const text = place.mark.text;
-  if (/또는|혹은|아니면/.test(text)) return false;
+  const expected = units(place.label).join(" ");
+  let text = hq.mark.text;
+  const splitQuotes = places.some(({ mark }) => mark.text !== text);
+  if (splitQuotes || /\/\s*상세\s*근무지\s*[:：]/.test(line)) {
+    // 별개 인용을 합치려면 한 줄의 ‘근무지: 지역 / 상세 근무지: 지역 본사’ 양식까지 확인한다.
+    // 첫 칸에 ‘지점’ 등이 더 적혔으면 같은 지역이어도 다른 사업장일 수 있다.
+    const fields = /^근무지\s*[:：]\s*([^/]+)\s*\/\s*상세\s*근무지\s*[:：]\s*([^/]+)$/u.exec(workplace);
+    if (!fields || units(fields[1]).join(" ") !== expected) return false;
+    text = fields[2].trim();
+    if (!/^본사\s*[(（][^()（）]+[)）]$/.test(text)) {
+      return text.endsWith("본사") && units(text.slice(0, -2)).join(" ") === expected;
+    }
+  }
   for (const match of text.matchAll(/본사/g)) {
-    // '서울 강남구 / 상세 근무지: 서울 강남구 본사'에서는 뒤쪽 근무지 전체가 일치한다.
     const before = text.slice(0, match.index).split(/[^가-힣 \t]+/).at(-1) ?? "";
-    const ending = units(before).slice(-expected.length);
-    if (ending.length === expected.length && ending.every((word, i) => word === expected[i])) return true;
+    const prefix = units(before).join(" ");
+    if (prefix === expected || prefix.endsWith(" " + expected)) return true;
 
     // 괄호 속에 지역이 단순히 언급된 경우와 실제 주소를 구분한다.
     const address = /^\s*[(（]([^()（）]+)[)）]/.exec(text.slice(match.index + match[0].length))?.[1].trim();
@@ -414,11 +434,13 @@ export function judgeLocation(marks: LocationMark[], facts: CompanyFact[]): Verd
       // 원문 검사가 지역 표기와 '본사' 표기 둘로 나눠 넘기지만, 이유와 질문에서 두 표기처럼 되풀이해 말하지 않는다
       // ("근무지는 '서울 강남구', 근무지는 '본사'입니다"). 판정(④)은 같다.
       const [only] = stated;
-      if (stated.length === 1 && vague.length === 1 && writtenTogether(only, hqMark)) {
+      if (vague.length === 1 && writtenTogether(stated, hqMark)) {
+        // 같은 원문 조각은 한 번만, 일반 근무지와 상세 근무지를 따로 인용했으면 둘 다 보여 준다.
+        const quotes = new Map(shown.map(({ mark }) => [mark.text, mark]));
         return verdict(
           "NO_EVIDENCE",
           `공고의 근무지는 '${only.label} 본사'입니다. ${why}, 본사가 ${only.label}에 있는지 확인하지 못했습니다.`,
-          [postingEvidence(only.mark), ...allSites],
+          [...Array.from(quotes.values(), postingEvidence), ...allSites],
           [`공고에 적힌 본사는 ${only.label}에 있나요? 실제로 일하는 곳도 그곳인가요?`],
           `공고의 근무지는 ${only.label} 본사 · 공식 주소와는 대조하지 못했어요`,
         );
