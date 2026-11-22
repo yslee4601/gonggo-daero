@@ -104,8 +104,15 @@ function judge(
   if (input.condition === "entry") {
     const { marks, dropped } = verifyEntry(candidates, texts, input.asOf);
     const verdict = judgeEntry(marks);
-    // 서로 다른 표기가 있어도(②), 모집단위마다 요건이 다른 것이면 ④다.
-    return { verdict: verdict.code === "CONFLICT" ? entryWithinUnits(marks, texts, verdict) : verdict, dropped };
+    if (verdict.code === "CONFLICT") return { verdict: entryWithinUnits(marks, texts, verdict), dropped };
+    if (verdict.code === "CONFIRMED") {
+      const missing = omittedEntryRequirements(marks, texts, input.asOf);
+      if (missing.length) {
+        const all = [...marks, ...missing];
+        return { verdict: entryWithinUnits(all, texts, judgeEntry(all), verdict), dropped };
+      }
+    }
+    return { verdict, dropped };
   }
   if (input.condition === "employment") {
     const { marks, dropped } = verifyEmployment(candidates, texts, input.asOf);
@@ -791,6 +798,29 @@ function sharedEntryScope(line: string, inCommon: boolean): "requirement" | "ove
   return value.replace(condition, " ").split(/\s+/).every((part) => part.replace(wording, "") === "") ? "requirement" : undefined;
 }
 
+/** 신입 제목만 뽑힌 게시본에서, 모집단위 바로 다음 줄에 단독으로 적힌 명확한 필수 경력을 복구한다. */
+function omittedEntryRequirements(marks: EntryMark[], texts: SourceTexts, asOf: string): EntryMark[] {
+  const missing = [];
+  for (const source of ["posting", "comparison"] as const) {
+    const stated = marks.filter((mark) => mark.sourceName === SOURCE_NAMES[source] && mark.value !== "표기없음");
+    if (!stated.length || !stated.every((mark) => mark.where.endsWith("제목") && mark.value !== "경력만")) continue;
+    const lines = (texts[source] ?? "").split(/\r?\n/).map((raw) => raw.trim()).filter(Boolean);
+    let preference = false;
+    for (let i = 1; i < lines.length; i++) {
+      const previous = lines[i - 1];
+      if (/^(?:우대|선호|가점|가산)(?:사항|조건|자격|요건)?$/.test(previous.replace(HEADING_BULLET, "").replace(/[\s[\]【】［］:：]/g, ""))) preference = true;
+      else if (ROLE_FIELD_LINE.test(previous) || /^(?:지원자격|필수요건)$/.test(previous.replace(/[\s[\]:：]/g, ""))) preference = false;
+      const text = lines[i];
+      if (!/^(?:(?:지원\s*자격|자격\s*요건|필수\s*요건)\s*[:：]\s*)?(?:관련\s*|유관\s*)?경력\s*[1-9]\d*\s*(?:년|개월)\s*이상(?:\s*필수)?[.!]?$/.test(text.replace(HEADING_BULLET, ""))) continue;
+      const heading = bracketHeading(previous);
+      const namedHeading = heading && !heading[2] && !isSectionLabel(heading[1].replace(/\s/g, ""));
+      if (preference || !(ROLE_FIELD_LINE.test(previous) || namedHeading) || /우대|선호|가점|가산|예시|참고/.test(previous)) continue;
+      missing.push({ source, where: "지원자격", text, value: "경력만" });
+    }
+  }
+  return verifyEntry(missing, texts, asOf).marks;
+}
+
 /**
  * 신입 조건의 표기도 같은 모집단위의 것끼리만 견준다 (모집단위 원칙. 근무지·고용형태와 같다).
  * 엔진이 표기끼리 견주어 ②를 냈을 때 부른다.
@@ -801,7 +831,7 @@ function sharedEntryScope(line: string, inCommon: boolean): "requirement" | "ove
  * - 이름이 붙은 모집단위가 없거나 하나뿐이면 엔진의 ②를 그대로 둔다
  *   (직급마다 경력을 요구하는 줄을 모집단위 표제 없이 적은 공고는 전과 같다).
  */
-function entryWithinUnits(marks: EntryMark[], texts: SourceTexts, verdict: Verdict): Verdict {
+function entryWithinUnits(marks: EntryMark[], texts: SourceTexts, verdict: Verdict, singleUnitVerdict = verdict): Verdict {
   const stated = marks.filter((mark) => mark.value !== "표기없음");
   const { byUnit, outside, common, declaredKeys } = marksByUnit(stated, marks, texts, ENTRY_COLUMN);
   // 원문이 공통이라고 밝힌 자격은 같은 게시본의 어느 직무에도 적용된다.
@@ -814,7 +844,8 @@ function entryWithinUnits(marks: EntryMark[], texts: SourceTexts, verdict: Verdi
     }
   }
   const named = new Set([...byUnit.keys(), ...declaredKeys]);
-  if (named.size < 2) return verdict;
+  // 제목만 옮겨진 공고에서 추가로 읽은 줄은 서로 다른 모집단위가 확인될 때만 쓴다.
+  if (named.size < 2) return singleUnitVerdict;
   for (const unit of named) {
     const within = judgeEntry(byUnit.get(unit) ?? []);
     if (within.code === "CONFLICT") return within;
