@@ -71,6 +71,7 @@ describe("AI 요청 만들기 — 조건별 틀", () => {
     expect(request.system).toContain("'신입 및 경력'");
   });
 
+
   it("신입 지원 가능 지시문은 본문의 경력 문장을 옮기지 말라고 한다 (기준 문서 4-2 A)", () => {
     const { system } = buildExtractRequest("entry", { posting: POSTING });
 
@@ -183,6 +184,11 @@ describe("AI 요청 만들기 — 실제 AI 호출에서 찾은 것", () => {
     expect(entry()).toContain("'경력사항'");
     expect(entry()).toContain("'채용구분'");
     expect(entry()).toContain('이런 칸에 적힌 신입·경력 표기는 모두 where "지원자격"입니다');
+  });
+
+  it("칸 이름이 없는 직무별 자격은 옮기고 선호 경험은 우대조건으로 구분하도록 요청한다", () => {
+    expect(entry()).toContain("별도의 칸 이름이 없어도 연구의 지원자격");
+    expect(entry()).toContain("선호하는 경험을 소개하는 항목은 우대조건");
   });
 
   it("신입 지시문은 '응시자격' 칸도 지원자격으로 보고, 필요한 경력을 적은 줄이 여러 개면 줄마다 옮기라고 한다 (실제 공고 30건에서 찾음)", () => {
