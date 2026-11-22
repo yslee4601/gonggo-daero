@@ -25,11 +25,12 @@ describe("공고 이미지 입력", () => {
   function named(label: string) {
     return host.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!;
   }
-  async function paste(target: HTMLTextAreaElement, image?: File) {
+  async function paste(target: HTMLTextAreaElement, image?: File, plain = "") {
     const event = new Event("paste", { bubbles: true, cancelable: true });
-    Object.defineProperty(event, "clipboardData", { value: { items: image
-      ? [{ kind: "file", type: image.type, getAsFile: () => image }]
-      : [{ kind: "string", type: "text/plain" }] } });
+    const items = [];
+    if (plain || !image) items.push({ kind: "string", type: "text/plain" });
+    if (image) items.push({ kind: "file", type: image.type, getAsFile: () => image });
+    Object.defineProperty(event, "clipboardData", { value: { items, getData: () => plain } });
     await act(() => { target.dispatchEvent(event); });
     return event;
   }
@@ -98,9 +99,28 @@ describe("공고 이미지 입력", () => {
   it("일반 글 붙여넣기를 유지하고 지원하지 않는 이미지는 안내한다", async () => {
     const field = host.querySelector<HTMLTextAreaElement>("#posting")!;
     expect((await paste(field)).defaultPrevented).toBe(false);
+    expect((await paste(field, png, "표에서 복사한 원문")).defaultPrevented).toBe(false);
+    expect(host.querySelector("dialog")).toBeNull();
     await paste(field, new File(["test"], "공고.gif", { type: "image/gif" }));
     expect(host.querySelector('[role="alert"]')?.textContent).toContain("PNG 또는 JPG");
     expect(host.querySelector("dialog")).toBeNull();
+  });
+
+  it("예시 결과를 보고 돌아와도 첨부 썸네일과 확인 중인 수정 내용을 유지한다", async () => {
+    const field = host.querySelector<HTMLTextAreaElement>("#posting")!;
+    await paste(field, png);
+    const worker = await imageLoaded();
+    await act(() => worker.onmessage?.({ data: { type: "done", text: "경력 8년" } }));
+    await act(() => named("기준 공고 이미지 확인").click());
+    await input(host.querySelector("dialog textarea")!, "경력 3년");
+    await act(() => button("닫기").click());
+    await act(() => button("예시 결과 보기").click());
+    expect(host.querySelector("form")?.hidden).toBe(true);
+    await act(() => button("내 공고 입력").click());
+    await act(() => named("기준 공고 이미지 확인").click());
+    expect(host.querySelector<HTMLTextAreaElement>("dialog textarea")?.value).toBe("경력 3년");
+    await act(() => button("기준 공고에 추가").click());
+    expect(field.value).toBe("경력 3년");
   });
 
   it("인식에 실패해도 원본을 보며 직접 고쳐 넣을 수 있다", async () => {

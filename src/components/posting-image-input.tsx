@@ -143,6 +143,7 @@ export function PostingImageInput({ label, fieldId, onScan, onApply, children }:
   }
   function paste(event: ClipboardEvent) {
     if (event.target instanceof Element && event.target.closest("dialog")) return;
+    if (event.clipboardData.getData("text/plain").trim()) return;
     const item = Array.from(event.clipboardData.items).find((entry) => entry.kind === "file" && entry.type.startsWith("image/"));
     const image = item?.getAsFile();
     if (image) {

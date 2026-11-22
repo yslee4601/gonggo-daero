@@ -143,9 +143,10 @@ function PostingField({
 }
 
 function PostingEditor({
-  draft, compare, expanded, canLoadExample, onToggle, onChange, onLoad, onScan, issue,
+  draft, hidden, compare, expanded, canLoadExample, onToggle, onChange, onLoad, onScan, issue,
 }: {
   draft: Draft;
+  hidden: boolean;
   compare: boolean;
   expanded: boolean;
   canLoadExample: boolean;
@@ -157,7 +158,7 @@ function PostingEditor({
 }) {
   const sample = postingSamples.find((item) => item.posting === draft.posting);
   return (
-    <section className="posting-editor" aria-labelledby="posting-title">
+    <section className="posting-editor" aria-labelledby="posting-title" hidden={hidden}>
       <div className="section-header">
         <h2 id="posting-title">채용공고 넣기</h2>
         <ExamplePicker canLoad={canLoadExample} onLoad={onLoad} />
@@ -544,42 +545,40 @@ export function PostingWorkspace() {
               busy={judging || Boolean(retryAt)}
               error={retryNotice ?? resultIssue}
             />
-          ) : (
-            <form ref={form} className="posting-form" method="post" noValidate onSubmit={submit}>
-              {(!guided || step === 1) && (
-                <PostingEditor
-                  key={editorVersion}
-                  draft={draft}
-                  compare={view === "compare"}
-                  expanded={comparisonOpen}
-                  canLoadExample={Boolean(currentExample || (sample && !draft.comparison.trim())) || (!draft.posting.trim() && !draft.comparison.trim())}
-                  onToggle={() => setComparisonOpen(!comparisonOpen)}
-                  onChange={updateText}
-                  onLoad={loadExample}
-                  onScan={dropPending}
-                  issue={issues.posting}
-                />
+          ) : null}
+          <form ref={form} className="posting-form" method="post" hidden={showingResult} noValidate onSubmit={submit}>
+            <PostingEditor
+              key={editorVersion}
+              draft={draft}
+              hidden={guided && step !== 1}
+              compare={view === "compare"}
+              expanded={comparisonOpen}
+              canLoadExample={Boolean(currentExample || (sample && !draft.comparison.trim())) || (!draft.posting.trim() && !draft.comparison.trim())}
+              onToggle={() => setComparisonOpen(!comparisonOpen)}
+              onChange={updateText}
+              onLoad={loadExample}
+              onScan={dropPending}
+              issue={issues.posting}
+            />
+            {(!guided || step === 2) && (
+              <ConditionPicker selected={draft.condition} issue={issues.condition} onChange={(condition) => {
+                dropPending();
+                setDraft((current) => ({ ...current, condition }));
+                setIssues((current) => ({ ...current, condition: undefined, submit: undefined }));
+              }} />
+            )}
+            {(retryNotice || issues.submit) && <p className="field-error" role="alert">{retryNotice ?? issues.submit}</p>}
+            <div className="form-actions">
+              {guided && step === 2 && (
+                <button type="button" className="secondary-button" onClick={() => moveToStep(1)}>이전 단계</button>
               )}
-              {(!guided || step === 2) && (
-                <ConditionPicker selected={draft.condition} issue={issues.condition} onChange={(condition) => {
-                  dropPending();
-                  setDraft((current) => ({ ...current, condition }));
-                  setIssues((current) => ({ ...current, condition: undefined, submit: undefined }));
-                }} />
-              )}
-              {(retryNotice || issues.submit) && <p className="field-error" role="alert">{retryNotice ?? issues.submit}</p>}
-              <div className="form-actions">
-                {guided && step === 2 && (
-                  <button type="button" className="secondary-button" onClick={() => moveToStep(1)}>이전 단계</button>
-                )}
-                <button type="submit" className="primary-button" disabled={!firstStep && !draftScenario && (judging || Boolean(retryAt))} aria-busy={judging}>
-                  {firstStep ? "조건 선택으로"
-                    : draftScenario ? "예시 판정 보기"
-                    : judging ? "판정하는 중…" : "판정 보기"}
-                </button>
-              </div>
-            </form>
-          )}
+              <button type="submit" className="primary-button" disabled={!firstStep && !draftScenario && (judging || Boolean(retryAt))} aria-busy={judging}>
+                {firstStep ? "조건 선택으로"
+                  : draftScenario ? "예시 판정 보기"
+                  : judging ? "판정하는 중…" : "판정 보기"}
+              </button>
+            </div>
+          </form>
 
           {!showingResult && (
             <div className="side-column">
