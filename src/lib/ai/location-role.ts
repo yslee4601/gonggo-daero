@@ -125,11 +125,5 @@ export function locationRoleLookup(source: string, quotedWorkplaces: ReadonlySet
       inWorkplaceCell: Boolean(row?.workplaceCell && (row.workplaceCell.includes(quote) || quote.includes(row.workplaceCell))),
     };
   }
-  const rolesByLine = new Map<string, Set<string>>();
-  for (const { line, role } of locatedRows) {
-    const roles = rolesByLine.get(line) ?? new Set<string>();
-    roles.add(role);
-    rolesByLine.set(line, roles);
-  }
-  return { namedRoles, contextFor, rolesByLine };
+  return { namedRoles, contextFor, rowRoles: locatedRows.map((row) => row.role) };
 }

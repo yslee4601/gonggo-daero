@@ -233,10 +233,10 @@ const SECTION_LABEL = new RegExp(
  * 모집단위 이름인지 칸 이름인지는 SECTION_LABEL의 낱말로 가른다. 목록에 없는 칸 이름은 모집단위로 읽힌다.
  * 그때는 두 칸의 형태가 어긋나도 ②가 아니라 ④가 된다(놓치는 ②). 틀린 ②보다 낫다고 보았다.
  */
-function bracketUnitLookup(source: string, pay = false): (quote: string) => string[] {
+function bracketUnitRows(source: string, pay = false) {
   let unit = "";
   let nameOnNextLine = false; // '[모집분야]'만 적힌 줄 다음 줄이 모집단위 이름이다
-  const rows = source.split(/\r?\n/).map((raw) => {
+  return source.split(/\r?\n/).map((raw) => {
     const line = collapseSpace(raw);
     const heading = BRACKET_HEADING.exec(line);
     if (heading) {
@@ -255,6 +255,10 @@ function bracketUnitLookup(source: string, pay = false): (quote: string) => stri
     }
     return { line, unit };
   });
+}
+
+function bracketUnitLookup(source: string): (quote: string) => string[] {
+  const rows = bracketUnitRows(source);
   return (rawQuote) => {
     const quote = collapseSpace(rawQuote);
     return [...new Set(rows.filter((row) => row.line.includes(quote))
@@ -262,35 +266,63 @@ function bracketUnitLookup(source: string, pay = false): (quote: string) => stri
   };
 }
 
-/** 급여·시간의 짧은 인용도 해당 게시본의 원문 줄과 모집단위 표제에 연결한다. */
 // 경력 단계와 고용형태는 급여가 적용되는 직무 이름이 아니다.
 const NON_ROLE_QUALIFIER = /^(?:(?:무기|기간제)?계약|비?정규|공무|임시|일용|파견|용역|도급|비?상근|전임|위촉|촉탁|별정|기간제|시간제|단시간|신입|신규|경력|인턴)직$/;
+const INLINE_PAY_ROLE = /(?:^|[\s,;|/·])([가-힣A-Za-z0-9]+(?:직|팀|부문|분야))\s*[:：]?\s+(?=근무|주\s*\d|급여|보수|월|연봉|시급|일급)/g;
+const COMMON_HOURS = /^(?:\[공통\]|(?:전\s*직무|모든\s*직무|전사|전체)\s*공통|공통)\s*[:：]?\s*(?:주\s*\d|근무시간|근무조건)/;
+
+function paySourceRows(source: string) {
+  const { rowRoles } = locationRoleLookup(source, new Set());
+  let offset = 0;
+  const rawLines = source.split("\n");
+  return bracketUnitRows(source, true).map(({ line, unit }, index) => {
+    const raw = rawLines[index];
+    const start = offset;
+    offset += raw.length + 1;
+    const inline = [...raw.matchAll(INLINE_PAY_ROLE)].filter((m) => !NON_ROLE_QUALIFIER.test(m[1]))
+      .map((m) => ({ name: m[1], start: start + m.index + m[0].indexOf(m[1]) }));
+    const role = rowRoles[index] || (unit ? `role:${JSON.stringify(unit)}` : "");
+    return { start, end: offset - 1, role, inline, common: COMMON_HOURS.test(line) };
+  });
+}
+
+/** 줄바꿈과 공백까지 원문과 같은 인용의 각 출현 위치를 찾는다. 한 인용이 서로 다른 직무에 걸치면 시간을 확정하지 않는다. */
+function payQuoteScope(text: string, rows: ReturnType<typeof paySourceRows>, quote: string) {
+  const roles = new Set<string>();
+  let commonHours = true;
+  let rowIndex = 0;
+  for (let at = text.indexOf(quote); at !== -1; at = text.indexOf(quote, at + quote.length)) {
+    const end = at + quote.length;
+    while (rowIndex < rows.length && rows[rowIndex].end <= at) rowIndex++;
+    const occurrence = new Set<string>();
+    for (let i = rowIndex; i < rows.length && rows[i].start < end; i++) {
+      const row = rows[i];
+      const from = Math.max(row.start, at), to = Math.min(row.end, end);
+      const part = text.slice(from, to);
+      if (!part.trim()) continue;
+      commonHours &&= row.common;
+      const inline = row.inline.filter((item, j) => item.start < to && (row.inline[j + 1]?.start ?? row.end) > from);
+      if (!inline.length) occurrence.add(row.role);
+      else if (inline.length === 1 && (row.inline.length === 1 || part.includes(inline[0].name))) {
+        // 직무명 앞쪽에 다른 급여나 시간이 이미 적힌 인용은 한 직무의 것으로 볼 수 없다.
+        if (/\d/.test(text.slice(from, inline[0].start))) return { workRoles: null, commonHours: false };
+        occurrence.add(`role:${JSON.stringify(inline[0].name)}`);
+      } else return { workRoles: null, commonHours: false };
+    }
+    if (occurrence.size !== 1 || occurrence.has("ambiguous")) return { workRoles: null, commonHours: false };
+    for (const role of occurrence) roles.add(role);
+  }
+  const unknown = !roles.size || (roles.has("") && roles.size > 1);
+  return { workRoles: unknown ? null : roles.has("") ? undefined : [...roles], commonHours: roles.size > 0 && commonHours };
+}
 
 function withPayRoles(marks: PayMark[], texts: SourceTexts): PayMark[] {
-  const scoped: PayMark[] = [];
-  for (const source of ["posting", "comparison"] as const) {
+  return (["posting", "comparison"] as const).flatMap((source) => {
     const text = texts[source] ?? "";
-    const lines = text.split(/\r?\n/).map(collapseSpace);
-    const fields = locationRoleLookup(text, new Set());
-    const brackets = bracketUnitLookup(text, true);
-    for (const mark of marks.filter((item) => item.sourceName === SOURCE_NAMES[source])) {
-      const quote = collapseSpace(mark.text);
-      const matching = [...new Set(lines.filter((line) => line.includes(quote)))];
-      const roles = new Set(matching.flatMap((line) => {
-        const inline = [...line.matchAll(/(?:^|[\s,;|/·])([가-힣A-Za-z0-9]+(?:직|팀|부문|분야))\s*[:：]?\s+(?=근무|주\s*\d|급여|보수|월|연봉|시급|일급)/g)].filter((match) => !NON_ROLE_QUALIFIER.test(match[1]));
-        if (inline.length > 1) return ["ambiguous"];
-        if (inline.length) return [`role:${JSON.stringify(inline[0][1])}`];
-        const roles = fields.rolesByLine.get(line);
-        return [...(roles ?? [])].flatMap((role) => role ? [role] : brackets(line));
-      }));
-      const uncertain = !matching.length || roles.has("ambiguous") || (roles.has("") && roles.size > 1);
-      const workRoles = uncertain ? null : roles.has("") || !roles.size ? undefined : [...roles];
-      const commonHours = matching.length > 0 && matching.every((line) =>
-        /^(?:\[공통\]|(?:전\s*직무|모든\s*직무|전사|전체)\s*공통|공통)\s*[:：]?\s*(?:주\s*\d|근무시간|근무조건)/.test(line));
-      scoped.push({ ...mark, workRoles, commonHours });
-    }
-  }
-  return scoped;
+    const rows = paySourceRows(text);
+    return marks.filter((mark) => mark.sourceName === SOURCE_NAMES[source])
+      .map((mark) => ({ ...mark, ...payQuoteScope(text, rows, mark.text) }));
+  });
 }
 
 const EMPLOYMENT_UNITS_REASON =
