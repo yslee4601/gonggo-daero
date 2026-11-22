@@ -35,6 +35,8 @@ describe("공고 이미지 OCR 요청", () => {
   }
   const upstream = vi.fn();
   beforeEach(() => {
+    vi.stubEnv("VERCEL", undefined);
+    vi.stubEnv("VERCEL_ENV", undefined);
     vi.stubEnv("CLOVA_OCR_INVOKE_URL", base);
     vi.stubEnv("CLOVA_OCR_SECRET", "fixture");
     vi.stubGlobal("fetch", upstream);
@@ -64,9 +66,41 @@ describe("공고 이미지 OCR 요청", () => {
     expect((await POST(request({}, new Uint8Array([10])))).status).toBe(400);
     expect(upstream).not.toHaveBeenCalled();
   });
-  it("공개 배포에서는 키가 설정돼도 이미지나 비용을 외부로 넘기지 않는다", async () => {
+  it("Vercel 이외의 운영 서버는 외부 호출을 하지 않는다", async () => {
     vi.stubEnv("NODE_ENV", "production");
     expect((await POST(request())).status).toBe(503);
+    expect(upstream).not.toHaveBeenCalled();
+  });
+  const publicHost = "gonggo-daero.vercel.app";
+  const publicOrigin = "https://" + publicHost;
+  function vercel(environment: string) {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("VERCEL", "1");
+    vi.stubEnv("VERCEL_ENV", environment);
+  }
+  it("Vercel 운영에서 공식 도메인의 HTTPS 요청을 CLOVA로 한 번 보낸다", async () => {
+    vercel("production");
+    upstream.mockResolvedValue(Response.json({ images: [{ inferResult: "SUCCESS", fields: [{ inferText: "경력 무관" }] }] }));
+    const response = await POST(request({ host: publicHost, origin: publicOrigin, "sec-fetch-site": "same-origin" }));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ text: "경력 무관", needsReview: false });
+    expect(upstream).toHaveBeenCalledTimes(1);
+  });
+  it("Vercel 운영에서 다른 출처·배포 별칭·HTTP·로컬 주소를 차단한다", async () => {
+    vercel("production");
+    for (const headers of [
+      { host: publicHost, origin: "https://outside.example" },
+      { host: publicHost, origin: "http://" + publicHost },
+      { host: "other.vercel.app", origin: "https://other.vercel.app" },
+      { host: "localhost:3493", origin: "http://localhost:3493" },
+    ]) {
+      expect((await POST(request(headers))).status).toBe(403);
+    }
+    expect(upstream).not.toHaveBeenCalled();
+  });
+  it.each(["preview", "development"])("Vercel %s에서는 운영 호스트와 키가 있어도 외부 호출을 하지 않는다", async (environment) => {
+    vercel(environment);
+    expect((await POST(request({ host: publicHost, origin: publicOrigin }))).status).toBe(503);
     expect(upstream).not.toHaveBeenCalled();
   });
   it("서버 설정이 없거나 네이버 호출이 실패하면 입력이나 키를 응답에 담지 않는다", async () => {
