@@ -156,10 +156,12 @@ function judge(
   for (const [sourceName, lookup] of [[SOURCE_NAMES.posting, postingRole], [SOURCE_NAMES.comparison, comparisonRole]] as const) {
     if ([...lookup.namedRoles].some((role) => role.startsWith("role:"))) explicitSources.add(sourceName);
   }
-  if (groups.size > 1 || groups.has("ambiguous") || (groups.has("") && namedRoles.size > 1)) {
+  const coveredRoles = new Set(marks.filter((mark) => !mark.where.endsWith("제목")).flatMap((mark) => mark.coveredRoles));
+  const missingRole = namedRoles.size > 1 && [...namedRoles].some((role) => role !== "ambiguous" && !coveredRoles.has(role));
+  if (missingRole || groups.size > 1 || groups.has("ambiguous") || (groups.has("") && namedRoles.size > 1)) {
     // 모든 직무에 같은 지역이 명시되었으면 평소처럼 공식 주소와 대조할 수 있다.
     const first = readableRegion(marks[0]);
-    if (first && marks.every((mark) => {
+    if (!missingRole && first && marks.every((mark) => {
       const region = readableRegion(mark);
       return region && describeRegion(region) === describeRegion(first);
     })) return judgeLocationGroup(marks, facts, dropped);
@@ -249,7 +251,7 @@ function bracketUnitLookup(source: string): (quote: string) => string {
   return (quote) => {
     const units = new Set(rows.filter((row) => row.line.includes(quote)).map((row) => row.unit));
     const [only] = units;
-    return units.size === 1 && only ? `bracket:${only}` : "";
+    return units.size === 1 && only ? `role:${JSON.stringify(only)}` : "";
   };
 }
 
@@ -286,7 +288,7 @@ function employmentWithinUnits(marks: EmploymentMark[], texts: SourceTexts, verd
     if (role.startsWith("role:")) return role;
     return brackets.get(mark.sourceName)?.(mark.text) || role;
   };
-  const isUnit = (unit: string) => unit.startsWith("role:") || unit.startsWith("bracket:");
+  const isUnit = (unit: string) => unit.startsWith("role:");
   const byUnit = groupBy(stated, unitOf);
   const named = [...byUnit.keys()].filter(isUnit);
   if (named.length < 2) return verdict;

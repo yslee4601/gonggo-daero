@@ -109,6 +109,9 @@ export function locationRoleLookup(source: string, quotedWorkplaces: ReadonlySet
     const row = matches.length === 1 ? matches[0] : undefined;
     return {
       role: roles.size > 1 ? "ambiguous" : roles.values().next().value ?? "",
+      // 같은 주소 줄이 여러 직무에 반복되어도 그 줄을 명시한 직무는 모두 남긴다.
+      coveredRoles: matches.filter((item) => roles.size === 1 || item.line === quote)
+        .flatMap((item) => item.unit ? [item.role, roleKey(item.unit)] : [item.role]),
       sourceLine: row?.line ?? quote,
       inWorkplaceCell: Boolean(row?.workplaceCell && (row.workplaceCell.includes(quote) || quote.includes(row.workplaceCell))),
     };
