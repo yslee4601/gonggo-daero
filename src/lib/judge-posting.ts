@@ -23,6 +23,7 @@ import {
   type Region,
 } from "@/engine/region";
 import type { AskModel } from "./ai/client";
+import { CITY_NAMES } from "./ai/administrative-areas";
 import { extractCandidates } from "./ai/extract";
 import { linesQuoting, locationRoleLookup, STATES_WORKPLACE } from "./ai/location-role";
 import { maskContacts, type MaskCounts } from "./ai/mask";
@@ -283,10 +284,11 @@ const FORM_COLUMN = /형태$|^(?:채용|고용)구분$/;
  */
 function bracketUnitLookup(
   source: string,
+  sourceName: keyof SourceTexts,
   titles: readonly string[] = [],
   rowRoles: readonly string[] = [],
   valueColumn: RegExp = FORM_COLUMN,
-): (quote: string) => string[] {
+) {
   const lines = source.split(/\r?\n/).map((raw) => ({ raw, line: collapseSpace(raw) }));
 
   // 먼저 대괄호 표제를 모두 읽는다.
@@ -363,11 +365,15 @@ function bracketUnitLookup(
         const values = cells.length === table.columns ? table.roleColumns.map((at) => cells[at]) : [];
         // 표 안의 행인데 모집분야 칸이 비었거나(위 칸과 합친 행) 칸 수가 머리 줄과 다르면(맨 앞의 빈 칸이 지워진 행)
         // 그 행만의 자리로 센다. 모집단위 밖의 표기로 세면 '이 행의 형태가 모든 모집단위와 어긋난다'는 틀린 ②가 난다
-        // (#33 여섯 번째 검토). 열쇠는 줄 번호가 아니라 그 행의 글이다. 줄 번호를 쓰면 두 게시본의 서로 다른 행이
-        // 같은 줄 번호일 때 한 자리로 묶인다 (#33 일곱 번째 검토).
+        // (#33 여섯 번째 검토). 게시본과 줄 번호를 함께 써서 다른 게시본의 익명 행과 합치지 않는다.
         const unit = values.some((value) => value !== "")
           ? JSON.stringify(values.length === 1 ? values[0] : values)
-          : JSON.stringify(["표의 행", line]);
+          : JSON.stringify(["표의 행", sourceName, index]);
+        const parent = unitNow();
+        if (parent) {
+          const tableRole = `role:${unit}`;
+          return { line, unit: parent, role: role && role !== tableRole ? `${role}|${tableRole}` : tableRole, cells };
+        }
         return { line, unit, role, cells };
       }
     } else if (line !== "") {
@@ -410,21 +416,21 @@ function bracketUnitLookup(
     }
     return { line, unit: unitNow(), role };
   });
-  /** 한 줄짜리 글(quote)이 적힌 모집단위들 */
-  const keysOf = (quote: string): string[] => {
-    // 모집분야 이름과 대괄호 이름은 같은 줄에서 함께 읽은 것끼리만 짝짓는다. 따로 모아 곱하면 같은 줄이 여러 자리에
-    // 되풀이될 때 글에 없는 짝이 생겨, 그 자리의 다른 형태와 어긋난다는 틀린 ②가 난다 (CodeRabbit).
-    const keys = new Set<string>();
-    for (const row of linesQuoting(rows, quote)) {
-      const unit = row.unit === "" ? "" : `role:${row.unit}`;
-      // '모집분야: 영업' 안을 다시 '[신입]', '[경력]'으로 나눈 글은 두 이름을 모두 열쇠에 넣는다.
-      // 두 읽기가 같은 이름을 주면(표의 행) 한 자리다. 이름을 겹쳐 적지 않는다.
-      if (row.role !== "" && unit !== "" && row.role !== unit) keys.add(`${row.role}|${unit}`);
-      else if (row.role !== "" || unit !== "") keys.add(row.role || unit);
+  function keyOf(row: (typeof rows)[number]): string {
+    const unit = row.unit ? `role:${row.unit}` : "";
+    return row.role && unit && row.role !== unit ? `${row.role}|${unit}` : row.role || unit;
+  }
+  // 직무 표제뿐인 마지막 자리도 포함한다. 세부 모집단위가 이어지면 바깥 표제만으로 한 자리를 더 세지 않는다.
+  const parents = new Set<string>();
+  for (const { role, unit } of rows) {
+    if (role && unit && role !== `role:${unit}`) {
+      parents.add(role);
+      parents.add(`role:${unit}`);
     }
-    return [...keys].sort();
-  };
-  return (rawQuote) => {
+  }
+  const declaredKeys = new Set(rows.map(keyOf).filter((key) => key && !parents.has(key)));
+  const keysOf = (quote: string) => [...new Set(linesQuoting(rows, quote).map(keyOf).filter(Boolean))].sort();
+  function unitsFor(rawQuote: string): string[] {
     // AI가 옮긴 글의 띄어쓰기가 원문과 달라도 같은 줄을 찾는다 (줄은 띄어쓰기를 하나로 줄여 둔다).
     // AI가 여러 줄을 한 인용으로 옮기기도 한다('모집분야: 영업' 줄과 '고용형태: 정규직' 줄). 줄마다 찾는다.
     const found = rawQuote
@@ -437,7 +443,8 @@ function bracketUnitLookup(
     // 줄마다 읽은 자리가 다르면 인용이 두 모집단위에 걸친 것이다. 어느 한쪽의 표기로 세지 않고 이 인용만의 자리로 둔다.
     const sameUnits = found.every((keys) => keys.join("\n") === found[0].join("\n"));
     return sameUnits ? found[0] : [`role:${JSON.stringify(["여러 줄", collapseSpace(rawQuote)])}`];
-  };
+  }
+  return { unitsFor, declaredKeys };
 }
 
 /**
@@ -559,7 +566,7 @@ const EMPLOYMENT_UNITS_QUESTION = "제가 지원하는 모집단위의 고용형
  * - 제목처럼 모집단위 밖에 적힌 표기가 모든 모집단위와 어긋나면 엔진의 ②를 그대로 낸다.
  * - 이름이 붙은 모집단위가 없거나 하나뿐이면, 또는 모든 모집단위에 함께 적힌 형태가 있으면 엔진의 ①을 그대로 둔다.
  * 모집단위는 근무지와 같은 방법으로 읽는다('모집단위·모집분야·직무: …' 표제). 그런 표제가 없는 문장은
- * 대괄호 표제('[영업]', '[개발] 계약직')로 나눈 자리를 읽는다. 표의 행은 아직 읽지 못한다.
+ * 대괄호 표제('[영업]', '[개발] 계약직')로 나눈 자리를 읽는다. 모집분야·고용형태 열이 있는 표에서는 행마다 자리를 읽는다.
  * 같은 줄('고용형태: 정규직')이 여러 모집단위에 똑같이 적혀 있으면 그 줄은 그것이 적힌 모집단위 모두의 표기다.
  * 모집단위 밖의 표기로 세지 않는다. 그렇게 세면 여섯 자리 가운데 네 자리가 정규직인 공고에서
  * '정규직이 나머지 모든 모집단위와 어긋난다'는 틀린 ②가 나온다 (실제 AI 호출에서 찾음. 11-22).
@@ -575,7 +582,7 @@ function marksByUnit<Mark extends PostingMark>(
   all: readonly PostingMark[],
   texts: SourceTexts,
   valueColumn: RegExp,
-): { byUnit: Map<string, Mark[]>; outside: Mark[]; unitsOf: (mark: Mark) => string[] } {
+) {
   const lookups = new Map([
     [SOURCE_NAMES.posting, locationRoleLookup(texts.posting, new Set())],
     [SOURCE_NAMES.comparison, locationRoleLookup(texts.comparison ?? "", new Set())],
@@ -585,6 +592,7 @@ function marksByUnit<Mark extends PostingMark>(
   const unitLookup = (source: keyof SourceTexts) =>
     bracketUnitLookup(
       texts[source] ?? "",
+      source,
       titlesOf(SOURCE_NAMES[source]),
       lookups.get(SOURCE_NAMES[source])?.rowRoles,
       valueColumn,
@@ -595,7 +603,7 @@ function marksByUnit<Mark extends PostingMark>(
   ]);
   /** 이 표기가 적힌 모집단위들. 제목과 모집단위 밖의 문장은 빈 목록이다. */
   const unitsOf = (mark: Mark): string[] =>
-    mark.where.endsWith("제목") ? [] : (units.get(mark.sourceName)?.(mark.text) ?? []);
+    mark.where.endsWith("제목") ? [] : (units.get(mark.sourceName)?.unitsFor(mark.text) ?? []);
   const byUnit = new Map<string, Mark[]>();
   const outside: Mark[] = [];
   for (const mark of stated) {
@@ -603,7 +611,8 @@ function marksByUnit<Mark extends PostingMark>(
     if (units.length === 0) outside.push(mark);
     for (const unit of units) byUnit.set(unit, [...(byUnit.get(unit) ?? []), mark]);
   }
-  return { byUnit, outside, unitsOf };
+  const declaredKeys = new Set([...units.values()].flatMap((lookup) => [...lookup.declaredKeys]));
+  return { byUnit, outside, unitsOf, declaredKeys };
 }
 
 const ENTRY_UNITS_REASON =
@@ -655,13 +664,15 @@ function apart(verdict: Verdict): boolean {
 
 function employmentWithinUnits(marks: EmploymentMark[], texts: SourceTexts, verdict: Verdict): Verdict {
   const stated = marks.filter((mark) => mark.value !== "표기없음");
-  const { byUnit, outside, unitsOf } = marksByUnit(stated, marks, texts, FORM_COLUMN);
-  const named = [...byUnit.keys()];
+  const { byUnit, outside, unitsOf, declaredKeys } = marksByUnit(stated, marks, texts, FORM_COLUMN);
+  const specificIndefinite = verdict.code === "CONFIRMED" && stated.some((mark) => mark.value === "정규직")
+    && stated.some((mark) => mark.value === "무기계약직") && !outside.some((mark) => mark.value === "무기계약직");
+  const named = specificIndefinite ? [...new Set([...byUnit.keys(), ...declaredKeys])] : [...byUnit.keys()];
   if (named.length < 2) return verdict;
   if (apart(verdict)) {
     // 한 모집단위 안에서 맞지 않는 표기가 있으면 그 표기들만 근거로 알린다. 어긋나는 것(②)을 먼저 본다.
     const withins = named.map((unit) => judgeEmployment(byUnit.get(unit) ?? []));
-    const within = withins.find((item) => item.code === "CONFLICT") ?? withins.find(apart);
+    const within = withins.find((item) => item.code === "CONFLICT");
     if (within) return within;
     // 제목처럼 모집단위 밖에 적힌 표기가 모든 모집단위의 표기와 어긋나면, 어느 모집단위에 지원해도 어긋난다.
     // 엔진의 ②를 그대로 낸다 (근무지의 '제목의 지역이 근무지 목록 어디와도 다르면 ②'와 같다).
@@ -676,6 +687,8 @@ function employmentWithinUnits(marks: EmploymentMark[], texts: SourceTexts, verd
     ) {
       return verdict;
     }
+    const stage = withins.find(apart);
+    if (stage) return stage;
   } else {
     // 엔진의 ①: 모든 모집단위에 함께 적힌 형태가 하나라도 있으면 그대로 둔다 (한 모집단위에만 서로 맞는 줄이 더 있어도 된다.
     // 공고 끝의 공통 조건 줄은 마지막 모집단위에 붙어 읽힌다). 함께 적힌 형태가 없으면(영업은 인턴, 개발은 계약직) 같은 자리의 표기가 아니다.
@@ -907,12 +920,19 @@ function sidoMentions(text: string): SidoMention[] {
  */
 function lineOf(mark: LocationMark): string {
   const line = "sourceLine" in mark && typeof mark.sourceLine === "string" ? mark.sourceLine : mark.text;
-  const at = line.indexOf(mark.text);
-  if (at === -1) return line;
-  // 문장의 끝: 마침표·물음표·느낌표 뒤에 띄어쓰기가 오는 자리
+  const quote = collapseSpace(mark.text);
+  const sentences = line.split(/(?<=[.!?])\s+/).filter((sentence) => sentence.includes(quote));
+  if (sentences.length === 1) return sentences[0];
+  if (sentences.length > 1) {
+    const workplaces = sentences.filter((sentence) => STATES_WORKPLACE.test(sentence));
+    return workplaces.length === 1 ? workplaces[0] : quote;
+  }
+  // 두 문장에 걸친 인용은 인용한 범위의 양 끝 문장까지 보존한다.
+  const at = line.indexOf(quote);
+  if (at === -1) return quote;
   const ends = [...line.matchAll(/[.!?]\s+/g)].map((match) => match.index + match[0].length);
   const start = Math.max(0, ...ends.filter((end) => end <= at));
-  const stop = ends.find((end) => end >= at + mark.text.length) ?? line.length;
+  const stop = ends.find((end) => end >= at + quote.length) ?? line.length;
   return line.slice(start, stop).trim();
 }
 
@@ -932,21 +952,31 @@ const NOT_A_DISTRICT = new Set([
   "해군", "공군", "육군", "국군", "장군",
 ]);
 
-/** 바로 뒤에 띄어쓰기만 두고 '○○구'가 이어지는가 ('수원시 영통구'의 수원시 뒤) */
-const GU_FOLLOWS = /^\s+[가-힣]{1,4}구(?=청|[^가-힣]|$)/;
-
 /**
  * 나열하는 말(또는, 및, 쉼표, 빗금 등) 바로 뒤에 적힌 시·군·구 이름. 앞에 시·도나 시 이름이 한두 개 붙어 있어도 된다
  * ('또는 송파구', '및 서울 송파구', '또는 경기 성남시 수정구'). 주소 뒤의 '5층', '도보 5분' 같은 말은 걸리지 않는다.
  * '시'로 끝나는 말은 '희망시', '출장시', '합격시'처럼 '~할 때'를 뜻하는 말이 끝없이 많다. 낱말 목록으로 거르지 않고,
- * 앞에 시·도 이름이 붙어 있거나('또는 경기 수원시') 바로 뒤에 구가 이어질 때('또는 수원시 영통구')만 시 이름으로 센다.
+ * 현존 법정동코드에 있는 시 이름만 센다.
  */
-const LISTED_DISTRICT =
-  /(?:또는|혹은|그리고|및|이나|(?<=[구군시])(?:와|과)|,|\/|·|ㆍ)\s*((?:[가-힣]+\s+){0,2})([가-힣]{1,5}(?:구|군|시))(?=청|(?:에서|에|으로|로|의|은|는|이|가|을|를|과|와|도)?(?:[^가-힣]|$))/g;
+const DISTRICT_SEPARATOR = /또는|혹은|그리고|및|이나|(?<=[구군시](?:\s*\([^()]*\)|\s+(?:본사|지사|지점))?)(?:와|과)|[,/·ㆍ]/;
+const DISTRICT_AT_START = /^([가-힣]{1,5}(?:구|군|시))(?=청|(?:에서|에|으로|로|의|은|는|이|가|을|를|과|와|도)?(?:[^가-힣]|$))/;
 
-/** 시·군·구 이름 앞에 붙을 수 있는 말인가: 시·도 이름('서울', '경기도')이나 시 이름('성남시') */
-function isUpperRegionWord(word: string): boolean {
-  return normalizeSido(word) !== undefined || word.endsWith("시");
+/** 항목의 처음부터 시·도와 시 이름만 건너뛴다. '수원시 영통구'는 한 곳이다. */
+function districtInItem(item: string) {
+  let rest = item.trimStart();
+  const upper: string[] = [];
+  let result: { name: string; upper: string[] } | undefined;
+  for (let depth = 0; depth <= 2; depth++) {
+    const name = DISTRICT_AT_START.exec(rest)?.[1];
+    if (name && !NOT_A_DISTRICT.has(name) && (!name.endsWith("시") || CITY_NAMES.has(name))) {
+      result = { name, upper: [...upper] };
+    }
+    const prefix = /^([가-힣]+)\s+/.exec(rest);
+    if (!prefix || (normalizeSido(prefix[1]) === undefined && !CITY_NAMES.has(prefix[1]))) break;
+    upper.push(prefix[1]);
+    rest = rest.slice(prefix[0].length);
+  }
+  return result;
 }
 
 /**
@@ -960,15 +990,12 @@ function severalDistrictsWritten(marks: LocationMark[]): string[] | undefined {
     if (own.length === 0) continue;
     const others: string[] = [];
     const line = lineOf(mark);
-    for (const match of line.matchAll(LISTED_DISTRICT)) {
-      const name = match[2];
-      const upper = match[1].trim().split(/\s+/).filter(Boolean);
-      // 앞에 붙은 말이 시·도나 시 이름이 아니면 지역을 나열한 것이 아니다 (', 본사 인근 지구').
-      if (!upper.every(isUpperRegionWord)) continue;
-      // 나열된 말 앞에 다른 시 이름이 붙어 있으면 그 시가 다른 곳이다 ('또는 수원시 영통구').
+    for (const item of line.split(DISTRICT_SEPARATOR).slice(1)) {
+      const place = districtInItem(item);
+      if (!place) continue;
+      const { name, upper } = place;
       const differs = !own.includes(name) || upper.some((word) => normalizeSido(word) === undefined && !own.includes(word));
-      if (!differs || NOT_A_DISTRICT.has(name) || normalizeSido(name) !== undefined) continue;
-      if (name.endsWith("시") && upper.length === 0 && !GU_FOLLOWS.test(line.slice(match.index + match[0].length))) continue;
+      if (!differs || normalizeSido(name) !== undefined) continue;
       if (!others.includes(name)) others.push(name);
     }
     if (others.length > 0) return [own[own.length - 1], ...others.filter((name) => name !== own[own.length - 1])];

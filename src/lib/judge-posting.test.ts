@@ -1005,6 +1005,25 @@ describe("공고 판정 — 고용형태·전환", () => {
           { ask: fakeAsk(quotes.map(([text, value]) => candidate("본문", text, value))) },
         )
       ).verdict;
+    it.each([
+      ["| 모집분야 | 고용형태 |", "| 인턴 관리 | 정규직 |", "CONFIRMED"],
+      ["모집분야\t고용형태", "인턴 관리\t정규직", "CONFIRMED"],
+      ["| 모집분야 | 고용형태 |", "| 인턴 관리 | 정규직, 계약직 |", "NO_EVIDENCE"],
+    ])("형태 목록은 고용형태 열에서 읽는다 (%s, %s)", async (header, row, code) => {
+      expect((await judgeTable([header, row], [[row, "정규직"]])).code).toBe(code);
+    });
+
+    it.each(["\t부산\t정규직, 계약직", "부산\t정규직, 계약직"])("모집분야가 빈 행 때문에 다른 행에서 확인한 형태 목록을 버리지 않는다 (%s)", async (row) => {
+      const lines = ["모집분야\t근무지\t고용형태", "영업\t서울\t정규직, 계약직", row];
+      expect((await judgeTable(lines, [["정규직, 계약직", "정규직"]])).code).toBe("NO_EVIDENCE");
+    });
+
+    it.each(["모집분야 | 고용형태", "모집분야 | 근무지 | 고용형태"])("대괄호 아래 표의 같은 직무는 상위 모집단위까지 견준다 (%s)", async (header) => {
+      const sales = header.includes("근무지") ? "영업 | 서울 | " : "영업 | ";
+      const lines = ["[신입]", header, sales + "인턴", "", "[경력]", header, sales + "정규직"];
+      expect((await judgeTable(lines, [["인턴", "인턴"], ["정규직", "정규직"]])).code).toBe("NO_EVIDENCE");
+    });
+
     const TABS = ["모집분야\t인원\t고용형태", "영업\t2명\t정규직", "개발\t1명\t계약직"];
     const PIPES = ["| 모집분야 | 고용형태 |", "| --- | --- |", "| 영업 | 정규직 |", "| 개발 | 계약직 |"];
 
@@ -1135,6 +1154,8 @@ describe("공고 판정 — 고용형태·전환", () => {
       ).verdict;
 
     it.each([
+      ["고용형태: 정규직, 계약직 근무 (주말 제외)", "정규직", "정규직, 계약직"],
+      ["고용형태: 신입은 인턴, 경력은 정규직", "인턴", "인턴, 정규직"],
       ["고용형태: 정규직, 계약직", "정규직", "정규직, 계약직"],
       ["고용형태: 정규직 또는 계약직", "계약직", "정규직, 계약직"], // 문장에 적힌 순서대로 보여 준다
       ["고용형태: 정규직/계약직/인턴", "정규직", "정규직, 계약직, 인턴"],
@@ -1148,6 +1169,7 @@ describe("공고 판정 — 고용형태·전환", () => {
     });
 
     it.each([
+      ["고용형태: 정규직, 계약직 아님", "정규직", ""],
       ["고용형태: 정규직, 수습 3개월", "정규직", ""],
       ["고용형태: 계약직 (1년, 평가 후 정규직 전환 가능)", "계약직", "기준없음"],
       ["고용형태: 계약직 1년, 평가 후 정규직 전환 가능", "계약직", "기준없음"],
@@ -1952,6 +1974,19 @@ describe("공고 판정 — AI가 근무지 줄의 앞부분만 옮긴 경우 (�
     expect(verdict.code).toBe("NO_EVIDENCE");
   });
 
+  it("복리후생란에 같은 인용이 반복되면 근무지 줄에서 목록 끝까지 읽는다", async () => {
+    const rows = ["근무지: 서울 강남구 또는 송파구", "복리후생: 근무지: 서울 강남구 인근 식당 할인"];
+    const verdict = await judgeWith(rows, [place("근무지", "근무지: 서울 강남구", "서울", "강남구")], [GANGNAM_HQ]);
+    expect(verdict.code).toBe("NO_EVIDENCE");
+    expect(verdict.reason).toContain("송파구");
+  });
+
+  it("한 줄의 교육 문장과 근무지 문장에 같은 지명이 나오면 근무지 문장을 읽는다", async () => {
+    const row = "교육은 서울에서 진행 후 부산 남구 교육장으로 이동합니다. 근무지는 부산 남구입니다.";
+    const verdict = await judgeWith([row], [place("근무지", "부산 남구", "부산", "남구")], [{ ...HQ, value: "부산광역시 남구" }]);
+    expect(verdict.code).toBe("CONFIRMED");
+  });
+
   it("줄 전체를 옮긴 한 곳짜리 근무지는 전과 같이 공식 주소로 ①이다", async () => {
     const verdict = await judgeWith(
       ["생산직 모집", "근무지: 서울 강남구 테헤란로 1", "복리후생: 부산 해운대 휴양소 운영"],
@@ -1976,6 +2011,7 @@ describe("공고 판정 — 같은 시·도의 여러 구를 적은 문장을 AI
 
   it.each([
     ["근무지: 서울 강남구 또는 송파구", "강남구, 송파구"],
+    ["근무지: 서울 강남구 또는 송파구 또는 강동구", "강남구, 송파구, 강동구"],
     ["근무지: 서울 강남구, 서초구, 송파구 일대", "강남구, 서초구, 송파구"],
     ["근무지: 서울 강남구 및 서울 송파구", "강남구, 송파구"],
     ["근무지: 서울 강남구/송파구", "강남구, 송파구"],
@@ -2004,8 +2040,19 @@ describe("공고 판정 — 같은 시·도의 여러 구를 적은 문장을 AI
   it.each([
     ["근무지: 서울 강남구와 송파구", "강남구, 송파구"],
     ["근무지: 서울 강남구와 서울 송파구에서 근무", "강남구, 송파구"],
+    ["근무지: 서울 강남구 본사와 송파구 지사", "강남구, 송파구"],
     ["근무지: 서울 강남구 그리고 송파구", "강남구, 송파구"],
   ])("'와'·'그리고'로 이은 구 이름도 읽는다: '%s' (④ · CodeRabbit)", async (text, written) => {
+    const verdict = await judgeWith(text, "강남구");
+
+    expect(verdict.code).toBe("NO_EVIDENCE");
+    expect(verdict.reason).toContain(`시·군·구 이름이 여러 개 적혀 있습니다(${written})`);
+  });
+
+  it.each([
+    ["근무지: 서울 강남구(본사)와 송파구(지사)", "강남구, 송파구"],
+    ["근무지: 서울 강남구 (본사)와 서울 송파구 (지사)", "강남구, 송파구"],
+  ])("괄호로 끝난 구 이름 뒤의 '와'도 나열하는 말이다: '%s' (④ · CodeRabbit)", async (text, written) => {
     const verdict = await judgeWith(text, "강남구");
 
     expect(verdict.code).toBe("NO_EVIDENCE");
@@ -2033,6 +2080,12 @@ describe("공고 판정 — 같은 시·도의 여러 구를 적은 문장을 AI
     "근무지: 서울 강남구, 필요한 도구는 지급",
   ])("조사가 붙은 다른 말은 구 이름이 아니다: '%s' (①)", async (text) => {
     expect((await judgeWith(text, "강남구")).code).toBe("CONFIRMED");
+  });
+
+  it("도 이름이나 구를 생략한 수원시도 목록에 든다", async () => {
+    const verdict = await judgeWith("근무지: 경기 성남시 분당구 또는 수원시", "성남시 분당구", [HQ], "경기");
+    expect(verdict.code).toBe("NO_EVIDENCE");
+    expect(verdict.reason).toContain("분당구, 수원시");
   });
 
   it("'경기 성남시 분당구 또는 경기 성남시 수정구'에서 분당구만 답해도 ④다", async () => {
@@ -3888,6 +3941,21 @@ describe("공고 판정 — '무기계약직'과 '계약직'·'인턴'이 따로
   const judgeForms = async (lines: string[], candidates: unknown[]) =>
     (await judgePosting({ posting: lines.join("\n"), condition: "employment", asOf: AS_OF }, { ask: fakeAsk(candidates) })).verdict;
 
+  it.each([
+    ["모집분야: 시설", "모집분야: 연구"],
+    ["[시설]", "[연구]"],
+  ])("형태를 밝히지 않은 연구직까지 무기계약직으로 확정하지 않는다 (%s)", async (facility, research) => {
+    const lines = ["정규직 채용", facility, "고용형태: 무기계약직", research, "담당업무: 자료 분석"];
+    const verdict = await judgeForms(lines, [form("제목", lines[0], "정규직"), form("고용형태", lines[2], "무기계약직")]);
+    expect(verdict.code).toBe("NO_EVIDENCE");
+  });
+
+  it("공통 제목과 모든 모집단위가 어긋나면 각 단위의 단계 질문에 앞서 ②를 낸다", async () => {
+    const lines = ["정규직 채용", "모집분야: 시설", "고용형태: 무기계약직", "입사 시 인턴", "모집분야: 연구", "고용형태: 무기계약직", "입사 시 인턴"];
+    const verdict = await judgeForms(lines, [form("제목", lines[0], "정규직"), form("고용형태", lines[2], "무기계약직"), form("본문", lines[3], "인턴")]);
+    expect(verdict.code).toBe("CONFLICT");
+  });
+
   it("한 모집단위는 무기계약직, 다른 모집단위는 인턴이면 '입사할 때의 형태'가 아니라 '모집단위마다 다르다'로 묻는다 (④)", async () => {
     const verdict = await judgeForms(
       ["2026년 직원 채용", "모집분야: 시설관리", "고용형태: 무기계약직", "모집분야: 사무보조", "고용형태: 체험형 인턴"],
@@ -4016,6 +4084,18 @@ describe("공고 판정 — 보수: 상여금이 들어 있다고 적힌 금액 
         { ask: fakeAsk([pay("급여", line, unit, amount), pay("근무시간", HOURS, "", 0, 40)]) },
       )
     ).verdict;
+
+  it.each([false, true])("기본급과 별도의 매월 상여금이 있으면 합산 급여를 묻는다 (부분 인용 %s)", async (partial) => {
+    const base = "월 기본급 200만 원";
+    const line = base + ", 매월 상여금 30만 원";
+    const verdict = (await judgePosting(
+      { posting: [line, HOURS].join("\n"), condition: "pay", asOf: AS_OF },
+      { ask: fakeAsk([pay("급여", partial ? base : line, "월급", 2_000_000), pay("근무시간", HOURS, "", 0, 40)]) },
+    )).verdict;
+    expect(verdict.code).toBe("NOT_COMPARABLE");
+    expect(verdict.questions.join(" ")).toContain("상여금");
+    expect(verdict.evidence.map((e) => e.text)).toContain(line);
+  });
 
   it("'연봉 3,000만 원(상여금 포함)'은 코드가 문장에서 '상여금 포함'을 읽어 ③으로 둔다", async () => {
     const verdict = await judgePayOf("급여: 연봉 3,000만 원(상여금 포함)", "연봉", 30_000_000);

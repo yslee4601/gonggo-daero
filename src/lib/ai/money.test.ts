@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PayUnit } from "@/engine/pay";
-import { amountSpansIn, amountsIn, bonusIncludedIn, statesFixedPay, unitWritten, unitWrittenAt, weeklyHoursIn } from "./money";
+import { amountSpansIn, amountsIn, bonusIncludedIn, isProbationSpan, statesFixedPay, unitWritten, unitWrittenAt, weeklyHoursIn } from "./money";
 
 // 공고 문장은 모두 지어낸 것이다.
 
@@ -381,6 +381,16 @@ describe("급여 단위 — 금액 바로 뒤에 다른 단위가 붙어 있으�
     expect(at("월급", text, 1)).toBe(false);
   });
 
+  it.each([
+    "시급 12,000원 (월 ~ 금), 15,000원 (주말)",
+    "시급 12,000원 (월 · 수 · 금), 13,000원",
+    "시급 12,000원(월~금 근무), 15,000원(토·일)",
+    "시급 12,000원(일·월 휴무), 13,000원",
+  ])("요일 목록을 띄어 써도 뒤 금액이 단위를 잃지 않는다: '%s' (#33 일곱 번째 검토 뒤)", (text) => {
+    expect(at("시급", text, 1)).toBe(true);
+    expect(at("월급", text, 1)).toBe(false);
+  });
+
   it("앞 금액 뒤에 붙은 단위는 전과 같이 이어 쓴다: '250만원/월, 300만원'", () => {
     const text = "250만원/월, 300만원";
 
@@ -410,6 +420,8 @@ describe("급여 단위 — 금액 바로 뒤에 다른 단위가 붙어 있으�
 
 describe("금액에 상여금이 들어 있다고 적은 말 (11-22 두 사람이 정함)", () => {
   it.each([
+    ["연봉 3,000만원 (상여금 포함, 매월 지급)", "매월"],
+    ["연봉 3,000만원 (상여금 포함, 매월 지급하지 않음)", "방식모름"],
     ["급여: 연봉 3,000만 원(상여금 포함)", "방식모름"],
     ["연봉 3,000만원 (상여 포함)", "방식모름"],
     ["연봉 3,000만원, 상여금을 포함", "방식모름"],
@@ -506,6 +518,14 @@ describe("금액에 상여금이 들어 있다고 적은 말 (11-22 두 사람�
     expect(bonusIncludedIn(text, amountSpansIn(text)[0])).toBe("방식적힘");
   });
 
+  it.each([
+    ["수습 3개월간 월 200만원(상여금 포함), 이후 월 250만원", "방식모름", undefined],
+    ["수습 월 200만원, 이후 월 250만원(매월 상여금 포함)", undefined, "매월"],
+  ])("상여금을 해당 급여에만 연결한다 (%s)", (text, first, second) => {
+    const sentence = text as string;
+    expect(amountSpansIn(sentence).map((span) => bonusIncludedIn(sentence, span))).toEqual([first, second]);
+  });
+
   it.each(["연봉 3,200만원 (퇴직금 포함)", "연봉 4,000만원, 성과급 포함", "연봉 4,000만원 (인센티브를 포함)"])(
     "'%s'는 읽지 않는다 (두 사람이 정한 것은 상여금까지다)",
     (text) => {
@@ -524,4 +544,22 @@ describe("금액에 상여금이 들어 있다고 적은 말 (11-22 두 사람�
   ])("'%s'는 들어 있다는 말이 아니다", (text) => {
     expect(bonusIncludedIn(text)).toBeUndefined();
   });
+});
+
+it("정규직 전환 시의 급여는 앞 수습 금액의 기간을 이어받지 않는다", () => {
+  const text = "수습 월 250만원 + 정규직 전환 시 월 300만원";
+  const spans = amountSpansIn(text);
+  expect(spans.map((_, index) => isProbationSpan(text, spans, index))).toEqual([true, false]);
+});
+
+it("한 문장에 다른 직무의 확정 근무일과 한도가 섞이면 주 근무시간을 확정하지 않는다", () => {
+  expect(weeklyHoursIn("1일 8시간, 사무직 주 5일, 생산직 주 4일 이내")).toBeUndefined();
+});
+
+it.each(["월~금", "월 ~ 금"])("요일 괄호 안에 따로 적힌 토요일 일급의 단위를 보존한다 (%s)", (days) => {
+  const text = `시급 12,000원(${days}, 토요일 일급 100,000원)`;
+  const spans = amountSpansIn(text);
+  expect(unitWrittenAt("일급", text, spans, 1)).toBe(true);
+  expect(unitWrittenAt("시급", text, spans, 1)).toBe(false);
+  expect(unitWrittenAt("월급", text, spans, 1)).toBe(false);
 });

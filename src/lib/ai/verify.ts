@@ -8,7 +8,8 @@ import type { EntryMark, EntryValue } from "@/engine/entry";
 import type { LocationMark } from "@/engine/location";
 import type { PayMark, PayUnit } from "@/engine/pay";
 import { normalizeSido } from "@/engine/region";
-import { amountSpansIn, bonusIncludedIn, isProbationSpan, statesFixedPay, unitWrittenAt, weeklyHoursIn } from "./money";
+import { CITY_NAMES, GENERAL_GU } from "./administrative-areas";
+import { separateMonthlyBonus, bonusIncludedIn, amountSpansIn, isProbationSpan, statesFixedPay, unitWrittenAt, weeklyHoursIn } from "./money";
 
 export type CandidateSource = "posting" | "comparison";
 
@@ -153,11 +154,6 @@ const EXCEPTION_WORDS = /단\s*,|다만|제외|예외/;
 
 /** 낱말에 붙여 쓴 '시' ('미달시', '불량시', '판정시', '미이수시'). 뒤에 '에'·'에는'·'는'이 붙을 수 있다. */
 const ATTACHED_TIME = /[가-힣]{2,}시(?:에는|에|는)?(?=[\s,()]|$)/g;
-/** 바로 뒤의 '○○시'를 도시 이름으로 읽게 하는 근무지 표기 */
-const PLACE_BEFORE =
-  /(?:근무지|근무\s*장소|근무처|근무\s*지역|소재지|주소|위치)\s*[:：]?\s*$/;
-/** '○○시' 바로 뒤에 구·군·읍·면·동 이름이 오면 도시 이름이다 ('성남시 분당구') */
-const PLACE_AFTER = /^\s+[가-힣]{1,5}(?:구|군|읍|면|동)(?=[\s,()]|$)/;
 /** '시'로 끝나지만 '~할 때'라는 뜻이 아닌 낱말 */
 const NOT_A_CONDITION: ReadonlySet<string> = new Set([
   "즉시", "수시", "상시", "임시", "당시", "동시", "일시", "다시", "역시", "혹시", "반드시",
@@ -174,13 +170,7 @@ function hasCondition(text: string): boolean {
   for (const match of text.matchAll(ATTACHED_TIME)) {
     const bare = match[0].replace(/(?:에는|에|는)$/, "");
     if (NOT_A_CONDITION.has(bare) || /(?:특별|광역|자치)시$/.test(bare)) continue;
-    const at = match.index ?? 0;
-    // 근무지 뒤에 오는 행동은 지명이 아니다 (예: 근무지 이탈시).
-    if (/^(?:이탈|변경|이동)시$/.test(bare)) return true;
-    const before = text.slice(0, at);
-    const province = /([가-힣]+)\s*[:：]?\s*$/.exec(before)?.[1];
-    if (PLACE_BEFORE.test(before) || (province && normalizeSido(province)) ||
-        PLACE_AFTER.test(text.slice(at + match[0].length))) continue;
+    if (CITY_NAMES.has(bare)) continue;
     return true;
   }
   return false;
@@ -354,27 +344,6 @@ function writtenSido(sido: string, text: string): string {
   if (sido !== "광주") return sido;
   return GWANGJU_NAMES.find((name) => text.includes(name)) ?? sido;
 }
-
-/**
- * 도에 있는 시 가운데 구(일반구)를 둔 시와 그 구 이름. withWrittenGu가 문장의 '○○구'를 구 이름으로 채울 때만 쓴다.
- * 여기에 없는 이름은 채우지 않는다(전과 같이 시까지만 읽는다). 그래서 목록에서 빠진 구가 있어도 틀린 값이 들어가지는 않는다.
- * 이름은 Claude Code가 아는 대로 적었고(2026-11), 행정구역 원문과 대조하지는 않았다. 사람이 한 번 확인해야 한다.
- */
-const GENERAL_GU: Record<string, readonly string[]> = {
-  수원시: ["장안구", "권선구", "팔달구", "영통구"],
-  성남시: ["수정구", "중원구", "분당구"],
-  안양시: ["만안구", "동안구"],
-  부천시: ["원미구", "소사구", "오정구"],
-  안산시: ["상록구", "단원구"],
-  고양시: ["덕양구", "일산동구", "일산서구"],
-  용인시: ["처인구", "기흥구", "수지구"],
-  화성시: ["만세구", "효행구", "병점구", "동탄구"],
-  청주시: ["상당구", "서원구", "흥덕구", "청원구"],
-  천안시: ["동남구", "서북구"],
-  전주시: ["완산구", "덕진구"],
-  포항시: ["남구", "북구"],
-  창원시: ["의창구", "성산구", "마산합포구", "마산회원구", "진해구"],
-};
 
 /**
  * AI가 '성남시'까지만 답했는데 문장에는 '성남시 수정구'라고 적혀 있으면 구까지 채운다 (Codex가 찾음. 11-22).
@@ -578,7 +547,7 @@ export function verifyEmployment(
     }
     marks.push(asWrittenIndefinite(mark));
   }
-  return { marks: withoutRepeatedMarks(withoutInternDescriptions(withListedForms(marks), dropped)), dropped };
+  return { marks: withoutRepeatedMarks(withoutInternDescriptions(withListedForms(marks, texts), dropped)), dropped };
 }
 
 /**
@@ -588,8 +557,38 @@ export function verifyEmployment(
  */
 const NOT_THIS_POSITION = /우대|경험|경력|출신|수료|이력|가점|선호|우선|동일|대우|수준|전환/;
 
+/** '계약직 아님'처럼 해당 형태를 직접 부정한 경우. 다른 조건을 제외한다는 말은 남긴다. */
+const NEGATED_FORM = /(?:정규직|정직원|계약직|무기계약|기간제(?:근로자)?|인턴)(?:은|는|이|가)?\s*(?:아님|아닙니다|아니[며라고]|제외)/;
+
 /** 코드가 문장에서 직접 읽는 형태 (가리키는 말이 정해져 있는 것) */
 const READABLE_FORMS: readonly EmploymentValue[] = ["정규직", "무기계약직", "인턴", "계약직", "비정규직"];
+
+/** 표의 여러 칸을 인용한 경우, 형태 목록은 머리글로 확인한 고용형태 열에서만 읽는다. */
+function employmentListIn(quote: string, source: string): string {
+  if (!LIST_SEPARATOR.test(quote) && !quote.includes("\t")) return quote;
+  const quoted = collapseSpace(quote);
+  let formColumn = -1;
+  let headerWidth = 0;
+  const matches = new Set<string>();
+  for (const line of source.split(/\r?\n/)) {
+    // 첫 칸이 빈 탭 표에서 탭은 열 구분자다. 세로줄 표의 바깥 테두리만 걷어낸다.
+    const cells = line.replace(/^ *\||\| *$/g, "").split(/[|\t]/).map(collapseSpace);
+    if (cells.length < 2) {
+      formColumn = -1;
+      continue;
+    }
+    const header = cells.findIndex((cell) => /^(?:고용|채용|근무)\s*(?:형태|구분)$/.test(cell));
+    if (header !== -1) {
+      formColumn = header;
+      headerWidth = cells.length;
+      continue;
+    }
+    if (formColumn < 0 || cells.length !== headerWidth || !collapseSpace(line).includes(quoted)) continue;
+    const form = cells[formColumn] ?? "";
+    matches.add(form.includes(quoted) ? quote : (form && quoted.includes(form) ? form : ""));
+  }
+  return matches.size === 0 ? quote : matches.size === 1 ? [...matches][0] : "";
+}
 
 /**
  * 한 문장에 형태를 나란히 적었는데('정규직, 계약직') AI가 그 가운데 하나만 옮기면, 엔진은 그 문장을 한 형태로 알고 ①을 낸다
@@ -600,7 +599,7 @@ const READABLE_FORMS: readonly EmploymentValue[] = ["정규직", "무기계약�
  * - 서로 다른 마디에 서로 다른 형태가 둘 이상 있을 때만 목록으로 본다. '정규직, 수습 3개월'은 목록이 아니다.
  * - '우대', '경험', '동일' 같은 말이 든 마디는 읽지 않는다 ('정규직, 인턴 경험자 우대'는 정규직 한 가지다).
  */
-function withListedForms(marks: EmploymentMark[]): EmploymentMark[] {
+function withListedForms(marks: EmploymentMark[], texts: SourceTexts): EmploymentMark[] {
   const result = [...marks];
   const sentenceOf = (mark: EmploymentMark) => JSON.stringify([mark.sourceName, mark.where, mark.text]);
   const read = new Set<string>();
@@ -608,10 +607,13 @@ function withListedForms(marks: EmploymentMark[]): EmploymentMark[] {
     const sentence = sentenceOf(mark);
     if (read.has(sentence)) continue;
     read.add(sentence);
-    const parts = mark.text.replace(/\([^()]*\)|\[[^[\]]*\]/g, " ").split(LIST_SEPARATOR);
+    const source = mark.sourceName === SOURCE_NAMES.posting ? texts.posting : texts.comparison ?? "";
+    const list = employmentListIn(mark.text, source);
+    const parts = list.replace(/\([^()]*\)|\[[^[\]]*\]/g, " ").split(LIST_SEPARATOR);
     const listed = new Set(
       parts.flatMap((part) => {
-        if (NOT_THIS_POSITION.test(part)) return [];
+        const description = part.replace(/^\s*(?:고용형태\s*[:：]\s*)?경력(?:직)?[은는]\s*/, "");
+        if (NOT_THIS_POSITION.test(description) || NEGATED_FORM.test(description)) return [];
         const forms = READABLE_FORMS.filter((form) => statesForm(form, part));
         return forms.length === 1 ? forms : [];
       }),
@@ -693,6 +695,15 @@ export function verifyPay(candidates: readonly unknown[], texts: SourceTexts, as
         if (statesFixedPay(checked.text)) mark.includesFixedPay = true;
         // 상여금이 들어 있다고 적었는지도 코드가 문장에서 읽는다 (매월 준다고 적힌 상여금은 빼고).
         const bonus = bonusIncludedIn(checked.text, span);
+        // 기본급 칸의 일부만 인용했어도 같은 줄에 바로 붙은 상여액은 함께 보여 준다.
+        const lines = (texts[checked.source] ?? "").split(/\r?\n/).filter((line) => line.includes(checked.text));
+        const line = lines.length === 1 && lines[0].indexOf(checked.text) === lines[0].lastIndexOf(checked.text)
+          ? lines[0].trim() : checked.text;
+        const separate = separateMonthlyBonus(line, line.indexOf(checked.text) + span.start);
+        if (separate) {
+          mark.separateMonthlyBonus = separate;
+          mark.text = line;
+        }
         if (bonus !== undefined) mark.includesBonus = bonus;
       }
     }

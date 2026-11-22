@@ -1333,6 +1333,31 @@ describe("판정 규칙 D: 보수 — 상여금이 들어 있다고 적힌 금�
     expect(verdict.reason).toContain("이 금액에는 상여금이 포함돼 있어, 상여금을 빼면 더 적습니다.");
   });
 
+  it.each([false, true])("같은 급여에서 매월 지급하는 상여금의 원문을 보존한다 (역순 %s)", (reverse) => {
+    const notes = [
+      paid("급여", "연봉", 30_000_000, "상여금 포함", { includesBonus: "방식모름" }),
+      paid("급여", "연봉", 30_000_000, "매월 상여 포함", { includesBonus: "매월" }),
+    ];
+    const verdict = judgePay([...(reverse ? notes.reverse() : notes), HOURS_40], [], AS_OF);
+    expect(verdict.code).toBe("CONFIRMED");
+    expect(verdict.evidence.map((e) => e.text)).toContain("매월 상여 포함");
+  });
+
+  it("두 게시본의 같은 연봉은 두 번째 게시본의 상여금 근거를 보존한다", () => {
+    const second = "연봉 3,000만원 (상여금 포함)";
+    const verdict = judgePay([paid("급여", "연봉", 30_000_000, "연봉 3,000만원"),
+      paid("두 번째 게시본 급여", "연봉", 30_000_000, second, { includesBonus: "방식모름", sourceName: SECOND_SOURCE }), HOURS_40], [], AS_OF);
+    expect(verdict.code).toBe("NOT_COMPARABLE");
+    expect(verdict.evidence.map((e) => e.text)).toContain(second);
+  });
+
+  it("상여금이 있어도 다음 해 비교 때문에 이미 ③이면 두 해의 계산과 질문을 보존한다", () => {
+    const verdict = judgePay([paid("급여", "연봉", 26_400_000, "연봉 2,640만원 (상여금 포함)", { includesBonus: "방식모름" }), HOURS_40], [], AS_OF);
+    expect(verdict.code).toBe("NOT_COMPARABLE");
+    expect(verdict.questions.join(" ")).toContain("2027년");
+    expect(verdict.evidence.some((e) => e.kind === "calc" && e.text.includes("2027년"))).toBe(true);
+  });
+
   it("같은 급여를 적은 두 문장 가운데 한쪽만 '상여금 포함'이라고 적어도 ③이고, 그 문장을 근거에 싣는다", () => {
     const plain = "급여: 연봉 3,000만원";
     const withBonus = "연봉 3,000만원 (상여금 포함)";
