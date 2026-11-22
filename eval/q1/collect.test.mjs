@@ -105,6 +105,13 @@ it("표시 문자는 보존하고 연락처는 인덱스·본문·진행 로그�
   }
 });
 
+it("메뉴 ‘문의’와 직무명 ‘담당자’가 있어도 안전한 기관과 제목은 저장한다", async () => {
+  const page = "<nav><p>문의</p></nav>" + html.replace("평가용 모집", "시설관리 담당자(기간제) 채용");
+  fetch.mockResolvedValue(new Response(page));
+  await collect(1, "302");
+  expect(indexRows()[0]).toMatchObject({ org: "평가용 가상 기관", title: "시설관리 담당자(기간제) 채용" });
+});
+
 it.each(["평가용 가상 기관", "평가용 모집"])("기관명·제목에 연락처가 있으면 원문을 저장하지 않는다 (%s)", async (field) => {
   fetch.mockResolvedValue(new Response(html.replace(field, field + " q1@example.invalid")));
   await collect(1, "401");

@@ -13,7 +13,8 @@ const USED = new Set(["306325", "305561", "304439"]); // 개발에 쓴 공고는
 const LABELS = ["표준직무(NCS)", "학력정보", "근무분야", "채용구분", "고용형태", "대체인력여부", "근무지", "급여정보", "채용인원", "우대조건", "채용기간", "등록일"];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const CONTACT_LABEL = /^(담당자|문의처|문의|연락처)\s*[:：]?$/;
-const PRIVATE = /(?<!\d)(?:01[016789]|02|0[3-6][1-5]|070)\d{7,8}(?!\d)|\d{2,4}[-.)\s]\d{3,4}[-.\s]\d{4}|[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}|담당자|문의처|문의\s*[:：]|연락처/;
+const CONTACT_VALUE = /(?<!\d)(?:01[016789]|02|0[3-6][1-5]|070)\d{7,8}(?!\d)|\d{2,4}[-.)\s]\d{3,4}[-.\s]\d{4}|[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/;
+const CONTACT_WORD = /담당자|문의처|문의\s*[:：]|연락처/;
 const seoulDate = new Intl.DateTimeFormat("sv-SE", {
   timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit",
 });
@@ -47,9 +48,22 @@ const sectionHeading = (line) => qualHeading(line) || /^우대사항\s*[:：]?$/
 
 function parse(lines) {
   // 원래 줄의 위치는 유지한다. 제목이나 기관에 개인정보가 있으면 다른 줄로 대체하지 않는다.
+  const ncs = lines.indexOf("표준직무(NCS)");
+  if (ncs < 2) return undefined;
+  const before = lines.slice(0, ncs).filter((line) => line !== null);
+  const urlAt = before.findLastIndex((line) => /^공고 URL\s*[:：]/.test(line));
+  const titleAt = urlAt >= 0 && before.length - urlAt <= 3 ? urlAt - 1 : before.length - 1;
+  if (titleAt < 1) return undefined;
+  const [org, title] = before.slice(titleAt - 1, titleAt + 1);
+  if ([org, title].some((line) => CONTACT_VALUE.test(line) || CONTACT_LABEL.test(line)
+    || /(?:담당자|문의처|문의|연락처)\s*[:：]/.test(line))) {
+    return { skip: "기관명이나 제목에 연락처 표기가 있어 건너뜀" };
+  }
+
   const privateLines = new Set();
   let awaitingValue = false;
-  for (const [i, line] of lines.entries()) {
+  for (let i = ncs; i < lines.length; i += 1) {
+    const line = lines[i];
     if (line === null) continue;
     if (CONTACT_LABEL.test(line)) {
       awaitingValue = true;
@@ -58,17 +72,9 @@ function parse(lines) {
         awaitingValue = false;
         if (LABELS.includes(line) || sectionHeading(line)) continue;
       }
-    } else if (!PRIVATE.test(line)) continue;
+    } else if (!CONTACT_VALUE.test(line) && !CONTACT_WORD.test(line)) continue;
     privateLines.add(i);
   }
-  const ncs = lines.indexOf("표준직무(NCS)");
-  if (ncs < 2) return undefined;
-  const before = lines.slice(0, ncs).map((line, i) => [line, i]).filter(([line]) => line !== null);
-  const urlAt = before.findLastIndex(([line]) => /^공고 URL\s*[:：]/.test(line));
-  const titleAt = urlAt >= 0 && before.length - urlAt <= 3 ? urlAt - 1 : before.length - 1;
-  if (titleAt < 1) return undefined;
-  const [org, orgIndex] = before[titleAt - 1], [title, titleIndex] = before[titleAt];
-  if (privateLines.has(orgIndex) || privateLines.has(titleIndex)) return undefined;
 
   const fields = {};
   let removedLines = 0;
@@ -148,6 +154,7 @@ for (const idx of ids) {
     html = await res.text();
   } catch { console.log(idx, "fetch 실패"); continue; }
   const parsed = parse(textLines(html));
+  if (parsed?.skip) { console.log(idx, parsed.skip); await sleep(400); continue; }
   if (!parsed || !parsed.fields["고용형태"] || !parsed.fields["근무지"]) { console.log(idx, "칸을 읽지 못함"); await sleep(400); continue; }
   const { org, title, fields, qual, removedLines } = parsed;
   const body = [title];
