@@ -110,6 +110,19 @@ describe("공고 판정 — 고용형태: AI가 형태 문장을 하나도 옮�
     expect(verdict.code).toBe("NO_EVIDENCE");
   });
 
+  it.each(["시간제", "위촉직", "촉탁직", "파트타임", "일용직", "도급", "단 시간 근로"])(
+    "글의 형태 말이 그 밖의 형태('%s')여도 다시 묻는다 (#38 검토)",
+    async (word) => {
+      const line = `고용형태: ${word}`;
+      const ask = askInTurn([], [{ source: "posting", where: "고용형태", text: line, value: "기타", conversion: "" }]);
+
+      const { verdict } = await judgeEmploymentWith(ask, ["매장 스태프 채용", line].join("\n"));
+
+      expect(ask).toHaveBeenCalledTimes(2);
+      expect(verdict.code).toBe("CONFIRMED");
+    },
+  );
+
   it("두 번째 게시본에만 형태 말이 있어도 다시 묻는다", async () => {
     const second = [{ source: "comparison", where: "고용형태", text: "고용형태: 계약직", value: "계약직", conversion: "" }];
     const ask = askInTurn([], second);
@@ -123,10 +136,10 @@ describe("공고 판정 — 고용형태: AI가 형태 문장을 하나도 옮�
     expect(verdict.code).toBe("CONFIRMED");
   });
 
-  it("첫 호출이 5초 넘게 걸렸으면 다시 묻지 않는다 (화면이 기다리는 시간 안에 답해야 한다)", async () => {
+  it("첫 호출이 3초 넘게 걸렸으면 다시 묻지 않는다 (화면이 기다리는 시간 안에 답해야 한다)", async () => {
     const ask = askInTurn(TITLE_ONLY, FORM);
     // 첫 호출 앞뒤로 시각을 한 번씩 읽는다.
-    vi.spyOn(Date, "now").mockReturnValueOnce(1_000).mockReturnValueOnce(6_500);
+    vi.spyOn(Date, "now").mockReturnValueOnce(1_000).mockReturnValueOnce(4_500);
 
     const { verdict } = await judgeEmploymentWith(ask);
 

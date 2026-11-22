@@ -22,6 +22,7 @@ import {
   regionOf,
   type Region,
 } from "@/engine/region";
+import { EMPLOYMENT_WORDS } from "@/engine/employment";
 import type { AskModel } from "./ai/client";
 import { extractCandidates } from "./ai/extract";
 import { locationRoleLookup, STATES_WORKPLACE } from "./ai/location-role";
@@ -919,14 +920,21 @@ function judgeDeduped(
   return { verdict: withoutDuplicateEvidence(verdict), dropped };
 }
 
-/** 글에 고용형태를 가리키는 말이 있는가 ('정규직', '계약직', '인턴', '비정규직', '무기계약직', '기간제' 등) */
-const FORM_WORD = /정규직|정직원|계약직|기간제|인턴|무기\s*계약|공무직|아르바이트|파견|프리랜서/;
+/** 엔진이 고용형태로 받는 말 전부 (정규직, 계약직, 인턴, 비정규직, 무기계약, 시간제, 위촉 등). 목록을 따로 두지 않는다. */
+const FORM_WORDS = [...new Set(Object.values(EMPLOYMENT_WORDS).flat())];
+
+/** 글에 고용형태를 가리키는 말이 있는가. 원문 일치 검사처럼 띄어쓰기를 뺀 글에서 찾는다. */
+function hasFormWord(text: string): boolean {
+  const compact = text.replace(/\s/g, "");
+  return FORM_WORDS.some((word) => compact.includes(word));
+}
 
 /**
- * 첫 호출이 이 시간 안에 끝났을 때만 한 번 더 묻는다. 화면은 45초까지만 기다리고 AI 호출 하나는 길게는 40초를 기다리므로,
- * 두 번을 합쳐 그 안에 들어오게 한다. 형태를 하나도 옮기지 않은 답은 짧아서 보통 1~2초에 온다.
+ * 첫 호출이 이 시간 안에 끝났을 때만 한 번 더 묻는다. 화면은 45초까지만 기다린다. AI 호출 하나가 기다리는 시간은 지금 20초이고
+ * PR #33이 40초로 늘린다. 40초일 때도 두 번을 합쳐 45초 안에 들어오게 3초로 둔다.
+ * 형태를 하나도 옮기지 않은 답은 짧아서 보통 1~2초에 온다.
  */
-const ASK_AGAIN_WITHIN_MS = 5_000;
+const ASK_AGAIN_WITHIN_MS = 3_000;
 
 /** AI가 옮긴 고용형태 후보 가운데 원문 일치 검사를 지나고 형태가 읽힌 것이 있는가 */
 function hasStatedForm(candidates: readonly unknown[], texts: SourceTexts, asOf: string): boolean {
@@ -950,7 +958,7 @@ async function askedAgainIfNoForm(
   elapsedMs: number,
 ): Promise<unknown[]> {
   if (input.condition !== "employment" || elapsedMs > ASK_AGAIN_WITHIN_MS) return first;
-  if (!FORM_WORD.test(`${texts.posting}\n${texts.comparison ?? ""}`)) return first;
+  if (!hasFormWord(`${texts.posting}\n${texts.comparison ?? ""}`)) return first;
   if (hasStatedForm(first, texts, input.asOf)) return first;
   try {
     const second = await extractCandidates(ask, input.condition, texts);
