@@ -300,9 +300,7 @@ function bracketUnitLookup(
   titles: readonly string[] = [],
   rowRoles: readonly string[] = [],
   valueColumn: { test(name: string): boolean } = FORM_COLUMN,
-  roleNamesFromFields: Iterable<string> = [],
 ) {
-  const roleNames = new Set(roleNamesFromFields);
   const lines = source.split(/\r?\n/).map((raw) => ({ raw, line: collapseSpace(raw) }));
 
   // 먼저 대괄호 표제를 모두 읽는다.
@@ -363,7 +361,6 @@ function bracketUnitLookup(
   const unitNow = () => {
     // '[모집분야] 영업' 안을 다시 '[신입]', '[경력]'으로 나눈 글도 있다. 걸려 있는 이름을 모두 열쇠에 넣는다.
     const names = [declaredUnit, once, repeated].filter((name) => name !== "");
-    if (valueColumn === ENTRY_COLUMN) for (const name of names) roleNames.add(name);
     // 이름이 하나뿐이면 '모집분야: 영업'으로 적은 모집단위와 같은 열쇠가 된다(location-role.ts의 roleKey).
     // 기준 공고는 '모집분야: 영업', 두 번째 게시본은 '[영업]'으로 적어도 같은 자리로 센다.
     return names.length === 0 ? "" : JSON.stringify(names.length === 1 ? names[0] : names);
@@ -397,7 +394,6 @@ function bracketUnitLookup(
         if (labels.length && labels.every((value) => /^(?:계|합계|소계|총계)$/.test(value.replace(/\s/g, "")))) {
           return { line, unit: "", role: "", cells };
         }
-        if (valueColumn === ENTRY_COLUMN) for (const name of values.filter(Boolean)) roleNames.add(name);
         const unit = values.some((value) => value !== "")
           ? JSON.stringify(values.length === 1 ? values[0] : values)
           : JSON.stringify(["표의 행", sourceName, index]);
@@ -459,10 +455,8 @@ function bracketUnitLookup(
   const tableParents = new Set<string>();
   const explicitEntryUnits = new Set<string>();
   const commonEntryRows = new Set<(typeof rows)[number]>();
-  // '경력'·'신입'은 모집단위 이름이기도 하고 자격 값 자체이기도 하다.
-  const scopeNames = [...roleNames].map((name) => name.replace(/\s/g, "")).filter((name) => !/^(?:신입|경력)$/.test(name));
   let inCommonEntry = false;
-  for (const row of rows) {
+  for (const [index, row] of rows.entries()) {
     const key = keyOf(row);
     if (valueColumn === ENTRY_COLUMN) {
       // 칸 이름과 값을 세로줄·탭으로 나눈 줄은 원문에서 읽은 첫 칸을 쓴다.
@@ -473,10 +467,9 @@ function bracketUnitLookup(
         .map((name) => withoutNote(name.replace(/\s/g, "")));
       if (heading && /^(?:공통|공통사항|공통지원자격|공통자격요건)$/.test(label)) inCommonEntry = true;
       else if (row.cells || ROLE_LABEL.test(field) || (heading && (!ENTRY_COLUMN.test(label) || label === "경력"))) inCommonEntry = false;
-      // 공통 칸 안에서도 예외나 특정 직무에만 붙인 조건을 모든 직무에 적용하지 않는다.
-      if (inCommonEntry && !/다만|예외|제외|에\s*한(?:해|하여|함)|(?:직|직무|분야|직종|부문)(?:만|은|는)/.test(row.line) &&
-        !scopeNames.some((name) => row.line.replace(/\s/g, "").includes(name)) &&
-        (heading || !/[:：]/.test(first) || ENTRY_COLUMN.test(field))) {
+      // 공통 표제 아래에서도 자격 값 전체가 신입·경력 조건 한 가지일 때만 모든 직무에 적용한다.
+      // '연구원은 관련 경력 3년 이상'처럼 대상을 따로 쓴 조건은 모집분야와 호칭이 달라도 남겨 둔다.
+      if (inCommonEntry && unqualifiedEntry(lines[index].raw.trim())) {
         commonEntryRows.add(row);
         continue;
       }
@@ -695,7 +688,6 @@ function marksByUnit<Mark extends PostingMark>(
       titlesOf(SOURCE_NAMES[source]),
       lookups.get(SOURCE_NAMES[source])?.rowRoles,
       valueColumn,
-      lookups.get(SOURCE_NAMES[source])?.roleNames,
     );
   const units = new Map([
     [SOURCE_NAMES.posting, unitLookup("posting")],
@@ -745,6 +737,20 @@ const ENTRY_HEADER =
 const ENTRY_COLUMN = {
   test: (name: string): boolean => ENTRY_HEADER.test(name) || (isSectionLabel(name) && /자격|요건|구분|경력/.test(name)),
 };
+
+/** 한 줄 전체가 적용 대상이나 예외를 따로 붙이지 않은 경력 조건인가. 판정 값은 검증을 거친 AI 인용을 쓴다. */
+function unqualifiedEntry(line: string): boolean {
+  const content = (bracketHeading(line)?.[2] ?? line.replace(HEADING_BULLET, "")).trim().replace(/^\||\|$/g, "");
+  const cells = content.split(/[:：|\t]/).map((cell) => cell.replace(/\s/g, ""));
+  const label = cells[0].replace(/[(（][^()（）]*[)）]/g, "");
+  if (cells.length > 2 || (cells.length === 2 && !ENTRY_COLUMN.test(label) && !/^(?:모든|전체|전)(?:직무|분야|모집단위|지원자)(?:공통)?$/.test(label))) return false;
+  // 칸 이름 다음의 값만 본다. '(필수)'는 받아도 '(개발자 대상)'처럼 대상을 지정한 괄호는 받지 않는다.
+  const value = cells.at(-1)!
+    .replace(/^(?:모든|전체|전)(?:직무|분야|모집단위|지원자)(?:공통|에게|에|는|은)?/, "")
+    .replace(/(?:[(（]필수[)）]|(?:이어야|여야)합니다|입니다)?[.!]?$/, "");
+  const experience = /^(?:(?:관련|해당)(?:분야|직무|업무)?|실무)?(?:근무)?경력(?:이|은|는)?(?:자만|자|직|필수|무관|불문|없어도지원가능|(?:[0-9]+(?:년|개월))+(?:이상|이내|미만)?(?:인자|보유자|필수|필요)?)$/;
+  return experience.test(value) || /^(?:신입(?:사원)?(?:지원)?(?:가능|만)?|신입(?:및|또는|[·/])경력|경력직만)$/.test(value);
+}
 
 /**
  * 신입 조건의 표기도 같은 모집단위의 것끼리만 견준다 (모집단위 원칙. 근무지·고용형태와 같다).

@@ -154,5 +154,5 @@ export function locationRoleLookup(source: string, quotedWorkplaces: ReadonlySet
     };
   }
   // rowRoles: 줄마다 읽은 모집단위 (글의 줄 순서대로). 급여와 고용형태 판정이 줄 번호로 맞춰 쓴다.
-  return { namedRoles, roleNames: new Set(roleByFieldValue.keys()), contextFor, rowRoles: locatedRows.map((row) => row.role) };
+  return { namedRoles, contextFor, rowRoles: locatedRows.map((row) => row.role) };
 }
