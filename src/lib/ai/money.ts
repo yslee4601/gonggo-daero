@@ -186,6 +186,9 @@ const MONTHLY_BONUS =
 const BONUS_TERMS =
   /상여금?\s*\(?\s*(?:연|분기|반기|격월|\d)|(?:분기|반기|격월|명절|설|추석|연\s*\d+\s*회|\d+\s*월|\d[\d,.]*\s*(?:%|만\s*원|원))\s*(?:의\s*)?상여/;
 
+/** '포함' 바로 뒤에 오면 조건을 다는 말 ('상여금 포함 시 3,500만원', '상여금을 포함하면', '포함할 경우') */
+const BONUS_IF = /^\s*(?:시|하면|할\s*경우|한\s*경우|했을\s*때|할\s*때)/;
+
 /**
  * 문장이 금액에 상여금이 들어 있다고 적었는지 (11-22 두 사람이 정함).
  * - "방식모름": 들어 있다고만 적고 액수와 지급 주기를 적지 않았다 ('연봉 3,000만 원(상여금 포함)').
@@ -199,7 +202,12 @@ export function bonusIncludedIn(
   text: string,
   payAmount?: { start: number; end: number },
 ): "방식모름" | "방식적힘" | "매월" | undefined {
-  if (!BONUS_INCLUDED.test(text)) return undefined;
+  const included = BONUS_INCLUDED.exec(text);
+  if (!included) return undefined;
+  // '상여금 포함 시 3,500만원'은 그 말 뒤에 적힌 금액에만 상여금이 들어 있다는 말이다. 앞에 적힌 금액에는 붙이지 않는다.
+  // 견주는 금액의 자리를 모르면 어느 금액의 말인지 알 수 없어 받지 않는다.
+  const conditional = BONUS_IF.test(text.slice(included.index + included[0].length));
+  if (conditional && (payAmount === undefined || payAmount.start < included.index)) return undefined;
   if (MONTHLY_BONUS.test(text)) return "매월";
   const withoutPay = payAmount
     ? text.slice(0, payAmount.start) + " ".repeat(payAmount.end - payAmount.start) + text.slice(payAmount.end)

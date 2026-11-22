@@ -460,6 +460,18 @@ describe("금액에 상여금이 들어 있다고 적은 말 (11-22 두 사람�
     expect(bonusIncludedIn(text, amountSpansIn(text)[0])).toBe("방식모름");
   });
 
+  it.each([
+    "연봉 3,000만원 (상여금 포함 시 3,500만원)",
+    "월 220만원(상여 포함 시 월 260만원)",
+    "연봉 3,000만원, 상여금을 포함하면 3,400만원",
+    "연봉 3,000만원 (상여금 포함할 경우 3,500만원)",
+  ])("'%s'의 앞 금액에는 상여금이 들어 있지 않다. 뒤 금액에만 들어 있다 (#35 네 번째 검토)", (text) => {
+    const [first, second] = amountSpansIn(text);
+
+    expect(bonusIncludedIn(text, first)).toBeUndefined();
+    expect(bonusIncludedIn(text, second)).toBe("방식모름");
+  });
+
   it("급여 금액 말고 따로 적힌 상여금 액수는 전과 같이 읽는다 (방식적힘)", () => {
     const text = "연봉 3,000만원 (연 400만원 상여금 포함)";
 
