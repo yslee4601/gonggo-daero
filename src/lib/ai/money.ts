@@ -254,9 +254,11 @@ function stretchBefore(text: string, spans: readonly AmountSpan[], index: number
   if (index > 0) {
     const previousEnd = spans[index - 1].end;
     const after = text.slice(previousEnd);
-    // 앞 조각 뒤 괄호 안의 요일 목록('(월·수·금 근무)')은 붙여 적은 단위가 아니다.
-    const attached = WEEKDAYS_AFTER.test(after)
-      ? [0]
+    // 앞 조각 뒤 괄호 안의 요일 목록('(월·수·금 근무)', '(월 ~ 금)')은 붙여 적은 단위가 아니다. 닫는 괄호까지 건너뛴다.
+    // 건너뛰지 않으면 '(월 ~ 금)'의 '월'이 이 조각의 앞 토막에 남아 월급으로 읽힌다.
+    const weekdays = WEEKDAYS_AFTER.test(after) ? /^\s*\([^)]*\)?/.exec(after) : null;
+    const attached = weekdays
+      ? [weekdays[0].length]
       : ALL_UNITS.map((unit) => UNIT_AFTER[unit].exec(after)?.[0].length ?? 0);
     from = previousEnd + Math.max(...attached);
   }
