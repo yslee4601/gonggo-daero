@@ -276,6 +276,8 @@ const COMMON_FORM = /^(?:\[(?:공통|공통사항)\]\s*)?(?:모든|전체|전)\s
  * 표는 머리 줄에 모집분야 열과 고용형태 열이 함께 있을 때만 읽는다 ('모집분야 | 인원 | 고용형태'). 그 아래 행마다
  * 모집분야 칸의 값이 그 행의 모집단위다. 칸은 탭이나 세로줄로 나눈다. 칸 수가 머리 줄과 다른 행은 읽지 않는다.
  * ('모집분야 | 영업', '고용형태 | 정규직'처럼 칸 이름과 값을 한 줄씩 적은 것은 표의 행이 아니다.)
+ * 칸이 둘뿐인 줄은 값이 열 이름처럼 생긴 칸 이름·값 줄일 수도 있다('모집분야 | 경력', '직무 | 신입/경력').
+ * 바로 아래 줄이 '지원자격 | …'처럼 칸 이름으로 시작하면 머리 줄로 읽지 않는다.
  * - '[영업]' 줄부터 다음 모집단위 표제 전까지가 그 모집단위다. 표제와 같은 줄에 적힌 글('[영업] 정규직')도 그 모집단위다.
  * - '[모집분야] 영업'은 '모집분야: 영업'과 같다. 대괄호 뒤(없으면 다음 줄)의 '영업'이 모집단위 이름이다.
  * - 글의 첫 줄(제목)의 '[회사명] … 채용'은 모집단위가 아니다.
@@ -342,6 +344,13 @@ function bracketUnitLookup(
     (heading, at) => heading !== undefined && at > firstRoleLine && isCandidate(heading),
   );
   let table: { roleColumns: number[]; columns: number } | undefined; // 읽고 있는 표
+  // 칸이 둘인 줄 바로 아래가 칸 이름·값 줄인가 ('지원자격 | 신입 지원 가능'). 줄 긋는 행('| --- | --- |')은 건너뛴다.
+  // 첫 칸이 잘 알려진 칸 이름일 때만 그렇게 본다. '경력'·'신입'은 표에서 자리를 나누는 이름이기도 해서 넣지 않는다.
+  const fieldLineBelow = (index: number) => {
+    const below = lines.slice(index + 1).find(({ line }) => !/^[|:\s-]+$/.test(line));
+    const cells = (below?.raw ?? "").trim().replace(/^\||\|$/g, "").split(/\||\t/).map(collapseSpace);
+    return cells.length === 2 && isSectionLabel(cells[0].replace(/\s/g, ""));
+  };
   const unitNow = () => {
     // '[모집분야] 영업' 안을 다시 '[신입]', '[경력]'으로 나눈 글도 있다. 걸려 있는 이름을 모두 열쇠에 넣는다.
     const names = [declaredUnit, once, repeated].filter((name) => name !== "");
@@ -360,7 +369,8 @@ function bracketUnitLookup(
       // 모집단위를 알리는 열이 둘 이상이면('모집분야 | 직무 | 고용형태') 그 값을 모두 열쇠에 넣는다.
       // 첫 열만 보면 '영업 | 내근'과 '영업 | 외근'이 한 자리가 되어 틀린 ②가 난다 (CodeRabbit).
       const roleColumns = names.flatMap((name, at) => (ROLE_LABEL.test(name) ? [at] : []));
-      if (roleColumns.length > 0 && names.some((name) => valueColumn.test(name))) {
+      const header = roleColumns.length > 0 && names.some((name) => valueColumn.test(name));
+      if (header && !(cells.length === 2 && fieldLineBelow(index))) {
         table = { roleColumns, columns: cells.length };
         return { line, unit: "", role, cells };
       }
@@ -668,8 +678,13 @@ function marksByUnit<Mark extends PostingMark>(
 const ENTRY_UNITS_REASON =
   "신입이 지원할 수 있는지가 모집단위마다 다르게 적혀 있습니다. 지원할 모집단위의 지원자격을 확인해 주세요.";
 const ENTRY_UNITS_QUESTION = "제가 지원하는 모집단위는 신입도 지원할 수 있나요?";
-/** 칸 이름처럼 생긴 짧은 이름: '경력', 그리고 '자격'·'요건'으로 끝나는 말 ('지원자격', '참가자격', '채용요건') */
-const ENTRY_HEADER = /^경력$|^[가-힣]{0,4}(?:자격|요건)$/;
+/**
+ * 칸 이름처럼 생긴 짧은 이름.
+ * - 신입·경력을 나누는 열: '경력', '경력구분', '경력여부', '신입/경력', '신입·경력 구분', '경력 및 신입'
+ * - '자격'·'요건'으로 끝나는 말: '지원자격', '참가자격', '채용요건'
+ */
+const ENTRY_HEADER =
+  /^(?:경력(?:구분|여부)?|(?:신입(?:[/·ㆍ,]|및)?경력|경력(?:[/·ㆍ,]|및)?신입)(?:구분|여부)?)$|^[가-힣]{0,4}(?:자격|요건)$/;
 
 /**
  * 표의 머리 칸 가운데 지원자격·경력 열을 알리는 이름인가. 띄어쓰기를 뺀 글자로 견준다.
