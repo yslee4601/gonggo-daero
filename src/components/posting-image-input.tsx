@@ -159,21 +159,18 @@ export function PostingImageInput({ label, fieldId, onScan, onApply, children }:
 
   return (
     <>
-      <div onPaste={paste}>
-        <div className={file ? "scan-composer has-attachment" : "scan-composer"}>
-          {file && <ImageAttachment file={file} label={label} onRemove={remove} onApply={onApply} />}
-          {children}
-        </div>
-        <div className="scan-tools">
-          <button type="button" className="secondary-button" disabled={Boolean(file)} aria-label={label + " 이미지에서 글자 읽기"}
-            onClick={() => picker.current?.click()}>이미지에서 글자 읽기</button>
-          <span>입력칸에 이미지를 붙여넣어도 돼요</span>
-          <input ref={picker} type="file" hidden accept={imageTypes.join(",")} onChange={(event) => {
-            const image = event.target.files?.[0];
-            event.target.value = "";
-            if (image) choose(image);
-          }} />
-        </div>
+      <div className="scan-composer" onPaste={paste}>
+        {file && <ImageAttachment file={file} label={label} onRemove={remove} onApply={onApply} />}
+        {children}
+        <button type="button" className="scan-add" disabled={Boolean(file)}
+          aria-label={label + " 이미지 첨부"} title="이미지 첨부 (PNG, JPG)" onClick={() => picker.current?.click()}>
+          <span aria-hidden="true">+</span>
+        </button>
+        <input ref={picker} type="file" hidden accept={imageTypes.join(",")} onChange={(event) => {
+          const image = event.target.files?.[0];
+          event.target.value = "";
+          if (image) choose(image);
+        }} />
       </div>
       {error && <p role="alert" className="field-error">{error}</p>}
     </>

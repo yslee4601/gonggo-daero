@@ -143,4 +143,18 @@ describe("공고 이미지 입력", () => {
     expect(host.querySelector("dialog")?.open).toBe(true);
     expect(field.value).toBe("");
   });
+
+  it("단계별 안내에서 조건을 보고 돌아오면 적용한 이미지와 글이 남는다", async () => {
+    await act(() => host.querySelector<HTMLInputElement>('input[value="guided"]')!.click());
+    const field = host.querySelector<HTMLTextAreaElement>("#posting")!;
+    await paste(field, png);
+    const worker = await imageLoaded();
+    await act(() => worker.onmessage?.({ data: { type: "done", text: "정규직" } }));
+    await act(() => named("기준 공고 이미지 확인").click());
+    await act(() => button("기준 공고에 추가").click());
+    await act(() => button("조건 선택으로").click());
+    await act(() => button("이전 단계").click());
+    expect(named("기준 공고 이미지 확인")).toBeTruthy();
+    expect(host.querySelector<HTMLTextAreaElement>("#posting")?.value).toBe("정규직");
+  });
 });
