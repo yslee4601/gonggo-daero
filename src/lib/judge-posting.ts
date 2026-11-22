@@ -365,6 +365,11 @@ function bracketUnitLookup(
         const unit = values.some((value) => value !== "")
           ? JSON.stringify(values.length === 1 ? values[0] : values)
           : JSON.stringify(["표의 행", sourceName, index]);
+        const parent = unitNow();
+        if (parent) {
+          const tableRole = `role:${unit}`;
+          return { line, unit: parent, role: role && role !== tableRole ? `${role}|${tableRole}` : tableRole, cells };
+        }
         return { line, unit, role, cells };
       }
     } else if (line !== "") {
@@ -860,12 +865,25 @@ const NOT_A_DISTRICT = new Set([
  * '시'로 끝나는 말은 '희망시', '출장시', '합격시'처럼 '~할 때'를 뜻하는 말이 끝없이 많다. 낱말 목록으로 거르지 않고,
  * 현존 법정동코드에 있는 시 이름만 센다.
  */
-const LISTED_DISTRICT =
-  /(?:또는|혹은|그리고|및|이나|(?<=[구군시](?:\s*\([^()]*\)|\s+(?:본사|지사|지점))?)(?:와|과)|,|\/|·|ㆍ)\s*((?:[가-힣]+\s+){0,2})([가-힣]{1,5}(?:구|군|시))(?=청|(?:에서|에|으로|로|의|은|는|이|가|을|를|과|와|도)?(?:[^가-힣]|$))/g;
+const DISTRICT_SEPARATOR = /또는|혹은|그리고|및|이나|(?<=[구군시](?:\s*\([^()]*\)|\s+(?:본사|지사|지점))?)(?:와|과)|[,/·ㆍ]/;
+const DISTRICT_AT_START = /^([가-힣]{1,5}(?:구|군|시))(?=청|(?:에서|에|으로|로|의|은|는|이|가|을|를|과|와|도)?(?:[^가-힣]|$))/;
 
-/** 시·군·구 이름 앞에 붙을 수 있는 말인가: 시·도 이름('서울', '경기도')이나 시 이름('성남시') */
-function isUpperRegionWord(word: string): boolean {
-  return normalizeSido(word) !== undefined || CITY_NAMES.has(word);
+/** 항목의 처음부터 시·도와 시 이름만 건너뛴다. '수원시 영통구'는 한 곳이다. */
+function districtInItem(item: string) {
+  let rest = item.trimStart();
+  const upper: string[] = [];
+  let result: { name: string; upper: string[] } | undefined;
+  for (let depth = 0; depth <= 2; depth++) {
+    const name = DISTRICT_AT_START.exec(rest)?.[1];
+    if (name && !NOT_A_DISTRICT.has(name) && (!name.endsWith("시") || CITY_NAMES.has(name))) {
+      result = { name, upper: [...upper] };
+    }
+    const prefix = /^([가-힣]+)\s+/.exec(rest);
+    if (!prefix || (normalizeSido(prefix[1]) === undefined && !CITY_NAMES.has(prefix[1]))) break;
+    upper.push(prefix[1]);
+    rest = rest.slice(prefix[0].length);
+  }
+  return result;
 }
 
 /**
@@ -879,15 +897,12 @@ function severalDistrictsWritten(marks: LocationMark[]): string[] | undefined {
     if (own.length === 0) continue;
     const others: string[] = [];
     const line = lineOf(mark);
-    for (const match of line.matchAll(LISTED_DISTRICT)) {
-      const name = match[2];
-      const upper = match[1].trim().split(/\s+/).filter(Boolean);
-      // 앞에 붙은 말이 시·도나 시 이름이 아니면 지역을 나열한 것이 아니다 (', 본사 인근 지구').
-      if (!upper.every(isUpperRegionWord)) continue;
-      // 나열된 말 앞에 다른 시 이름이 붙어 있으면 그 시가 다른 곳이다 ('또는 수원시 영통구').
+    for (const item of line.split(DISTRICT_SEPARATOR).slice(1)) {
+      const place = districtInItem(item);
+      if (!place) continue;
+      const { name, upper } = place;
       const differs = !own.includes(name) || upper.some((word) => normalizeSido(word) === undefined && !own.includes(word));
-      if (!differs || NOT_A_DISTRICT.has(name) || normalizeSido(name) !== undefined) continue;
-      if (name.endsWith("시") && !CITY_NAMES.has(name)) continue;
+      if (!differs || normalizeSido(name) !== undefined) continue;
       if (!others.includes(name)) others.push(name);
     }
     if (others.length > 0) return [own[own.length - 1], ...others.filter((name) => name !== own[own.length - 1])];

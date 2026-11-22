@@ -427,3 +427,11 @@ it("정규직 전환 시의 급여는 앞 수습 금액의 기간을 이어받�
 it("한 문장에 다른 직무의 확정 근무일과 한도가 섞이면 주 근무시간을 확정하지 않는다", () => {
   expect(weeklyHoursIn("1일 8시간, 사무직 주 5일, 생산직 주 4일 이내")).toBeUndefined();
 });
+
+it.each(["월~금", "월 ~ 금"])("요일 괄호 안에 따로 적힌 토요일 일급의 단위를 보존한다 (%s)", (days) => {
+  const text = `시급 12,000원(${days}, 토요일 일급 100,000원)`;
+  const spans = amountSpansIn(text);
+  expect(unitWrittenAt("일급", text, spans, 1)).toBe(true);
+  expect(unitWrittenAt("시급", text, spans, 1)).toBe(false);
+  expect(unitWrittenAt("월급", text, spans, 1)).toBe(false);
+});

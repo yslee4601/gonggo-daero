@@ -248,21 +248,24 @@ const UNIT_AFTER: Record<PayUnit, RegExp> = {
 
 const ALL_UNITS = Object.keys(UNIT_WORDS) as PayUnit[];
 /** 금액 바로 뒤 괄호 안에 적은 요일 목록 ('(월·수·금 근무)', '(월, 수, 금)', '(일·월 휴무)'). '(월)', '(일급)'은 아니다. */
-const WEEKDAYS_AFTER = /^\s*\(\s*[월화수목금토일]\s*[·ㆍ,/~-]\s*[월화수목금토일](?![가-힣])/;
+const WEEKDAYS_AFTER = /^\s*\(\s*[월화수목금토일](?:\s*[·ㆍ,/~-]\s*[월화수목금토일](?![가-힣]))+/;
 
 /** index번째 조각 바로 앞 토막: 앞 조각의 끝(그 조각 뒤에 붙인 단위는 빼고), 없으면 문장 처음부터 이 조각의 첫 글자까지 */
 function stretchBefore(text: string, spans: readonly AmountSpan[], index: number): string {
   let from = 0;
   if (index > 0) {
     const previousEnd = spans[index - 1].end;
-    const after = text.slice(previousEnd);
-    // 앞 조각 뒤 괄호 안의 요일 목록('(월·수·금 근무)', '(월 ~ 금)')은 붙여 적은 단위가 아니다. 닫는 괄호까지 건너뛴다.
-    // 건너뛰지 않으면 '(월 ~ 금)'의 '월'이 이 조각의 앞 토막에 남아 월급으로 읽힌다.
-    const weekdays = WEEKDAYS_AFTER.test(after) ? /^\s*\([^)]*\)?/.exec(after) : null;
-    const attached = weekdays
-      ? [weekdays[0].length]
-      : ALL_UNITS.map((unit) => UNIT_AFTER[unit].exec(after)?.[0].length ?? 0);
-    from = previousEnd + Math.max(...attached);
+    const between = text.slice(previousEnd, spans[index].start);
+    const weekdays = WEEKDAYS_AFTER.exec(between);
+    if (weekdays) {
+      // 다음 금액이 괄호 안에 있으면 요일만 건너뛰고 그 뒤의 '토요일 일급' 같은 단위는 남긴다.
+      const close = between.indexOf(")");
+      from = previousEnd + (close === -1 ? weekdays[0].length : close + 1);
+    } else {
+      const after = text.slice(previousEnd);
+      const lengths = ALL_UNITS.map((unit) => UNIT_AFTER[unit].exec(after)?.[0].length ?? 0);
+      from = previousEnd + Math.max(...lengths);
+    }
   }
   // 조각의 첫 글자(숫자)까지 넣는다. '월250만원', '연 3,000만원'의 단위 말은 바로 뒤에 숫자가 와야 읽힌다.
   return text.slice(from, spans[index].start + 1);
