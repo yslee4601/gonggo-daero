@@ -4059,11 +4059,15 @@ describe("공고 판정 — 신입 조건의 모집단위 (11-22에 정함. 기�
     expect(verdict.evidence.map((item) => item.text)).toEqual([title, require]);
   });
 
-  it.each(["지원자격\t관련 경력 3년 이상", "지원자격(필수): 관련 경력 3년 이상", "전체 직무: 관련 경력 3년 이상"])("전체 자격을 칸으로 적은 공고에서도 공통 경력을 읽는다 (%s)", async (requirement) => {
+  it.each([
+    "지원자격\t관련 경력 3년 이상", "지원자격(필수): 관련 경력 3년 이상", "전체 직무: 관련 경력 3년 이상",
+    "지원자격: 관련 경력 3년 이상인 분", "지원자격: 경력 3년 이상자", "지원자격: 3년 이상 경력자",
+    "지원자격: 경력 3년 이상 지원 가능", "지원자격: 경력이 3년 이상이신 분",
+  ])("전체 자격을 칸으로 적은 공고에서도 공통 경력을 읽는다 (%s)", async (requirement) => {
     const title = "신입사원 공개채용";
     const verdict = await judgeEntryOf(
       [title, "모집분야: 영업", "모집분야: 연구", "[공통사항]", requirement],
-      [entry("제목", title, "신입가능"), entry("지원자격", "관련 경력 3년 이상", "경력만")],
+      [entry("제목", title, "신입가능"), entry("지원자격", requirement.split(/[:：\t]/).at(-1)!.trim(), "경력만")],
     );
     expect(verdict.code).toBe("CONFLICT");
   });
