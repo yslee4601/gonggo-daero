@@ -1,0 +1,86 @@
+{
+  "id": "hanmi-pharm",
+  "name": "한미약품",
+  "aliases": [
+    "한미약품 주식회사"
+  ],
+  "lookalikes": [],
+  "type": "상장",
+  "fair": {
+    "booth": true,
+    "interview": false,
+    "online": false
+  },
+  "facts": [
+    {
+      "key": "site_address",
+      "value": "서울특별시 송파구 위례성대로 14",
+      "level": "official",
+      "sourceName": "한미약품 찾아오시는 길 · 본사 (회사 길 안내)",
+      "sourceUrl": "https://hanmi.co.kr/about/hanmi-pharm/location.hm",
+      "asOf": "2026-11-21",
+      "checkedBy": "",
+      "checkedOn": ""
+    },
+    {
+      "key": "site_address",
+      "value": "경기도 화성시 만세구 팔탄면 무하로 214",
+      "level": "official",
+      "sourceName": "KIND 한미약품 제16기 사업보고서 · 표지 · 본점 소재지 (회사 길 안내의 팔탄사업장)",
+      "sourceUrl": "https://kind.krx.co.kr/external/2026/03/20/001525/20260320005475/11011.htm",
+      "asOf": "2026-03-20",
+      "checkedBy": "",
+      "checkedOn": ""
+    },
+    {
+      "key": "site_address",
+      "value": "경기도 평택시 팽성읍 추팔산단로 114",
+      "level": "official",
+      "sourceName": "한미약품 찾아오시는 길 · 평택사업장",
+      "sourceUrl": "https://hanmi.co.kr/about/hanmi-pharm/location.hm",
+      "asOf": "2026-11-21",
+      "checkedBy": "",
+      "checkedOn": ""
+    },
+    {
+      "key": "founded_on",
+      "value": "2010-07-01 (인적분할)",
+      "level": "official",
+      "sourceName": "KIND 한미약품 제16기 사업보고서 · I. 회사의 개요 · 설립일자",
+      "sourceUrl": "https://kind.krx.co.kr/external/2026/03/20/001525/20260320005475/11011.htm",
+      "asOf": "2025-12-31",
+      "checkedBy": "",
+      "checkedOn": ""
+    },
+    {
+      "key": "listed_market",
+      "value": "유가증권시장 (2010-07-30 재상장)",
+      "level": "official",
+      "sourceName": "KIND 한미약품 제16기 사업보고서 · I. 회사의 개요 · 주권상장",
+      "sourceUrl": "https://kind.krx.co.kr/external/2026/03/20/001525/20260320005475/11011.htm",
+      "asOf": "2025-12-31",
+      "checkedBy": "",
+      "checkedOn": ""
+    },
+    {
+      "key": "employees",
+      "value": "직원 2,382명 (기간의 정함이 없는 근로자 2,319명, 기간제 63명)",
+      "level": "official",
+      "sourceName": "KIND 한미약품 제16기 사업보고서 · VIII. 직원 등 현황 · 합계",
+      "sourceUrl": "https://kind.krx.co.kr/external/2026/03/20/001525/20260320005475/11011.htm",
+      "asOf": "2025-12-31",
+      "checkedBy": "",
+      "checkedOn": ""
+    },
+    {
+      "key": "avg_pay",
+      "value": "2025년 직원 1인 평균 급여액 86,000,000원 (86백만원)",
+      "level": "official",
+      "sourceName": "KIND 한미약품 제16기 사업보고서 · VIII. 직원 등 현황 · 1인평균 급여액 합계",
+      "sourceUrl": "https://kind.krx.co.kr/external/2026/03/20/001525/20260320005475/11011.htm",
+      "asOf": "2025-12-31",
+      "checkedBy": "",
+      "checkedOn": ""
+    }
+  ]
+}

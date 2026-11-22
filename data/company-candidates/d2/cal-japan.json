@@ -1,0 +1,52 @@
+{
+  "id": "cal-japan",
+  "name": "キャル株式会社",
+  "aliases": [
+    "CAL",
+    "CAL CO., LTD."
+  ],
+  "lookalikes": [
+    {
+      "name": "CAL KOREA",
+      "howToTell": "일본 キャル株式会社와 한국 법인은 서울 채용센터 사무실을 함께 쓴다. 공고의 고용주 법인명과 계약 체결 국가를 확인한다."
+    }
+  ],
+  "type": "외국",
+  "fair": {
+    "booth": true,
+    "interview": true,
+    "online": true
+  },
+  "facts": [
+    {
+      "key": "hq_address",
+      "value": "東京都千代田区神田相生町1 秋葉原フコク生命ビル 5F",
+      "level": "official",
+      "sourceName": "キャル株式会社 会社案内 · プロフィール · 本社所在地 (도쿄 본사)",
+      "sourceUrl": "https://cal.co.jp/about/profile/",
+      "asOf": "2026-11-21",
+      "checkedBy": "",
+      "checkedOn": ""
+    },
+    {
+      "key": "employees",
+      "value": "직원 3,280명 (회사 안내 従業員数)",
+      "level": "official",
+      "sourceName": "キャル株式会社 会社案内 · プロフィール · 従業員数 (2026年9月1日時点)",
+      "sourceUrl": "https://cal.co.jp/about/profile/",
+      "asOf": "2026-09-01",
+      "checkedBy": "",
+      "checkedOn": ""
+    },
+    {
+      "key": "contact_address",
+      "value": "#303, 97 Toegye-ro, Jung-gu, Seoul 04535",
+      "level": "official",
+      "sourceName": "キャル株式会社 한국 리크루트센터 이전 공지 · 한국 채용센터·CAL KOREA 공동 사무실 이전일",
+      "sourceUrl": "https://cal.co.jp/news/2096/",
+      "asOf": "2026-03-30",
+      "checkedBy": "",
+      "checkedOn": ""
+    }
+  ]
+}

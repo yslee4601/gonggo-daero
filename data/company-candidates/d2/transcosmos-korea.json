@@ -1,0 +1,56 @@
+{
+  "id": "transcosmos-korea",
+  "name": "트랜스코스모스코리아",
+  "aliases": [
+    "(주)트랜스코스모스코리아"
+  ],
+  "lookalikes": [],
+  "type": "비상장",
+  "fair": {
+    "booth": true,
+    "interview": false,
+    "online": true
+  },
+  "facts": [
+    {
+      "key": "hq_address",
+      "value": "서울시 영등포구 여의대로 24 FKI타워 35층",
+      "level": "official",
+      "sourceName": "트랜스코스모스코리아 센터소개 · 본사",
+      "sourceUrl": "https://www.trans-cosmos.co.kr/ko/company/location",
+      "asOf": "2026-11-21",
+      "checkedBy": "",
+      "checkedOn": ""
+    },
+    {
+      "key": "site_address",
+      "value": "서울시 영등포구 국제금융로8길 31(여의도동, SK증권빌딩) 11층",
+      "level": "official",
+      "sourceName": "트랜스코스모스코리아 센터소개 · 기업부설연구소 (여의도)",
+      "sourceUrl": "https://www.trans-cosmos.co.kr/ko/company/location",
+      "asOf": "2026-11-21",
+      "checkedBy": "",
+      "checkedOn": ""
+    },
+    {
+      "key": "site_address",
+      "value": "부산광역시 중구 충장대로 6(중앙동4가, HJ중공업 알앤디센터) 1, 12, 15, 16, 17층",
+      "level": "official",
+      "sourceName": "트랜스코스모스코리아 센터소개 · CX SQUARE 부산1",
+      "sourceUrl": "https://www.trans-cosmos.co.kr/ko/company/location",
+      "asOf": "2026-11-21",
+      "checkedBy": "",
+      "checkedOn": ""
+    },
+    {
+      "key": "founded_on",
+      "value": "2001-05-22",
+      "level": "official",
+      "sourceName": "DART 트랜스코스모스코리아 기업개황 · 설립일",
+      "sourceUrl": "https://dart.fss.or.kr/dsae001/selectPopup.ax?selectKey=00408141",
+      "asOf": "2026-11-21",
+      "checkedBy": "",
+      "checkedOn": ""
+    }
+  ]
+}

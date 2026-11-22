@@ -1,0 +1,46 @@
+{
+  "id": "genu-pharma",
+  "name": "제뉴파마",
+  "aliases": [
+    "주식회사 제뉴파마"
+  ],
+  "lookalikes": [],
+  "type": "비상장",
+  "fair": {
+    "booth": true,
+    "interview": false,
+    "online": false
+  },
+  "facts": [
+    {
+      "key": "hq_address",
+      "value": "충청북도 제천시 바이오밸리 2로 93 (왕암동)",
+      "level": "official",
+      "sourceName": "제뉴파마 사업장 · 제천본사",
+      "sourceUrl": "https://www.genupharma.com/about/location.php",
+      "asOf": "2026-11-21",
+      "checkedBy": "",
+      "checkedOn": ""
+    },
+    {
+      "key": "site_address",
+      "value": "서울특별시 중구 세종대로 39, 대한상공회의소 5층",
+      "level": "official",
+      "sourceName": "제뉴파마 사업장 · 서울지사",
+      "sourceUrl": "https://www.genupharma.com/about/location.php",
+      "asOf": "2026-11-21",
+      "checkedBy": "",
+      "checkedOn": ""
+    },
+    {
+      "key": "founded_on",
+      "value": "2021-08-19",
+      "level": "official",
+      "sourceName": "DART 제뉴파마 기업개황 · 설립일",
+      "sourceUrl": "https://dart.fss.or.kr/dsae001/selectPopup.ax?selectKey=01591022",
+      "asOf": "2026-11-21",
+      "checkedBy": "",
+      "checkedOn": ""
+    }
+  ]
+}

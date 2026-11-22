@@ -1,0 +1,41 @@
+{
+  "id": "autonics",
+  "name": "오토닉스",
+  "aliases": [
+    "(주)오토닉스"
+  ],
+  "lookalikes": [
+    {
+      "name": "(주)오토닉스 (충북 진천)",
+      "howToTell": "진천군 덕산읍 한삼로에 있는 법인이다. 행사 채용 페이지에 적힌 본사는 부산 해운대구다."
+    }
+  ],
+  "type": "비상장",
+  "fair": {
+    "booth": true,
+    "interview": false,
+    "online": true
+  },
+  "facts": [
+    {
+      "key": "hq_address",
+      "value": "부산광역시 해운대구 반송로 513번길 18",
+      "level": "official",
+      "sourceName": "오토닉스 회사소개 · 연혁 2014.08 본사 이전 · 하단 주소",
+      "sourceUrl": "https://www.autonics.com/kr/company/information/overview",
+      "asOf": "2026-11-21",
+      "checkedBy": "",
+      "checkedOn": ""
+    },
+    {
+      "key": "site_address",
+      "value": "서울특별시 강서구 마곡중앙5로1길39 (주) 오토닉스R&D센터",
+      "level": "official",
+      "sourceName": "병무청 산업지원 병역일터 지정업체정보 · 지정업체정보 · (주)오토닉스 R&D센터 주소",
+      "sourceUrl": "https://work.mma.go.kr/caisBYIS/search/byjjecgeomsaekView.do?byjjeopche_cd=220240069",
+      "asOf": "2026-11-21",
+      "checkedBy": "",
+      "checkedOn": ""
+    }
+  ]
+}
