@@ -228,6 +228,7 @@ export function PostingWorkspace({ imageInput = true }: { imageInput?: boolean }
   const form = useRef<HTMLFormElement>(null);
   const [editorVersion, setEditorVersion] = useState(0);
   const [draft, setDraft] = useState<Draft>(emptyDraft);
+  const [imageSources, setImageSources] = useState<Partial<Record<TextField, boolean>>>({});
   const [issues, setIssues] = useState<Issues>({});
   const [comparisonOpen, setComparisonOpen] = useState(false);
   const [judging, setJudging] = useState(false);
@@ -264,6 +265,7 @@ export function PostingWorkspace({ imageInput = true }: { imageInput?: boolean }
   const sample = postingSamples.find((item) => item.posting === draft.posting);
   function updateText(field: TextField, value: string, append = false) {
     dropPending();
+    if (append || !value.trim()) setImageSources((sources) => ({ ...sources, [field]: append }));
     setDraft((current) => ({ ...current, [field]: append && current[field].trim() ? current[field] + "\n\n" + value : value }));
     setIssues((current) => ({
       ...current,
@@ -274,6 +276,7 @@ export function PostingWorkspace({ imageInput = true }: { imageInput?: boolean }
 
   function loadExample(example: Example) {
     dropPending();
+    setImageSources({});
     setEditorVersion((version) => version + 1);
     setDraft({ posting: example.posting, comparison: example.comparison ?? "", condition: example.condition });
     setComparisonOpen(Boolean(example.comparison));
@@ -453,6 +456,7 @@ export function PostingWorkspace({ imageInput = true }: { imageInput?: boolean }
             </section>
           ) : judged ? (
             <JudgeResult
+              fromImage={Boolean(imageSources.posting || imageSources.comparison)}
               verdict={judged.verdict}
               notes={judged.notes}
               sample={sample}

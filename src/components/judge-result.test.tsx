@@ -128,6 +128,11 @@ describe("판정과 함께 알리는 글 — 어느 회사와 대조했나", () 
 });
 
 describe("판정 결과 화면", () => {
+  it("이미지로 입력한 공고에서만 판독한 글의 출처를 표시한다", () => {
+    const source = "이미지에서 읽은 글";
+    expect(renderToStaticMarkup(<JudgeResult verdict={verdict} notes={quiet} fromImage />)).toContain(source);
+    expect(renderToStaticMarkup(<JudgeResult verdict={verdict} notes={quiet} />)).not.toContain(source);
+  });
   it("판정, 이유, 공고 문장, 질문을 보여 준다", () => {
     const html = renderToStaticMarkup(<JudgeResult verdict={verdict} notes={quiet} />);
 
