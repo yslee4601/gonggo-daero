@@ -429,26 +429,27 @@ function bracketUnitLookup(
     const unit = row.unit ? `role:${row.unit}` : "";
     return row.role && unit && row.role !== unit ? `${row.role}|${unit}` : row.role || unit;
   }
+  const standalone = new Set<string>();
+  const children = new Map<string, Set<string>>();
+  const tableParents = new Set<string>();
+  for (const row of rows) {
+    const key = keyOf(row);
+    if (!key || row.preamble || (row.cells && !row.unit)) continue;
+    if (!row.parent) {
+      standalone.add(key);
+      continue;
+    }
+    const siblings = children.get(row.parent) ?? new Set<string>();
+    if (key !== row.parent) {
+      siblings.add(key);
+      if (row.cells) tableParents.add(row.parent);
+    }
+    children.set(row.parent, siblings);
+  }
   // 일부 고용형태가 세부 표제 아래에 있으면 같은 직무의 형제 표제도 센다. 직무 자체에만
   // 형태가 적혀 있으면 그 아래의 안내 표제 때문에 별도 자리가 생기지 않는다.
   function declaredKeys(marked: ReadonlySet<string>): Set<string> {
-    const units = new Set<string>();
-    const children = new Map<string, Set<string>>();
-    const tableParents = new Set<string>();
-    for (const row of rows) {
-      const key = keyOf(row);
-      if (!key || row.preamble || (row.cells && !row.unit)) continue;
-      if (!row.parent) {
-        units.add(key);
-        continue;
-      }
-      const siblings = children.get(row.parent) ?? new Set<string>();
-      if (key !== row.parent) {
-        siblings.add(key);
-        if (row.cells) tableParents.add(row.parent);
-      }
-      children.set(row.parent, siblings);
-    }
+    const units = new Set(standalone);
     for (const [parent, siblings] of children) {
       if (tableParents.has(parent) || [...siblings].some((key) => marked.has(key))) {
         units.delete(parent);
@@ -461,9 +462,19 @@ function bracketUnitLookup(
   }
   const keysOf = (quote: string) => {
     const matching = linesQuoting(rows, quote);
-    if (valueColumn === FORM_COLUMN && matching.some(({ line }) =>
-      COMMON_FORM.test(line) && !/[,，;；]|다만|제외|예외/.test(line))) return [];
-    return [...new Set(matching.map(keyOf).filter(Boolean))].sort();
+    const keys = new Set(matching.map(keyOf).filter(Boolean));
+    if (valueColumn === FORM_COLUMN) {
+      for (const row of matching) {
+        // 예외나 다른 문장이 섞인 한 줄은 전체에 적용한다고 단정하지 않는다.
+        if (/[,，;；]|[.!?]\s+\S|다만|제외|예외/.test(row.line)) continue;
+        if (COMMON_FORM.test(row.line)) return [];
+        const scope = /^(.+?)\s+(?:전체|공통)\s+(?:고용|채용|근로|근무)\s*형태(?:\s*[:：]|는|가)/.exec(row.line);
+        if (scope && row.parent === `role:${JSON.stringify(scope[1])}`) {
+          for (const child of children.get(row.parent) ?? []) keys.add(child);
+        }
+      }
+    }
+    return [...keys].sort();
   };
   function unitsFor(rawQuote: string): string[] {
     // AI가 옮긴 글의 띄어쓰기가 원문과 달라도 같은 줄을 찾는다 (줄은 띄어쓰기를 하나로 줄여 둔다).

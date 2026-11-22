@@ -204,10 +204,11 @@ export function bonusIncludedIn(
   payAmount?: { start: number; end: number },
 ): "방식모름" | "방식적힘" | "매월" | undefined {
   if (!text.includes("상여")) return undefined;
+  const amounts = amountSpansIn(text);
+  let sourceOffset = 0;
   if (payAmount) {
     // 새 급여·기간과 함께 적힌 다음 금액에서 구간을 나눈다. '상여금 포함 시 월 260만원'은 하나의 조건이다.
     let start = 0, end = text.length;
-    const amounts = amountSpansIn(text);
     for (let i = 1; i < amounts.length; i++) {
       const next = amounts[i], previous = amounts[i - 1];
       const gap = text.slice(previous.end, next.start);
@@ -218,6 +219,7 @@ export function bonusIncludedIn(
       else { end = at; break; }
     }
     text = text.slice(start, end);
+    sourceOffset = start;
     payAmount = { start: payAmount.start - start, end: payAmount.end - start };
   }
   const withoutPay = payAmount
@@ -228,6 +230,12 @@ export function bonusIncludedIn(
     const end = included.index + included[0].length;
     const after = text.slice(end);
     if (BONUS_IF.test(after) && (payAmount === undefined || payAmount.start < included.index)) continue;
+    // '월 250만원 (상여금 포함 연봉 3,400만원)'의 설명은 연봉에 붙는다. 비율과 지급 횟수는 급여 금액이 아니다.
+    const prefix = /^\s*(?:(?:세전|세후|총액?|연봉|월급|시급|일급|연|월)\s*)*(?=\d)/.exec(after);
+    if (payAmount && prefix) {
+      const target = end + prefix[0].length;
+      if (target !== payAmount.start && amounts.some((span) => span.start === sourceOffset + target)) continue;
+    }
     const before = text.slice(0, included.index);
     // 주기나 비율은 이번 '상여금 … 포함'에 적힌 것만 본다. 앞의 다른 상여금 설명을 이어받지 않는다.
     const previousBonus = before.lastIndexOf("상여");
