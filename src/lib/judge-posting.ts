@@ -292,7 +292,7 @@ function bracketUnitLookup(
   sourceName: keyof SourceTexts,
   titles: readonly string[] = [],
   rowRoles: readonly string[] = [],
-  valueColumn: RegExp = FORM_COLUMN,
+  valueColumn: { test(name: string): boolean } = FORM_COLUMN,
 ) {
   const lines = source.split(/\r?\n/).map((raw) => ({ raw, line: collapseSpace(raw) }));
 
@@ -630,7 +630,7 @@ function marksByUnit<Mark extends PostingMark>(
   stated: readonly Mark[],
   all: readonly PostingMark[],
   texts: SourceTexts,
-  valueColumn: RegExp,
+  valueColumn: { test(name: string): boolean },
 ) {
   const lookups = new Map([
     [SOURCE_NAMES.posting, locationRoleLookup(texts.posting, new Set())],
@@ -668,11 +668,21 @@ function marksByUnit<Mark extends PostingMark>(
 const ENTRY_UNITS_REASON =
   "신입이 지원할 수 있는지가 모집단위마다 다르게 적혀 있습니다. 지원할 모집단위의 지원자격을 확인해 주세요.";
 const ENTRY_UNITS_QUESTION = "제가 지원하는 모집단위는 신입도 지원할 수 있나요?";
+/** 칸 이름처럼 생긴 짧은 이름: '경력', 그리고 '자격'·'요건'으로 끝나는 말 ('지원자격', '참가자격', '채용요건') */
+const ENTRY_HEADER = /^경력$|^[가-힣]{0,4}(?:자격|요건)$/;
+
 /**
- * 표의 머리 칸 가운데 지원자격·경력 열을 알리는 이름. 띄어쓰기를 뺀 글자로 견준다.
- * '지원자격', '응시자격', '자격요건', '경력', '채용구분', '모집구분', 두 칸을 합친 '자격요건 및 우대사항'.
+ * 표의 머리 칸 가운데 지원자격·경력 열을 알리는 이름인가. 띄어쓰기를 뺀 글자로 견준다.
+ * 칸 이름처럼 생긴 것만 받는다.
+ * - '경력', '지원자격', '응시자격', '자격요건' 같은 짧은 이름
+ * - 잘 알려진 칸 이름(SECTION_WORDS)으로 이루어지고 '자격'·'요건'·'구분'·'경력'이 든 이름
+ *   ('채용구분', '모집구분', '경력사항', 두 칸을 합친 '자격요건 및 우대사항')
+ * 값이 든 칸('요양보호사 (자격증 소지자)', '경력직 회계')을 받으면, 칸 이름과 값을 한 줄씩 적은 공고가 표로 읽혀
+ * 아래 줄의 '지원자격', '경력'이 서로 다른 모집단위가 된다 (#34 검토).
  */
-const ENTRY_COLUMN = /자격|요건|^경력|^(?:채용|모집)구분$/;
+const ENTRY_COLUMN = {
+  test: (name: string): boolean => ENTRY_HEADER.test(name) || (isSectionLabel(name) && /자격|요건|구분|경력/.test(name)),
+};
 
 /**
  * 신입 조건의 표기도 같은 모집단위의 것끼리만 견준다 (모집단위 원칙. 근무지·고용형태와 같다).
