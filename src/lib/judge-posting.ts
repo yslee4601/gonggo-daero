@@ -832,7 +832,7 @@ function lineOf(mark: LocationMark): string {
   if (sentences.length === 1) return sentences[0];
   if (sentences.length > 1) {
     const workplaces = sentences.filter((sentence) => STATES_WORKPLACE.test(sentence));
-    return workplaces.length === 1 ? workplaces[0] : quote;
+    return workplaces.length ? workplaces.join(" ") : quote;
   }
   // 두 문장에 걸친 인용은 인용한 범위의 양 끝 문장까지 보존한다.
   const at = line.indexOf(quote);

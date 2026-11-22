@@ -1981,6 +1981,14 @@ describe("공고 판정 — AI가 근무지 줄의 앞부분만 옮긴 경우 (�
     expect(verdict.reason).toContain("송파구");
   });
 
+  it("같은 지명을 인용한 근무지 문장 모두에서 다른 근무지도 찾는다", async () => {
+    const row = "근무지: 서울 강남구. 서울 강남구 또는 송파구에서 근무합니다. 교육은 서울 강남구 또는 마포구에서 진행합니다.";
+    const verdict = await judgeWith([row], [place("근무지", "서울 강남구", "서울", "강남구")], [GANGNAM_HQ]);
+    expect(verdict.code).toBe("NO_EVIDENCE");
+    expect(verdict.reason).toContain("송파구");
+    expect(verdict.reason).not.toContain("마포구");
+  });
+
   it("한 줄의 교육 문장과 근무지 문장에 같은 지명이 나오면 근무지 문장을 읽는다", async () => {
     const row = "교육은 서울에서 진행 후 부산 남구 교육장으로 이동합니다. 근무지는 부산 남구입니다.";
     const verdict = await judgeWith([row], [place("근무지", "부산 남구", "부산", "남구")], [{ ...HQ, value: "부산광역시 남구" }]);
