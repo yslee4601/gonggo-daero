@@ -1257,25 +1257,25 @@ describe("판정 규칙 B: 실제 근무지 — 첫 줄", () => {
   const SEONGNAM = mark("근무지", "근무지: 경기 성남시 분당구", { sido: "경기", sigungu: "성남시 분당구" });
   const HWASEONG = mark("근무지", "근무지: 경기 화성시 ○○면", { sido: "경기", sigungu: "화성시" });
 
-  it("공식 본사 주소와 같으면 첫 줄은 '{근무지} · 공식 본사 주소와 같은 곳'이다", () => {
+  it("공식 본사 주소와 같으면 첫 줄은 '{근무지} · 공식 본사 주소와 같은 시·군·구'이다", () => {
     const verdict = judgeLocation([SEONGNAM], [HQ_SEONGNAM]);
 
     expect(verdict.code).toBe("CONFIRMED");
-    expect(verdict.headline).toBe("경기 성남시 분당구 · 공식 본사 주소와 같은 곳");
+    expect(verdict.headline).toBe("경기 성남시 분당구 · 공식 본사 주소와 같은 시·군·구");
   });
 
   it("본사가 아닌 사업장과 같으면 첫 줄에 본사와 다른 사업장이라고 적는다", () => {
     const verdict = judgeLocation([HWASEONG], [HQ_SEONGNAM, SITE_HWASEONG]);
 
     expect(verdict.code).toBe("CONFIRMED");
-    expect(verdict.headline).toBe("경기 화성시 · 공식 사업장 주소와 같은 곳 (본사와 다른 사업장)");
+    expect(verdict.headline).toBe("경기 화성시 · 공식 사업장 주소와 같은 시·군·구 (본사와 다른 사업장)");
   });
 
-  it("본사 주소 없이 사업장 주소와 같으면 첫 줄은 '{근무지} · 공식 사업장 주소와 같은 곳'이다", () => {
+  it("본사 주소 없이 사업장 주소와 같으면 첫 줄은 '{근무지} · 공식 사업장 주소와 같은 시·군·구'이다", () => {
     const verdict = judgeLocation([HWASEONG], [SITE_HWASEONG]);
 
     expect(verdict.code).toBe("CONFIRMED");
-    expect(verdict.headline).toBe("경기 화성시 · 공식 사업장 주소와 같은 곳");
+    expect(verdict.headline).toBe("경기 화성시 · 공식 사업장 주소와 같은 시·군·구");
   });
 
   it("'본사'라고만 적었고 공식 본사 주소가 있으면 첫 줄은 '본사 · 공식 본사 주소는 {주소}'다", () => {

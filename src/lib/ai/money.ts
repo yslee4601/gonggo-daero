@@ -137,7 +137,10 @@ const AFTER_PROBATION = /종료|만료|완료|끝나|끝난|마치|마친|지나
  * 예: '수습 3개월간 월 220만원' → 수습 금액. '수습 종료 후 월 250만 원', '이후 월 250만원' → 아님.
  */
 export function isProbationSpan(text: string, spans: readonly AmountSpan[], index: number): boolean {
-  const from = index === 0 ? 0 : spans[index - 1].end;
+  // 기본급 + 수당 = 합계처럼 이어진 산식은 같은 수습 기간의 금액이다.
+  let start = index;
+  while (start > 0 && /^\s*[+=＋＝][^,，;。.!?\n]*$/.test(text.slice(spans[start - 1].end, spans[start].start))) start--;
+  const from = start === 0 ? 0 : spans[start - 1].end;
   const before = text.slice(from, spans[index].start);
   const at = before.lastIndexOf("수습");
   if (at === -1) return false;
@@ -155,7 +158,7 @@ const EXTRA_WORK = String.raw`(?:연장|시간외|야간|휴일|초과\s*근무|
  */
 const NO_INCLUSIVE_WAGE = String.raw`(?!(?:제도|제)?\s*(?:[은는이가를을]\s*)?(?:미\s*적용|비\s*적용|적용\s*(?:안|하지)|아님|아닙니다|아니|없음|없습니다|폐지|미\s*운영))`;
 const FIXED_PAY = new RegExp(
-  String.raw`(?<!비\s?)포괄\s*임금${NO_INCLUSIVE_WAGE}|(?:(?:고정\s*)?(?:${EXTRA_WORK}(?:\s*[·ㆍ,/및]\s*${EXTRA_WORK})*\s*수당|OT|오티)|(?<![가-힣])제\s*수당|각종\s*수당)\s*(?:\([^)]*\)\s*)?포함`,
+  String.raw`(?<!비\s?)포괄\s*임금${NO_INCLUSIVE_WAGE}|(?:(?:고정\s*)?(?:${EXTRA_WORK}(?:\s*[·ㆍ,/및]\s*${EXTRA_WORK})*\s*수당|OT|오티)|(?<![가-힣])제\s*수당|각종\s*수당)\s*(?:\([^)]*\)\s*)?포함(?!\s*(?:하지\s*(?:않|아니)|하지는\s*않|되(?:어\s*있)?지\s*(?:않|아니)|하지\s*못|안\s*(?:됨|되|함|한)|아님))`,
   "i",
 );
 

@@ -34,21 +34,24 @@ function roleKey(unit: Unit) {
   return "role:" + JSON.stringify(fields.length === 1 ? fields[0][1] : fields);
 }
 
-export function locationRoleLookup(source: string, quotedWorkplaces: ReadonlySet<string>) {
+export function locationRoleLookup(source: string, quotedWorkplaces: ReadonlySet<string>, payTables = false) {
   const units: Unit[] = [];
   const unassignedWorkplaceTags = new Set<string>();
   let unit: Unit | undefined;
   let tag = "";
+  let standaloneTag = false;
   let roleColumns: { key: string; index: number }[] = [];
   let placeColumn = -1;
+  let payTable = false;
   function newUnit() {
     const next: Unit = { fields: new Map(), workplaceTags: new Set() };
     units.push(next);
     return next;
   }
   const lines = source.split(/\r?\n/).map((raw) => ({ raw, line: collapseSpace(raw) }));
-  const workplaceLines = new Set(quotedWorkplaces);
-  for (const quote of quotedWorkplaces) {
+  const workplaceLines = new Set([...quotedWorkplaces].map(collapseSpace));
+  for (const rawQuote of quotedWorkplaces) {
+    const quote = collapseSpace(rawQuote);
     const matches = lines.filter(({ line }) => line.includes(quote));
     for (const { line } of matches) {
       if (matches.length === 1 || STATES_WORKPLACE.test(line)) workplaceLines.add(line);
@@ -58,22 +61,25 @@ export function locationRoleLookup(source: string, quotedWorkplaces: ReadonlySet
     const cells = raw.trim().replace(/^\||\|$/g, "").split(/\||\t/).map(collapseSpace);
     let rowUnit = unit;
     let rowTag = tag;
+    let explicitTag = standaloneTag;
     let workplaceCell = "";
     if (line && cells.length > 1) {
       const headers = cells.flatMap((cell, index) => ROLE_FIELD.test(cell) ? [{ key: cell.slice(-2), index }] : []);
       if (headers.length) {
         roleColumns = headers;
         placeColumn = cells.findIndex((cell) => WORKPLACE.test(cell));
-      } else if (roleColumns.length && cells[placeColumn] && !cells.every((cell) => /^:?-{3,}:?$/.test(cell))) {
+        payTable = payTables && cells.some((cell) => /급여|보수|임금|시급|일급|월급|연봉|근무\s*시간/.test(cell));
+      } else if (roleColumns.length && (payTable || cells[placeColumn]) && !cells.every((cell) => /^:?-{3,}:?$/.test(cell))) {
         if (roleColumns.every(({ index }) => cells[index])) {
           rowUnit = newUnit();
           for (const { key, index } of roleColumns) rowUnit.fields.set(key, cells[index]);
           rowTag = "";
-          workplaceCell = cells[placeColumn];
+          workplaceCell = cells[placeColumn] ?? "";
         }
       }
     } else if (line) {
       roleColumns = [];
+      payTable = false;
       placeColumn = -1;
       const field = /^([^:：]+)[:：]\s*(.+)$/.exec(line);
       const name = field?.[1].trim();
@@ -85,14 +91,18 @@ export function locationRoleLookup(source: string, quotedWorkplaces: ReadonlySet
         unit.fields.set(key, field[2]);
         rowUnit = unit;
         rowTag = tag = "";
+        standaloneTag = false;
       } else if (bracket && !SECTION.test(bracket[1].trim()) && (!bracket[2] || WORKPLACE.test(bracket[2]))) {
         rowTag = tag = bracket[1].trim();
+        // 표제만 있는 줄은 다음 줄도 묶는다. 근무지까지 함께 적은 표기는 그 줄에만 명시적이다.
+        standaloneTag = !bracket[2];
+        explicitTag = true;
       }
     }
     const content = line.replace(/^\[[^\]]+\]\s*/, "").replace(/^[-*•·ㆍ]\s*/, "");
     const workplace = WORKPLACE.test(content) || workplaceLines.has(line) || workplaceLines.has(content);
     if (rowTag && workplace) (rowUnit?.workplaceTags ?? unassignedWorkplaceTags).add(rowTag);
-    return { line, content, unit: rowUnit, tag: rowTag, workplaceCell, workplace };
+    return { line, content, unit: rowUnit, tag: rowTag, explicitTag, workplaceCell, workplace };
   });
 
   const namedRoles = new Set<string>();
@@ -118,7 +128,8 @@ export function locationRoleLookup(source: string, quotedWorkplaces: ReadonlySet
     if (separateTag && row.workplace) namedRoles.add(role);
     return { ...row, role };
   });
-  function contextFor(quote: string) {
+  function contextFor(rawQuote: string) {
+    const quote = collapseSpace(rawQuote);
     const contains = locatedRows.filter(({ line }) => line.includes(quote));
     const exact = contains.filter(({ line }) => line === quote);
     // 한 자리의 독립된 값 줄은 상세 주소의 일부와 구별한다. 여러 직무 사이의 중복은 보수적으로 둔다.
@@ -129,13 +140,17 @@ export function locationRoleLookup(source: string, quotedWorkplaces: ReadonlySet
     const row = matches.length === 1 ? matches[0] : undefined;
     return {
       role: roles.size > 1 ? "ambiguous" : roles.values().next().value ?? "",
+      // 같은 주소 줄이 여러 직무에 반복되어도 그 줄을 명시한 직무는 모두 남긴다.
+      coveredRoles: matches.filter((item) => roles.size === 1 || item.line === quote)
+        .flatMap((item) => item.unit ? [item.role, roleKey(item.unit)] : [item.role]),
       sourceLine: row?.line ?? quote,
+      explicitTag: matches.length > 0 && matches.every((item) => item.explicitTag),
       inWorkplaceCell: Boolean(row?.workplaceCell && (row.workplaceCell.includes(quote) || quote.includes(row.workplaceCell))),
     };
   }
   /** 문장이 적힌 자리 모두. 같은 줄이 여러 모집단위에 똑같이 적혀 있으면 둘 이상이다 (고용형태 판정에서 쓴다). */
-  function rolesOf(quote: string): string[] {
-    return [...new Set(linesQuoting(locatedRows, quote).map(({ role }) => role))];
+  function rolesOf(rawQuote: string): string[] {
+    return [...new Set(linesQuoting(locatedRows, collapseSpace(rawQuote)).map(({ role }) => role))];
   }
-  return { namedRoles, contextFor, rolesOf };
+  return { namedRoles, contextFor, rolesOf, rowRoles: locatedRows.map((row) => row.role) };
 }

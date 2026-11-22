@@ -53,11 +53,11 @@ function ViewPicker({ selected, onChange }: { selected: View; onChange: (view: V
   );
 }
 
-function ResultConditions({ selected, availableConditions, judging, disabled, onSelect }: {
+function ResultConditions({ selected, availableConditions, judging, disabledFor, onSelect }: {
   selected: Condition;
   availableConditions: readonly (typeof conditions)[number][];
   judging: boolean;
-  disabled: boolean;
+  disabledFor: (condition: Condition) => boolean;
   onSelect: (condition: Condition) => void;
 }) {
   return (
@@ -65,7 +65,7 @@ function ResultConditions({ selected, availableConditions, judging, disabled, on
       <span aria-hidden="true">확인할 조건</span>
       {availableConditions.map((item) => (
         <button key={item.id} type="button" aria-pressed={selected === item.id}
-          disabled={disabled} onClick={() => onSelect(item.id)}>
+          disabled={disabledFor(item.id)} onClick={() => onSelect(item.id)}>
           {item.title}
         </button>
       ))}
@@ -279,7 +279,7 @@ export function PostingWorkspace() {
   const retryNotice = retryAt ? `요청 한도에 도달했어요. ${new Date(retryAt).toLocaleTimeString("ko-KR")}부터 다시 시도할 수 있어요.` : undefined;
   const [judged, setJudged] = useState<Judged | null>(null);
   // 현재 공고에서 확인한 결과만 보관한다. 회사 선택 전후는 공식 자료가 다르므로 따로 저장한다.
-  const resultCache = useRef(new Map<string, Judged>());
+  const [resultCache, setResultCache] = useState(() => new Map<string, Judged>());
   // 결과 화면에서 회사를 골라 다시 받지 못했을 때의 안내. 결과 화면은 지우지 않고 그 안에 보여 준다.
   const [resultIssue, setResultIssue] = useState<string>();
   const [scenario, setScenario] = useState<(typeof demoScenarios)[number] | null>(demoScenarios[0]);
@@ -308,7 +308,7 @@ export function PostingWorkspace() {
     dropPending();
     setView(next);
     setJudged(null);
-    resultCache.current.clear();
+    setResultCache(new Map());
     setResultIssue(undefined);
     setScenario(null);
     setIssues({});
@@ -385,7 +385,7 @@ export function PostingWorkspace() {
     if (inFlight.current) return;
     const cacheKey = input.condition + ":" + (input.companyId ?? "");
     if (from === "result") {
-      const previous = resultCache.current.get(cacheKey);
+      const previous = resultCache.get(cacheKey);
       if (previous) {
         showResult(previous);
         return;
@@ -417,9 +417,13 @@ export function PostingWorkspace() {
       setIssues({ submit: outcome.message });
       return;
     }
-    if (from === "form") resultCache.current.clear();
+
     const next = { ...outcome, input };
-    if (!outcome.notes.aiFailed) resultCache.current.set(cacheKey, next);
+    setResultCache((cached) => {
+      const results = from === "form" ? new Map<string, Judged>() : new Map(cached);
+      if (!outcome.notes.aiFailed) results.set(cacheKey, next);
+      return results;
+    });
     showResult(next);
   }
 
@@ -438,7 +442,7 @@ export function PostingWorkspace() {
     dropPending();
     setScenario(null);
     setJudged(null);
-    resultCache.current.clear();
+    setResultCache(new Map());
     setResultIssue(undefined);
     focusAfterRender(guided && step === 2 ? "condition-title" : "posting");
   }
@@ -496,7 +500,9 @@ export function PostingWorkspace() {
           </div>
           {result ? (
             <ResultConditions selected={result.condition} availableConditions={availableConditions}
-              judging={!scenario && judging} disabled={!scenario && (judging || Boolean(retryAt))}
+              judging={!scenario && judging}
+              disabledFor={(condition) => !scenario && (judging ||
+                (Boolean(retryAt) && !resultCache.has(condition + ":" + (judged?.input.companyId ?? ""))))}
               onSelect={selectCondition} />
           ) : <ViewPicker selected={view} onChange={changeView} />}
         </div>
