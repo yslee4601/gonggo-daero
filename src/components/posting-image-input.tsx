@@ -161,7 +161,7 @@ export function PostingImageInput({ label, fieldId, onScan, onApply, children }:
 
   return (
     <>
-      <div className="scan-composer" onPaste={paste}>
+      <div className="posting-image-composer" onPaste={paste}>
         {file && <ImageAttachment file={file} label={label} onRemove={remove} onApply={onApply} />}
         {children}
         <div className="scan-toolbar">

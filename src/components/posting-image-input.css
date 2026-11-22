@@ -1,4 +1,4 @@
-.scan-composer {
+.posting-image-composer {
   display: flex;
   flex-direction: column;
   gap: .6rem;
@@ -8,20 +8,16 @@
   border-radius: 1rem;
   background: #fbfcff;
 }
-.scan-composer:focus-within { outline: 2px solid var(--focus); outline-offset: 1px; }
-.scan-composer:has(> textarea[aria-invalid="true"]) { border-color: var(--error); }
-.posting-field .scan-composer > textarea {
+.posting-image-composer:focus-within { outline: 2px solid var(--focus); outline-offset: 1px; }
+.posting-image-composer:has(> textarea[aria-invalid="true"]) { border-color: var(--error); }
+.posting-field .posting-image-composer > textarea {
   width: 100%;
-  height: 5.5rem;
-  min-height: 0;
   padding: 0;
-  resize: none;
   border: 0;
   border-radius: 0;
   outline: 0;
   background: transparent;
 }
-.scan-composer:has(.scan-attachment) > textarea { height: 3.75rem; }
 .scan-toolbar { display: flex; justify-content: flex-start; align-items: center; min-height: 2.5rem; }
 .scan-add-wrap { position: relative; }
 .scan-add {
@@ -59,7 +55,7 @@
   font-weight: 600;
   pointer-events: none;
 }
-.scan-add:enabled:hover + .scan-tooltip,
+.scan-add-wrap:hover .scan-tooltip,
 .scan-add:focus-visible + .scan-tooltip { visibility: visible; }
 .scan-attachment { position: relative; width: 6.75rem; margin: .1rem 0; }
 .scan-thumbnail {
