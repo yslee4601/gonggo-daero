@@ -896,8 +896,15 @@ function severalDistrictsWritten(marks: LocationMark[]): string[] | undefined {
     const own = (mark.sigungu ?? "").split(/\s+/).filter(Boolean);
     if (own.length === 0) continue;
     const others: string[] = [];
-    const line = lineOf(mark);
-    for (const item of line.split(DISTRICT_SEPARATOR).slice(1)) {
+    const items = lineOf(mark).split(/(?<=[.!?])\s+/).flatMap((sentence) => {
+      const [first, ...rest] = sentence.split(DISTRICT_SEPARATOR);
+      if (!rest.length) return [];
+      // 나열의 첫 지명도 후보가 된다. 근무지 표지와 지점 표기를 빼고 구·군·시 이름으로 끝나는 항목만 받는다.
+      const head = first.trim().replace(/^(?:근무지(?:역)?|근무\s*장소|근무처)\s*[:：]\s*/, "")
+        .replace(/\s*(?:\([^()]*\)|\s(?:본사|지사|지점))$/, "").trim();
+      return /[구군시]$/.test(head) ? [head, ...rest] : rest;
+    });
+    for (const item of items) {
       const place = districtInItem(item);
       if (!place) continue;
       const { name, upper } = place;
