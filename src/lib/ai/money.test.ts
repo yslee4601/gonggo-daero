@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PayUnit } from "@/engine/pay";
-import { amountSpansIn, amountsIn, statesFixedPay, unitWritten, unitWrittenAt, weeklyHoursIn } from "./money";
+import { amountSpansIn, amountsIn, isProbationSpan, statesFixedPay, unitWritten, unitWrittenAt, weeklyHoursIn } from "./money";
 
 // 공고 문장은 모두 지어낸 것이다.
 
@@ -416,4 +416,14 @@ describe("급여 단위 — 금액 바로 뒤에 다른 단위가 붙어 있으�
   it("뒤에 단위가 붙지 않은 '사원 월 230만원, 대리 250만원'의 250만원은 전과 같이 월급이다", () => {
     expect(at("월급", "사원 월 230만원, 대리 250만원", 1)).toBe(true);
   });
+});
+
+it("정규직 전환 시의 급여는 앞 수습 금액의 기간을 이어받지 않는다", () => {
+  const text = "수습 월 250만원 + 정규직 전환 시 월 300만원";
+  const spans = amountSpansIn(text);
+  expect(spans.map((_, index) => isProbationSpan(text, spans, index))).toEqual([true, false]);
+});
+
+it("한 문장에 다른 직무의 확정 근무일과 한도가 섞이면 주 근무시간을 확정하지 않는다", () => {
+  expect(weeklyHoursIn("1일 8시간, 사무직 주 5일, 생산직 주 4일 이내")).toBeUndefined();
 });
