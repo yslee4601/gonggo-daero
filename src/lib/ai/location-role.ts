@@ -28,8 +28,9 @@ export function locationRoleLookup(source: string, quotedWorkplaces: ReadonlySet
     return next;
   }
   const lines = source.split(/\r?\n/).map((raw) => ({ raw, line: collapseSpace(raw) }));
-  const workplaceLines = new Set(quotedWorkplaces);
-  for (const quote of quotedWorkplaces) {
+  const workplaceLines = new Set([...quotedWorkplaces].map(collapseSpace));
+  for (const rawQuote of quotedWorkplaces) {
+    const quote = collapseSpace(rawQuote);
     const matches = lines.filter(({ line }) => line.includes(quote));
     for (const { line } of matches) {
       if (matches.length === 1 || STATES_WORKPLACE.test(line)) workplaceLines.add(line);
@@ -104,7 +105,8 @@ export function locationRoleLookup(source: string, quotedWorkplaces: ReadonlySet
     if (separateTag && row.workplace) namedRoles.add(role);
     return { ...row, role };
   });
-  function contextFor(quote: string) {
+  function contextFor(rawQuote: string) {
+    const quote = collapseSpace(rawQuote);
     const contains = locatedRows.filter(({ line }) => line.includes(quote));
     const exact = contains.filter(({ line }) => line === quote);
     // 한 자리의 독립된 값 줄은 상세 주소의 일부와 구별한다. 여러 직무 사이의 중복은 보수적으로 둔다.
@@ -123,5 +125,11 @@ export function locationRoleLookup(source: string, quotedWorkplaces: ReadonlySet
       inWorkplaceCell: Boolean(row?.workplaceCell && (row.workplaceCell.includes(quote) || quote.includes(row.workplaceCell))),
     };
   }
-  return { namedRoles, contextFor };
+  const rolesByLine = new Map<string, Set<string>>();
+  for (const { line, role } of locatedRows) {
+    const roles = rolesByLine.get(line) ?? new Set<string>();
+    roles.add(role);
+    rolesByLine.set(line, roles);
+  }
+  return { namedRoles, contextFor, rolesByLine };
 }

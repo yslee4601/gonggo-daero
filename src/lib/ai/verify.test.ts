@@ -56,17 +56,14 @@ describe("원문 일치 검사 — 신입 지원 가능", () => {
     expect(dropped[0].reason).toBe("not-in-posting");
   });
 
-  it("띄어쓰기와 줄바꿈만 다르면 같은 문장으로 본다", () => {
-    const { marks } = verifyEntry(
-      [
-        { source: "posting", where: "지원자격", text: "  지원자격:   경력 3년\t이상 ", value: "경력만" },
-        { source: "posting", where: "제목", text: "(신입)\n지원자격:", value: "신입가능" },
-      ],
-      TEXTS,
-      AS_OF,
-    );
-
-    expect(marks.map((mark) => mark.text)).toEqual(["지원자격: 경력 3년 이상", "(신입) 지원자격:"]);
+  it("AI가 합친 줄이나 바꾼 공백은 버리고 원문의 줄바꿈과 탭은 근거에 그대로 남긴다", () => {
+    const original = "지원자격:\n경력 3년\t이상";
+    const candidates = [original, "지원자격: 경력 3년 이상", "지원자격:\n경력 3년 이상"].map((text) => (
+      { source: "posting", where: "지원자격", text, value: "경력만" }
+    ));
+    const { marks, dropped } = verifyEntry(candidates, { posting: original }, AS_OF);
+    expect(marks.map((mark) => mark.text)).toEqual([original]);
+    expect(dropped.map((item) => item.reason)).toEqual(["not-in-posting", "not-in-posting"]);
   });
 
   it("띄어쓰기를 없애면 다른 문장으로 본다", () => {

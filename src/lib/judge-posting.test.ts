@@ -1532,6 +1532,20 @@ describe("공고 판정 — 보수", () => {
     if (code === "NOT_COMPARABLE") expect(verdict.evidence.some((e) => e.text === "주 40시간")).toBe(false);
   });
 
+  it.each([
+    ["급여: 월 250만원 (주 40시간)", "", "CONFIRMED"],
+    ["급여: 월 250만원", "근무시간: 주 40시간", "CONFIRMED"],
+    ["급여: 월 250만원", "", "NOT_COMPARABLE"],
+  ])("모든 모집분야에 같은 급여가 반복되면 해당 분야 전체의 시간을 대조한다 (%s, %s)", async (salary, secondHours, code) => {
+    const hours = "근무시간: 주 40시간";
+    const combined = salary.includes("주 40시간");
+    const posting = ["모집분야: 영업", salary, combined ? "" : hours, "모집분야: 개발", salary, secondHours].filter(Boolean).join("\n");
+    const ask = fakeAsk([pay("급여", salary, "월급", 2_500_000, combined ? 40 : 0),
+      ...(combined ? [] : [pay("근무시간", hours, "", 0, 40)])]);
+    const { verdict } = await judgePosting({ posting, condition: "pay", asOf: AS_OF }, { ask });
+    expect(verdict.code).toBe(code);
+  });
+
   it("같은 줄에 두 직무가 있어도 경비직 시간을 개발직 급여에 쓰지 않는다", async () => {
     const posting = "개발직 월 225만원, 경비직 주 40시간";
     const ask = fakeAsk([pay("급여", posting, "월급", 2_250_000, 40)]);

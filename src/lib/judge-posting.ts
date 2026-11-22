@@ -255,7 +255,8 @@ function bracketUnitLookup(source: string, pay = false): (quote: string) => stri
     }
     return { line, unit };
   });
-  return (quote) => {
+  return (rawQuote) => {
+    const quote = collapseSpace(rawQuote);
     return [...new Set(rows.filter((row) => row.line.includes(quote))
       .map((row) => row.unit ? `role:${JSON.stringify(row.unit)}` : ""))];
   };
@@ -270,18 +271,20 @@ function withPayRoles(marks: PayMark[], texts: SourceTexts): PayMark[] {
     const fields = locationRoleLookup(text, new Set());
     const brackets = bracketUnitLookup(text, true);
     for (const mark of marks.filter((item) => item.sourceName === SOURCE_NAMES[source])) {
-      const matching = lines.filter((line) => line.includes(mark.text));
+      const quote = collapseSpace(mark.text);
+      const matching = [...new Set(lines.filter((line) => line.includes(quote)))];
       const roles = new Set(matching.flatMap((line) => {
         const inline = [...line.matchAll(/(?:^|[\s,;|/·])([가-힣A-Za-z0-9]+(?:직|팀|부문|분야))\s*[:：]?\s+(?=근무|주\s*\d|급여|보수|월|연봉|시급|일급)/g)];
-        if (inline.length) return inline.map((match) => `role:${JSON.stringify(match[1])}`);
-        const role = fields.contextFor(line).role;
-        return role ? [role] : brackets(line);
+        if (inline.length > 1) return ["ambiguous"];
+        if (inline.length) return [`role:${JSON.stringify(inline[0][1])}`];
+        const roles = fields.rolesByLine.get(line);
+        return [...(roles ?? [])].flatMap((role) => role ? [role] : brackets(line));
       }));
-      const [only] = roles;
-      const workRole = roles.size > 1 || only === "ambiguous" ? null : only || undefined;
+      const uncertain = !matching.length || roles.has("ambiguous") || (roles.has("") && roles.size > 1);
+      const workRoles = uncertain ? null : roles.has("") || !roles.size ? undefined : [...roles];
       const commonHours = matching.length > 0 && matching.every((line) =>
         /^(?:\[공통\]|(?:전\s*직무|모든\s*직무|전사|전체)\s*공통|공통)\s*[:：]?\s*(?:주\s*\d|근무시간|근무조건)/.test(line));
-      scoped.push({ ...mark, workRole, commonHours });
+      scoped.push({ ...mark, workRoles, commonHours });
     }
   }
   return scoped;

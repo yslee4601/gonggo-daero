@@ -8,8 +8,8 @@ export type PayUnit = "시급" | "일급" | "월급" | "연봉";
 
 /** 공고에서 뽑은 보수 문장 하나. 금액과 시간은 코드가 문장에서 읽어 확인한 값만 들어 있다. */
 export interface PayMark extends PostingMark {
-  /** 원문에서 확인한 모집단위. 여러 단위에 걸쳐 어느 쪽인지 모르면 null이다. */
-  workRole?: string | null;
+  /** 원문에서 확인한 모집단위. 동일 문장이 여러 직무에 있으면 모두 담고, 급여와 직무의 연결이 모호하면 null이다. */
+  workRoles?: string[] | null;
   commonHours?: boolean;
   /** 원. 코드가 문장에서 읽어 확인한 금액. 금액이 없는 문장('회사 내규')은 없다 */
   amount?: number;
@@ -181,17 +181,22 @@ function merged(kept: Paid, mark: Paid): Paid {
 
 /** 같은 공고의 직무·공통 조건에서 확인한 시간만 사용한다. */
 function hoursFor(pay: Paid, marks: PayMark[]): PayMark[] {
-  return marks.filter((hour) => {
+  const candidates = marks.filter((hour) => {
     if (hour.weeklyHours === undefined) return false;
     if (hour.commonHours) return true;
-    if (hour.workRole === null || pay.workRole === null) return false;
-    if (hour.sourceName === pay.sourceName && hour.text === pay.text) return true;
-    if (pay.workRole || hour.workRole) return Boolean(pay.workRole && pay.workRole === hour.workRole);
+    if (hour.workRoles === null || pay.workRoles === null) return false;
+    if (pay.workRoles || hour.workRoles) return pay.workRoles?.some((role) => hour.workRoles?.includes(role));
     if (hour.sourceName === pay.sourceName) return true;
-    // 두 게시본이 같은 단위·겹치는 보통 급여를 명시했으면 그 급여를 비교할 때 시간을 함께 볼 수 있다.
-    return marks.some((other) => other.sourceName === hour.sourceName && other.workRole === undefined &&
+    // 두 게시본이 같은 단위·겹치는 보통 급여를 명시한 경우.
+    return marks.some((other) => other.sourceName === hour.sourceName && other.workRoles === undefined &&
       hasAmount(other) && !other.probation && !pay.probation && other.unit === pay.unit && overlaps(pay, other));
   });
+  // 직무가 여러 곳이면 모든 직무에 시간이 있어야 한다. 서로 다른 시간이 함께 있으면 호출부가 ③으로 둔다.
+  if (pay.workRoles && !candidates.some((hour) => hour.commonHours)) {
+    const covered = new Set(candidates.flatMap((hour) => hour.workRoles ?? []));
+    if (!pay.workRoles.every((role) => covered.has(role))) return [];
+  }
+  return candidates;
 }
 
 /** 두 번째 게시본에서 뽑은 문장인지 (verify.ts가 where 앞에 '두 번째 게시본'을 붙인다) */
@@ -255,7 +260,8 @@ export function judgePay(marks: PayMark[], facts: CompanyFact[], asOf: string): 
   // 두 게시본이 같은 단위로 겹치지 않는 보통 금액을 적었으면 불일치
   const [base, comparison] = sources;
   const shared = base.ordinary.flatMap((a) => (comparison?.ordinary ?? [])
-    .filter((b) => a.unit === b.unit && !(a.workRole && b.workRole && a.workRole !== b.workRole))
+    .filter((b) => a.unit === b.unit && a.workRoles !== null && b.workRoles !== null &&
+      (!a.workRoles || !b.workRoles || a.workRoles.some((role) => b.workRoles?.includes(role))))
     .map((b) => ({ a, b })));
   const conflict = shared.find(({ a, b }) => !overlaps(a, b));
   if (conflict) {

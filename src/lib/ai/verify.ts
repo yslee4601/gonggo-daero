@@ -264,6 +264,7 @@ function optionalString(value: unknown): string | undefined | null {
 }
 
 interface Checked {
+  quote: string;
   item: Record<string, unknown>;
   source: CandidateSource;
   where: string;
@@ -281,7 +282,8 @@ function checkCommon(
     dropped.push({ text: typeof raw === "string" ? raw : "", reason: "bad-shape" });
     return null;
   }
-  const text = collapseSpace(raw.text);
+  const quote = raw.text.trim();
+  const text = collapseSpace(quote);
   if (
     typeof raw.source !== "string" ||
     !SOURCES.includes(raw.source) ||
@@ -296,18 +298,17 @@ function checkCommon(
     return null;
   }
   const source = raw.source as CandidateSource;
-  const haystack = collapseSpace(texts[source] ?? "");
-  if (!haystack.includes(text)) {
+  if (!(texts[source] ?? "").includes(quote)) {
     dropped.push({ text, reason: "not-in-posting" });
     return null;
   }
-  return { item: raw, source, where: raw.where, text };
+  return { item: raw, source, where: raw.where, text, quote };
 }
 
 function markBase(checked: Checked, asOf: string) {
   return {
     where: checked.source === "comparison" ? `두 번째 게시본 ${checked.where}` : checked.where,
-    text: checked.text,
+    text: checked.quote,
     sourceName: SOURCE_NAMES[checked.source],
     asOf,
   };
