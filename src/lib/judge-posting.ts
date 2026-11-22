@@ -908,11 +908,16 @@ function severalDistrictsWritten(marks: LocationMark[]): string[] | undefined {
       const place = districtInItem(item);
       if (!place) continue;
       const { name, upper } = place;
-      const differs = !own.includes(name) || upper.some((word) => normalizeSido(word) === undefined && !own.includes(word));
-      if (!differs || normalizeSido(name) !== undefined) continue;
-      if (!others.includes(name)) others.push(name);
+      if (normalizeSido(name) !== undefined) continue;
+      const city = upper.find((word) => CITY_NAMES.has(word) && normalizeSido(word) === undefined);
+      const ownCity = own.find((word) => CITY_NAMES.has(word));
+      // AI가 구만 옮겼을 때 원문의 상위 시는 같은 주소를 자세히 적은 것이다.
+      const otherCity = city && ownCity && city !== ownCity;
+      if (own.includes(name) && !otherCity) continue;
+      const shown = otherCity && own.includes(name) ? city + " " + name : name;
+      if (!others.includes(shown)) others.push(shown);
     }
-    if (others.length > 0) return [own[own.length - 1], ...others.filter((name) => name !== own[own.length - 1])];
+    if (others.length) return [own[own.length - 1], ...others];
   }
   return undefined;
 }
