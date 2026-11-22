@@ -246,7 +246,7 @@ function bracketUnitRows(source: string, pay = false) {
       if (ROLE_LABEL.test(name)) {
         unit = rest;
         nameOnNextLine = rest === "";
-      } else if (!SECTION_LABEL.test(name) && (!pay || !rest || /^(?:주\s*\d|근무시간|급여|보수|기본급|월|연봉|시급|일급)/.test(rest))) {
+      } else if (!SECTION_LABEL.test(name)) {
         unit = collapseSpace(heading[1]);
       }
     } else if (pay && (ROLE_LABEL.test(line.split(/[:：]/, 1)[0].trim()) ||
