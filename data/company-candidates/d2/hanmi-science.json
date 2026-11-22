@@ -13,7 +13,7 @@
   },
   "facts": [
     {
-      "key": "hq_address",
+      "key": "site_address",
       "value": "서울특별시 송파구 위례성대로 14",
       "level": "official",
       "sourceName": "한미사이언스 찾아오시는길 · 한미사이언스 본사 (회사 길 안내)",

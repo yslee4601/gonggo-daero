@@ -13,7 +13,7 @@
   },
   "facts": [
     {
-      "key": "hq_address",
+      "key": "site_address",
       "value": "전남 여수시 여수산단로 1384",
       "level": "official",
       "sourceName": "남해화학 사업장소개 · 본사 및 여수공장",
