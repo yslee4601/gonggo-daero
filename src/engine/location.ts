@@ -182,14 +182,25 @@ function isCoveredBy(other: Region, primary: Region): boolean {
 function writtenTogether(place: Stated, hq: Stated): boolean {
   const same = (key: "where" | "text" | "sourceName" | "sourceUrl" | "asOf") => place.mark[key] === hq.mark[key];
   if (!same("where") || !same("text") || !same("sourceName") || !same("sourceUrl") || !same("asOf")) return false;
-  const last = place.label.split(" ").pop() ?? "";
-  if (last === "") return false;
+  // 원문의 ‘서울특별시’, ‘수원특례시’ 등도 비교할 때만 표시명과 같은 단위로 맞춘다.
+  const units = (name: string) => name.trim().split(/\s+/).flatMap(splitUnits).map((word) => normalizeSido(word) ?? word);
+  const expected = units(place.label);
   const text = place.mark.text;
-  const at = text.indexOf(last);
-  if (at === -1) return false;
-  const after = text.slice(at + last.length);
-  const inParens = /본사\s*[(（][^()（）]*$/.test(text.slice(0, at));
-  return /^\s*본사/.test(after) || inParens;
+  if (/또는|혹은|아니면/.test(text)) return false;
+  for (const match of text.matchAll(/본사/g)) {
+    // '서울 강남구 / 상세 근무지: 서울 강남구 본사'에서는 뒤쪽 근무지 전체가 일치한다.
+    const before = text.slice(0, match.index).split(/[^가-힣 \t]+/).at(-1) ?? "";
+    const ending = units(before).slice(-expected.length);
+    if (ending.length === expected.length && ending.every((word, i) => word === expected[i])) return true;
+
+    // 괄호 속에 지역이 단순히 언급된 경우와 실제 주소를 구분한다.
+    const address = /^\s*[(（]([^()（）]+)[)）]/.exec(text.slice(match.index + match[0].length))?.[1].trim();
+    if (address && canReadRegion(undefined, address)) {
+      const written = regionOf(undefined, address);
+      if ((["sido", "city", "cityWord", "gu"] as const).every((key) => !place.region[key] || place.region[key] === written[key])) return true;
+    }
+  }
+  return false;
 }
 
 /** "제목은 화성시, 근무지는 분당구로 되어 있는데, 실제로 일하는 곳은 어디인가요?" */
