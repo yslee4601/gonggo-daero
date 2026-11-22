@@ -959,6 +959,7 @@ const NOT_A_DISTRICT = new Set([
   "해군", "공군", "육군", "국군", "장군",
   // 공고에 흔한 말 (11-22에 '근무지: 서울 강남구, 직군: 개발'이 '강남구, 직군'으로 읽히는 것을 찾았다)
   "청구", "추구", "탐구", "촉구", "강구", "직군", "직무군", "직종군", "제품군", "상품군", "고객군", "사업군", "산업군", "후보군", "대상군",
+  "환자군", "대조군", "실험군", "위험군", "고위험군", "저위험군", "질환군", "취약군", "연령군", "직업군",
 ]);
 
 /**
@@ -1035,10 +1036,12 @@ function severalDistrictsWritten(marks: LocationMark[]): string[] | undefined {
       const head = first.trim().replace(/\s*(?:\([^()]*\)|\s(?:본사|지사|지점))$/, "").trim();
       if (!/[구군시]$/.test(head)) return rest;
       // 처음부터 읽어 지명이 나오지 않으면 끝에서부터 읽는다 ('근무지는 송파구 또는 …', '합격자는 송파구와 …').
-      // '또는'·'와'처럼 같은 자리의 것을 잇는 말 앞에서만 그렇게 한다. 쉼표나 빗금 앞의 지명은 다른 칸의 것일 수 있다
-      // ('면접 장소는 서울 송파구, 근무지는 서울 강남구입니다').
+      // 두 가지가 모두 맞을 때만 그렇게 한다.
+      // - '또는'·'와'처럼 같은 자리의 것을 잇는 말 앞이다. 쉼표나 빗금 앞의 지명은 다른 칸의 것일 수 있다
+      //   ('면접 장소는 서울 송파구, 근무지는 서울 강남구입니다').
+      // - 나열의 짝(바로 뒤 항목)도 지명으로 읽힌다. '고위험군 및 취약계층', '서울 송파구 또는 온라인으로'는 지명의 나열이 아니다.
       const joined = JOINS_ALTERNATIVES.test(DISTRICT_SEPARATOR.exec(listed)?.[0] ?? "");
-      const atEnd = !districtInItem(head) && joined ? districtAtEnd(head) : undefined;
+      const atEnd = !districtInItem(head) && joined && districtInItem(rest[0]) ? districtAtEnd(head) : undefined;
       return [atEnd ?? head, ...rest];
     });
     for (const item of items) {
