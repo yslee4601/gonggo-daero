@@ -345,12 +345,14 @@ function bracketUnitLookup(
     (heading, at) => heading !== undefined && at > firstRoleLine && isCandidate(heading),
   );
   let table: { roleColumns: number[]; columns: number } | undefined; // 읽고 있는 표
+  // 칸 이름에 붙은 괄호 설명을 뗀다 ('지원자격(필수)' → '지원자격')
+  const withoutNote = (name: string) => name.replace(/[(（][^()（）]*[)）]/g, "");
   // 칸이 둘인 줄 바로 아래가 칸 이름·값 줄인가 ('지원자격 | 신입 지원 가능'). 줄 긋는 행('| --- | --- |')은 건너뛴다.
   // 첫 칸이 잘 알려진 칸 이름일 때만 그렇게 본다. '경력'·'신입'은 표에서 자리를 나누는 이름이기도 해서 넣지 않는다.
   const fieldLineBelow = (index: number) => {
     const below = lines.slice(index + 1).find(({ line }) => !/^[|:\s-]+$/.test(line));
     const cells = (below?.raw ?? "").trim().replace(/^\||\|$/g, "").split(/\||\t/).map(collapseSpace);
-    return cells.length === 2 && isSectionLabel(cells[0].replace(/\s/g, ""));
+    return cells.length === 2 && isSectionLabel(withoutNote(cells[0].replace(/\s/g, "")));
   };
   const unitNow = () => {
     // '[모집분야] 영업' 안을 다시 '[신입]', '[경력]'으로 나눈 글도 있다. 걸려 있는 이름을 모두 열쇠에 넣는다.
@@ -367,7 +369,7 @@ function bracketUnitLookup(
     const cells = raw.trim().replace(/^\||\|$/g, "").split(/\||\t/).map(collapseSpace);
     if (line !== "" && cells.length > 1) {
       // 머리 칸에 붙은 괄호 설명은 떼고 본다 ('지원자격(필수)', '고용형태 (계약기간)', '모집분야(직무)').
-      const names = cells.map((cell) => cell.replace(/\s/g, "").replace(/[(（][^()（）]*[)）]/g, ""));
+      const names = cells.map((cell) => withoutNote(cell.replace(/\s/g, "")));
       // 모집단위를 알리는 열이 둘 이상이면('모집분야 | 직무 | 고용형태') 그 값을 모두 열쇠에 넣는다.
       // 첫 열만 보면 '영업 | 내근'과 '영업 | 외근'이 한 자리가 되어 틀린 ②가 난다 (CodeRabbit).
       const roleColumns = names.flatMap((name, at) => (ROLE_LABEL.test(name) ? [at] : []));
