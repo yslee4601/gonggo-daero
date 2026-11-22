@@ -6,6 +6,7 @@ import * as api from "@/lib/judge-api";
 import { PostingWorkspace } from "./posting-workspace";
 
 const candidate = { id: "pha", name: "피에이치에이" };
+const other = { id: "second", name: "다른 후보", detail: "대구 · 자동차부품" };
 const sampleTitle = "피에이치에이 · 레이더 S/W개발";
 let root: Root;
 let host: HTMLDivElement;
@@ -19,9 +20,9 @@ function mockJudgement(input: api.JudgeDraft): Promise<api.JudgeOutcome> {
     },
     notes: {
       masked: { name: 0, phone: 0, email: 0 }, discarded: 0, aiFailed: false, tooLong: false,
-      company: input.companyId === candidate.id
-        ? { status: "matched", ...candidate, by: "chosen" }
-        : { status: "candidates", candidates: [candidate] },
+      company: input.companyId
+        ? { status: "matched", ...(input.companyId === candidate.id ? candidate : other), by: "chosen" }
+        : { status: "candidates", candidates: [candidate, other] },
     },
   });
 }
@@ -60,6 +61,32 @@ describe("입력 화면으로 돌아온 뒤 회사 선택", () => {
     vi.unstubAllGlobals();
   });
 
+  it("입력에서 선택한 회사와 후보를 확인하고 다음 판정에 쓸 회사를 바꾼다", async () => {
+    await click("입력 화면으로");
+    const picker = host.querySelector<HTMLDetailsElement>(".draft-company")!;
+    expect(picker.querySelector("summary")?.textContent).toContain(`선택한 회사 · ${candidate.name}`);
+    const calls = vi.mocked(api.requestJudgement).mock.calls.length;
+    await act(() => picker.querySelector("summary")!.click());
+    await click(other.name + other.detail);
+    expect(picker.querySelector("summary")?.textContent).toContain(other.name);
+    expect(picker.open).toBe(false);
+    expect(api.requestJudgement).toHaveBeenCalledTimes(calls);
+
+    await click("판정 보기");
+    expect(vi.mocked(api.requestJudgement).mock.lastCall![0].companyId).toBe(other.id);
+    await click("입력 화면으로");
+    expect(host.querySelector(".draft-company summary")?.textContent).toContain(other.name);
+  });
+
+  it("입력에서 선택을 풀고 회사 없이 판정할 수 있다", async () => {
+    await click("입력 화면으로");
+    await act(() => host.querySelector<HTMLElement>(".draft-company summary")!.click());
+    await click("회사 선택 없이 진행");
+    expect(host.querySelector(".draft-company summary")?.textContent).toContain("선택한 회사 · 없음");
+    await click("판정 보기");
+    expect(vi.mocked(api.requestJudgement).mock.lastCall![0].companyId).toBeUndefined();
+  });
+
   it("같은 공고를 다시 제출할 때 선택한 회사로 판정한다", async () => {
     await click("입력 화면으로");
     await click("판정 보기");
@@ -70,6 +97,7 @@ describe("입력 화면으로 돌아온 뒤 회사 선택", () => {
   it("같은 예시를 다시 불러와도 회사 선택을 유지한다", async () => {
     await click("입력 화면으로");
     await selectSample(sampleTitle);
+    expect(host.querySelector(".draft-company summary")?.textContent).toContain(candidate.name);
     await click("판정 보기");
     expect(vi.mocked(api.requestJudgement).mock.lastCall![0].companyId).toBe(candidate.id);
   });
@@ -78,6 +106,7 @@ describe("입력 화면으로 돌아온 뒤 회사 선택", () => {
     await click("입력 화면으로");
     const employment = host.querySelector<HTMLInputElement>("#condition-employment")!;
     await act(() => employment.click());
+    expect(host.querySelector(".draft-company summary")?.textContent).toContain(candidate.name);
     await click("판정 보기");
     expect(api.requestJudgement).toHaveBeenLastCalledWith(expect.objectContaining({
       condition: "employment", companyId: candidate.id,
@@ -94,6 +123,7 @@ describe("입력 화면으로 돌아온 뒤 회사 선택", () => {
       setValue.call(field, "수정한 공고 본문");
       field.dispatchEvent(new Event("input", { bubbles: true }));
     });
+    expect(host.querySelector(".draft-company")).toBeNull();
     await click("판정 보기");
     const input = vi.mocked(api.requestJudgement).mock.lastCall![0];
     expect(input[id === "posting" ? "posting" : "comparison"]).toBe("수정한 공고 본문");
@@ -103,6 +133,7 @@ describe("입력 화면으로 돌아온 뒤 회사 선택", () => {
   it("다른 예시를 불러오면 앞 공고의 회사를 보내지 않는다", async () => {
     await click("입력 화면으로");
     await selectSample("태준제약 · 임상팀");
+    expect(host.querySelector(".draft-company")).toBeNull();
     await click("판정 보기");
     expect(vi.mocked(api.requestJudgement).mock.lastCall![0].companyId).toBeUndefined();
   });
