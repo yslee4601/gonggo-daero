@@ -4193,6 +4193,28 @@ describe("공고 판정 — 신입 조건의 모집단위 (11-22에 정함. 기�
     expect(verdict.code).toBe("NO_EVIDENCE");
   });
 
+  it("두 게시본이 같은 영업 자리를 칸 이름과 대괄호로 각각 적어도 그 자리의 충돌은 ②다", async () => {
+    const allow = "지원자격: 신입 지원 가능";
+    const required = "지원자격: 경력 3년 이상";
+    const { verdict } = await judgePosting({
+      posting: ["직원 모집", "모집분야: 영업", allow, "모집분야: 기획", "지원자격: 학력 무관"].join("\n"),
+      comparison: ["직원 모집", "[영업]", required].join("\n"),
+      condition: "entry", asOf: AS_OF,
+    }, { ask: fakeAsk([entry("지원자격", allow, "신입가능"), entry("지원자격", required, "경력만", "comparison")]) });
+    expect(verdict.code).toBe("CONFLICT");
+    expect(verdict.evidence.map((item) => item.text)).toEqual([allow, required]);
+  });
+
+  it("신입과 경력을 별도 모집단위로 표시한 공고는 어느 자리에 지원할지 묻는다", async () => {
+    const allow = "지원자격: 신입 지원 가능";
+    const required = "지원자격: 경력 2년 이상";
+    const result = await judgeEntryOf(["직원 모집", "[신입]", allow, "[경력]", required], [
+      entry("지원자격", allow, "신입가능"), entry("지원자격", required, "경력만"),
+    ]);
+    expect(result.code).toBe("NO_EVIDENCE");
+    expect(result.questions).toEqual([UNITS_QUESTION]);
+  });
+
   it.each(["신입/경력", "경력·신입", "신입 또는 경력", "신입 및 경력", "신입+경력", "신입, 경력"])("공통 채용구분 %s는 직무별 지원자격과 함께 적을 수 있다", async (category) => {
     const roles = ["모집분야: 영업", "지원자격: 신입 지원 가능", "모집분야: 연구", "지원자격: 관련 경력 3년 이상"];
     const overview = ["[공통사항]", `채용구분: ${category}`];
