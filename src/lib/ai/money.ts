@@ -154,9 +154,9 @@ const EXTRA_WORK = String.raw`(?:연장|시간외|야간|휴일|초과\s*근무|
  * '포괄임금', '고정 연장수당 포함', '고정OT 포함', '고정 초과근무수당 포함', '연장·야간수당 포함',
  * '시간외수당 포함', '제수당 포함', '각종 수당 포함'. '포함' 앞에 괄호 설명이 붙어도 된다 ('연장수당(월 20시간) 포함').
  * '식대 별도', '상여금 별도', '연장수당 미포함'은 아니다.
- * 포괄임금제를 쓰지 않는다는 말('포괄임금제 미적용', '포괄임금제 아님', '비포괄임금제', '포괄임금제 폐지')도 아니다.
+ * 포괄임금제를 쓰지 않는다는 말('포괄임금제 미적용', '포괄임금제 아님', '비포괄임금제', '포괄임금제 폐지', '포괄임금제를 운영하지 않습니다')도 아니다.
  */
-const NO_INCLUSIVE_WAGE = String.raw`(?!(?:제도|제)?\s*(?:[은는이가를을]\s*)?(?:미\s*적용|비\s*적용|적용\s*(?:안|하지)|아님|아닙니다|아니|없음|없습니다|폐지|미\s*운영))`;
+const NO_INCLUSIVE_WAGE = String.raw`(?!(?:제도|제)?\s*(?:[은는이가를을]\s*)?(?:미\s*적용|비\s*적용|적용\s*(?:안|하지)|운영\s*(?:안|하지)|아님|아닙니다|아니|없음|없습니다|폐지|미\s*운영))`;
 const FIXED_PAY = new RegExp(
   String.raw`(?<!비\s?)포괄\s*임금${NO_INCLUSIVE_WAGE}|(?:(?:고정\s*)?(?:${EXTRA_WORK}(?:\s*[·ㆍ,/및]\s*${EXTRA_WORK})*\s*수당|OT|오티)|(?<![가-힣])제\s*수당|각종\s*수당)\s*(?:\([^)]*\)\s*)?포함(?!\s*(?:하지\s*(?:않|아니)|하지는\s*않|되(?:어\s*있)?지\s*(?:않|아니)|하지\s*못|안\s*(?:됨|되|함|한)|아님))`,
   "i",
@@ -245,6 +245,8 @@ const UNIT_AFTER: Record<PayUnit, RegExp> = {
 };
 
 const ALL_UNITS = Object.keys(UNIT_WORDS) as PayUnit[];
+/** 금액 바로 뒤 괄호 안에 적은 요일 목록 ('(월·수·금 근무)', '(월, 수, 금)', '(일·월 휴무)'). '(월)', '(일급)'은 아니다. */
+const WEEKDAYS_AFTER = /^\s*\(\s*[월화수목금토일]\s*[·ㆍ,/~-]\s*[월화수목금토일](?![가-힣])/;
 
 /** index번째 조각 바로 앞 토막: 앞 조각의 끝(그 조각 뒤에 붙인 단위는 빼고), 없으면 문장 처음부터 이 조각의 첫 글자까지 */
 function stretchBefore(text: string, spans: readonly AmountSpan[], index: number): string {
@@ -267,10 +269,13 @@ function stretchBefore(text: string, spans: readonly AmountSpan[], index: number
  */
 export function unitWrittenAt(unit: PayUnit, text: string, spans: readonly AmountSpan[], index: number): boolean {
   const after = text.slice(spans[index].end);
-  if (UNIT_AFTER[unit].test(after)) return true;
-  // 이 금액 바로 뒤에 다른 단위가 붙어 있으면 그것이 이 금액의 단위다. 앞 금액의 단위를 잇지 않는다
-  // ('연봉 3,000만원, 250만원/월'의 250만원을 AI가 연봉이라고 답해도 받지 않는다).
-  if (ALL_UNITS.some((other) => other !== unit && UNIT_AFTER[other].test(after))) return false;
+  // 금액 바로 뒤 괄호 안의 요일 목록('(월·수·금 근무)', '(일·월 휴무)')은 단위 말이 아니다. 뒤에 붙은 단위로 읽지 않는다.
+  if (!WEEKDAYS_AFTER.test(after)) {
+    if (UNIT_AFTER[unit].test(after)) return true;
+    // 이 금액 바로 뒤에 다른 단위가 붙어 있으면 그것이 이 금액의 단위다. 앞 금액의 단위를 잇지 않는다
+    // ('연봉 3,000만원, 250만원/월'의 250만원을 AI가 연봉이라고 답해도 받지 않는다).
+    if (ALL_UNITS.some((other) => other !== unit && UNIT_AFTER[other].test(after))) return false;
+  }
   for (let at = index; at >= 0; at -= 1) {
     const before = stretchBefore(text, spans, at);
     if (UNIT_WORDS[unit].test(before)) return true;
