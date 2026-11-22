@@ -6,7 +6,7 @@ import { PostingWorkspace } from "./posting-workspace";
 
 class FakeWorker {
   static last: FakeWorker;
-  onmessage?: (event: { data: { type: string; text?: string } }) => void;
+  onmessage?: (event: { data: { type: string; text?: string; review?: string } }) => void;
   postMessage = vi.fn();
   terminate = vi.fn();
   constructor() { FakeWorker.last = this; }
@@ -124,6 +124,29 @@ describe("공고 이미지 입력", () => {
     expect(host.querySelector<HTMLTextAreaElement>("dialog textarea")?.value).toBe("경력 3년");
     await act(() => button("기준 공고에 추가").click());
     expect(field.value).toBe("경력 3년");
+  });
+
+  it("두 판독에서 숫자가 다르면 해당 장에 원본 대조를 안내하고 고친 숫자만 반영한다", async () => {
+    const field = host.querySelector<HTMLTextAreaElement>("#posting")!;
+    await paste(field, png);
+    const worker = await imageLoaded();
+    await act(() => worker.onmessage?.({ data: { type: "done", text: "급여 30%", review: "numbers" } }));
+    await act(() => named("기준 공고 이미지 확인").click());
+    expect(host.querySelector('dialog [role="status"]')?.textContent).toContain("숫자가 다르게");
+    expect(field.value).toBe("");
+    await input(host.querySelector("dialog textarea")!, "급여 90%");
+    await act(() => button("기준 공고에 추가").click());
+    expect(field.value).toBe("급여 90%");
+  });
+
+  it("확대 판독이 실패해도 첫 판독 결과를 원본과 대조할 수 있다", async () => {
+    await paste(host.querySelector<HTMLTextAreaElement>("#posting")!, png);
+    const worker = await imageLoaded();
+    await act(() => worker.onmessage?.({ data: { type: "first-pass", text: "계약직 6개월" } }));
+    await act(() => worker.onmessage?.({ data: { type: "error" } }));
+    await act(() => named("기준 공고 이미지 확인").click());
+    expect(host.querySelector<HTMLTextAreaElement>("dialog textarea")?.value).toBe("계약직 6개월");
+    expect(host.querySelector('dialog [role="status"]')?.textContent).toContain("한 번 읽은 글");
   });
 
   it("인식에 실패해도 원본을 보며 직접 고쳐 넣을 수 있다", async () => {

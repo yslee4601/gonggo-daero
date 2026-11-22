@@ -14,6 +14,7 @@ type Page = {
   scanned: boolean;
   applied: boolean;
   notice?: string;
+  review?: string;
 };
 
 export function PostingImageInput({ label, fieldId, onScan, onApply, children }: {
@@ -48,18 +49,23 @@ export function PostingImageInput({ label, fieldId, onScan, onApply, children }:
     const image = dialog.current!.querySelector<HTMLImageElement>(`[data-page-preview="${pageId}"]`)!;
     let worker: Worker | undefined;
     let finished = false;
-    const timer = window.setTimeout(() => finish("", "글자 인식 시간이 길어졌어요. 필요한 부분을 잘라 다시 시도해 주세요."), 90_000);
+    let firstPass = "";
+    const timer = window.setTimeout(() => recover("글자 인식 시간이 길어졌어요. 필요한 부분을 잘라 다시 시도해 주세요."), 90_000);
 
     function stop() {
       finished = true;
       window.clearTimeout(timer);
       worker?.terminate();
     }
-    function finish(text: string, notice?: string) {
+    function finish(text: string, notice?: string, review?: string) {
       if (finished) return;
       stop();
       setPages((current) => current.map((page) => page.id === pageId
-        ? { ...page, scanned: true, text, notice } : page));
+        ? { ...page, scanned: true, text, notice, review } : page));
+    }
+    function recover(reason: string) {
+      if (firstPass) finish(firstPass, undefined, "원본에서 한 번 읽은 글이에요. 숫자와 단위를 확인해 주세요.");
+      else finish("", reason);
     }
     function start() {
       if (finished || worker) return;
@@ -69,10 +75,15 @@ export function PostingImageInput({ label, fieldId, onScan, onApply, children }:
       }
       try {
         worker = new Worker("/posting-image-worker.js");
-        worker.onerror = () => finish("", scanFailed);
+        worker.onerror = () => recover(scanFailed);
         worker.onmessage = ({ data }) => {
-          if (data.type === "error") finish("", scanFailed);
-          if (data.type === "done") finish(data.text, data.text ? undefined : "찾은 글자가 없어요. 원본을 보며 직접 입력하거나 이 이미지를 제거해 주세요.");
+          if (data.type === "first-pass") firstPass = data.text;
+          if (data.type === "error") recover(scanFailed);
+          if (data.type === "done") {
+            const review = data.review === "numbers" ? "원본과 확대본에서 숫자가 다르게 읽혔어요. 경력·급여·계약 기간을 원본과 대조해 주세요."
+              : data.review === "unclear" ? "글자가 흐릿하게 읽혔어요. 조건과 단위를 원본에서 확인해 주세요." : undefined;
+            finish(data.text, data.text ? undefined : "찾은 글자가 없어요. 원본을 보며 직접 입력하거나 이 이미지를 제거해 주세요.", review);
+          }
         };
         worker.postMessage(file);
       } catch {
@@ -216,9 +227,9 @@ export function PostingImageInput({ label, fieldId, onScan, onApply, children }:
                     }} />
                 </div>
               </div>
-              {(!page.scanned || page.notice || page.applied) && <p role="status" className="scan-status">
+              {(!page.scanned || page.notice || page.review || page.applied) && <p role="status" className="scan-status">
                 {page.applied ? "이미 추가한 글이에요. 공고 입력칸에서 수정할 수 있어요."
-                  : page.notice ?? (page.id === next?.id ? "글자를 읽고 있어요…" : "앞 이미지를 읽은 뒤 시작해요.")}
+                  : page.notice ?? page.review ?? (page.id === next?.id ? "글자를 읽고 있어요…" : "앞 이미지를 읽은 뒤 시작해요.")}
               </p>}
               {page.notice && !page.applied && <button type="button" className="secondary-button"
                 onClick={() => remove(page)}>{pageLabel}이미지 제거</button>}
