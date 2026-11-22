@@ -267,6 +267,38 @@ describe("판정 규칙 B: 실제 근무지 — ④ 근거 부족", () => {
     expect(verdict.evidence).toHaveLength(1);
   });
 
+  it.each([
+    ["근무지: 본사 또는 서울 강남구 물류센터"],
+    ["근무지: 서울 강남구 지점 또는 본사"],
+    ["근무지: 서울 강남구 물류센터, 본사"],
+  ])("한 문장이어도 지역과 '본사'를 따로 적었으면('%s') 하나로 묶어 말하지 않는다 (#43 검토)", (text) => {
+    // '서울 강남구 본사'라고 말하면 공고에 없는 말(본사가 강남구에 있다)을 공고에 있는 것처럼 보여 주게 된다.
+    const verdict = judgeLocation(
+      [mark("근무지", text, { sido: "서울", sigungu: "강남구" }), mark("근무지", text, { vague: "본사" })],
+      [],
+    );
+
+    expect(verdict.code).toBe("NO_EVIDENCE");
+    expect(verdict.reason).toContain("두 표기가 같은 곳인지 확인하지 못했습니다.");
+    expect(verdict.reason).not.toContain("서울 강남구 본사");
+    expect(verdict.questions).toEqual(["근무지는 서울 강남구, 근무지는 본사로 되어 있는데, 실제로 일하는 곳은 어디인가요?"]);
+    expect(verdict.headline).toBe("근무지를 확인해야 해요");
+  });
+
+  it("두 게시본에 같은 문장이 있으면 근거를 둘 다 보여 준다 (출처가 다른 근거를 하나로 줄이지 않는다)", () => {
+    const text = "근무지: 서울 강남구 본사";
+    const verdict = judgeLocation(
+      [
+        mark("근무지", text, { sido: "서울", sigungu: "강남구" }),
+        { ...mark("근무지", text, { vague: "본사" }), sourceName: "두 번째 게시본(사람인 게시본)" },
+      ],
+      [],
+    );
+
+    expect(verdict.code).toBe("NO_EVIDENCE");
+    expect(verdict.evidence).toHaveLength(2);
+  });
+
   it("한 문장의 '지역 + 본사'라도 공식 자료의 본사 주소를 읽지 못했으면 그 사실을 말한다", () => {
     const text = "근무지: 서울 강남구 본사";
     const verdict = judgeLocation(

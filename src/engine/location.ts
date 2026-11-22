@@ -174,6 +174,24 @@ function isCoveredBy(other: Region, primary: Region): boolean {
   return primary.sido !== undefined || primary.city !== undefined;
 }
 
+/**
+ * 지역 표기와 '본사' 표기가 한 문장에서 한 곳을 가리키는가 ('서울 강남구 본사', '본사(서울 강남구 테헤란로)').
+ * 같은 게시본의 같은 문장이고, 원문에서 지역 이름 바로 뒤에 '본사'가 오거나 '본사(' 괄호 안에 지역 이름이 있을 때만 그렇다.
+ * '본사 또는 서울 강남구 물류센터', '서울 강남구 지점 또는 본사'는 한 문장이어도 서로 다른 곳일 수 있다.
+ */
+function writtenTogether(place: Stated, hq: Stated): boolean {
+  const same = (key: "where" | "text" | "sourceName" | "sourceUrl" | "asOf") => place.mark[key] === hq.mark[key];
+  if (!same("where") || !same("text") || !same("sourceName") || !same("sourceUrl") || !same("asOf")) return false;
+  const last = place.label.split(" ").pop() ?? "";
+  if (last === "") return false;
+  const text = place.mark.text;
+  const at = text.indexOf(last);
+  if (at === -1) return false;
+  const after = text.slice(at + last.length);
+  const inParens = /본사\s*[(（][^()（）]*$/.test(text.slice(0, at));
+  return /^\s*본사/.test(after) || inParens;
+}
+
 /** "제목은 화성시, 근무지는 분당구로 되어 있는데, 실제로 일하는 곳은 어디인가요?" */
 function askWhichPlace([a, b]: [Stated, Stated]): string {
   return `${withTopic(a.mark.where)} ${a.label}, ${withTopic(b.mark.where)} ${withDirection(b.label)} 되어 있는데, 실제로 일하는 곳은 어디인가요?`;
@@ -385,7 +403,7 @@ export function judgeLocation(marks: LocationMark[], facts: CompanyFact[]): Verd
       // 원문 검사가 지역 표기와 '본사' 표기 둘로 나눠 넘기지만, 이유와 질문에서 두 표기처럼 되풀이해 말하지 않는다
       // ("근무지는 '서울 강남구', 근무지는 '본사'입니다"). 판정(④)은 같다.
       const [only] = stated;
-      if (stated.length === 1 && vague.length === 1 && only.mark.text === hqMark.mark.text && only.mark.where === hqMark.mark.where) {
+      if (stated.length === 1 && vague.length === 1 && writtenTogether(only, hqMark)) {
         return verdict(
           "NO_EVIDENCE",
           `공고의 근무지는 '${only.label} 본사'입니다. ${why}, 본사가 ${only.label}에 있는지 확인하지 못했습니다.`,
