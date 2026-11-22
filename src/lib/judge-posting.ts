@@ -26,7 +26,7 @@ import { EMPLOYMENT_WORDS } from "@/engine/employment";
 import type { AskModel } from "./ai/client";
 import { CITY_NAMES } from "./ai/administrative-areas";
 import { extractCandidates } from "./ai/extract";
-import { linesQuoting, locationRoleLookup, STATES_WORKPLACE } from "./ai/location-role";
+import { LINE_BULLET, linesQuoting, locationRoleLookup, statesWorkplace, WORKPLACE_LABEL } from "./ai/location-role";
 import { maskContacts, type MaskCounts } from "./ai/mask";
 import {
   collapseSpace,
@@ -151,7 +151,19 @@ function judge(
   const comparisonRole = roleLookup("comparison");
   const marks = verifiedMarks.map((mark) => {
     const lookup = mark.sourceName === SOURCE_NAMES.posting ? postingRole : comparisonRole;
-    return { ...mark, ...lookup.contextFor(mark.text) };
+    const context = lookup.contextFor(mark.text);
+    const kept = withoutExcludedPlaces(context.sourceLine);
+    if (kept !== context.sourceLine) {
+      const place = mark.sigungu?.trim().split(/\s+/).at(-1) || mark.sido;
+      const sido = mark.sido && normalizeSido(mark.sido);
+      const statedSido = sido && currentSido(sido);
+      const hasSido = (line: string) => sidoMentions(line).some((mention) => mention.sido === statedSido);
+      const lostSido = sido && hasSido(context.sourceLine) && !hasSido(kept);
+      if (lostSido || (place && context.sourceLine.includes(place) && !kept.includes(place))) {
+        return { ...mark, ...context, sido: undefined, sigungu: undefined, vague: undefined };
+      }
+    }
+    return { ...mark, ...context };
   });
   const groups = groupBy(marks, (mark) => mark.role);
   const namedRoles = new Set([...postingRole.namedRoles, ...comparisonRole.namedRoles, ...groups.keys()]);
@@ -918,6 +930,18 @@ function sidoMentions(text: string): SidoMention[] {
   return mentions;
 }
 
+/** 주소 바로 뒤 '(제외)'는 그 주소에만 적용한다. '(본사)'·'(주차 제외)'와 원문 근거는 그대로 둔다. */
+function withoutExcludedPlaces(line: string): string {
+  if (!line.includes("제외")) return line;
+  return line.replace(/(?:[가-힣]+\s+){0,2}[가-힣]+\s*[(（]\s*제외\s*[)）]/g, (match) => {
+    const words = match.slice(0, match.search(/[(（]/)).trim().split(/\s+/);
+    const last = words.pop()!;
+    if (!districtInItem(last) && normalizeSido(last) === undefined) return match;
+    while (words.length && (CITY_NAMES.has(words.at(-1)!) || normalizeSido(words.at(-1)!) !== undefined)) words.pop();
+    return words.join(" ");
+  });
+}
+
 /**
  * 이 표기가 든 원문의 문장 전체 (모르면 AI가 옮긴 글).
  * AI가 옮긴 글은 원문에 글자 그대로 있으면 받으므로, '근무지: 서울, 부산, 대구' 줄에서 '근무지: 서울, 부산'까지만 옮길 수 있다.
@@ -931,8 +955,8 @@ function lineOf(mark: LocationMark): string {
   const sentences = line.split(/(?<=[.!?])\s+/).filter((sentence) => sentence.includes(quote));
   if (sentences.length === 1) return sentences[0];
   if (sentences.length > 1) {
-    const workplaces = sentences.filter((sentence) => STATES_WORKPLACE.test(sentence));
-    return workplaces.length === 1 ? workplaces[0] : quote;
+    const workplaces = sentences.filter(statesWorkplace);
+    return workplaces.length ? workplaces.join(" ") : quote;
   }
   // 두 문장에 걸친 인용은 인용한 범위의 양 끝 문장까지 보존한다.
   const at = line.indexOf(quote);
@@ -946,7 +970,7 @@ function lineOf(mark: LocationMark): string {
 /** 근무지 문장 가운데 시·도 이름이 둘 이상 적힌 첫 문장의 시·도 이름들. 없으면 undefined. */
 function severalSidosWritten(marks: LocationMark[]): string[] | undefined {
   for (const mark of marks) {
-    const written = sidosWrittenIn(lineOf(mark));
+    const written = sidosWrittenIn(withoutExcludedPlaces(lineOf(mark)));
     if (written.length >= 2) return written;
   }
   return undefined;
@@ -957,6 +981,9 @@ const NOT_A_DISTRICT = new Set([
   "지역구", "선거구", "출구", "입구", "연구", "기구", "지구", "가구", "인구", "요구", "문구", "도구", "항구", "영구", "친구", "복구", "누구",
   "출입구", "비상구", "창구", "완구", "침구", "공구", "용구", "야구", "축구", "농구", "배구", "탁구", "당구", "족구", "피구",
   "해군", "공군", "육군", "국군", "장군",
+  // 공고에 흔한 말 (11-22에 '근무지: 서울 강남구, 직군: 개발'이 '강남구, 직군'으로 읽히는 것을 찾았다)
+  "청구", "추구", "탐구", "촉구", "강구", "직군", "직무군", "직종군", "제품군", "상품군", "고객군", "사업군", "산업군", "후보군", "대상군",
+  "환자군", "대조군", "실험군", "위험군", "고위험군", "저위험군", "질환군", "취약군", "연령군", "직업군",
 ]);
 
 /**
@@ -968,6 +995,23 @@ const NOT_A_DISTRICT = new Set([
 const DISTRICT_SEPARATOR = /또는|혹은|그리고|및|이나|(?<=[구군시](?:\s*\([^()]*\)|\s+(?:본사|지사|지점))?)(?:와|과)|[,/·ㆍ]/;
 const DISTRICT_AT_START = /^([가-힣]{1,5}(?:구|군|시))(?=청|(?:에서|에|으로|로|의|은|는|이|가|을|를|과|와|도)?(?:[^가-힣]|$))/;
 
+/** 같은 자리의 것을 잇는 말. 쉼표·빗금·가운뎃점은 칸과 칸을 나누기도 한다('본사: 서울 송파구 / 근무지: 서울 강남구'). */
+const JOINS_ALTERNATIVES = /^(?:또는|혹은|그리고|및|이나|와|과)$/;
+
+/**
+ * 나열의 첫 항목 끝에 적힌 지명. 첫 항목은 지명 앞에 다른 말이 붙어 있을 수 있다
+ * ('근무지는 송파구', '합격자는 서울 송파구', '입사 후에는 경기 성남시 분당구').
+ * 끝의 낱말 1~3개를 지명으로 읽어 보고, 읽힌 이름이 마지막 낱말일 때만 그 낱말들을 돌려준다.
+ */
+function districtAtEnd(head: string): string | undefined {
+  const words = head.split(/\s+/);
+  for (let take = Math.min(3, words.length); take >= 1; take -= 1) {
+    const tail = words.slice(-take).join(" ");
+    if (districtInItem(tail)?.name === words[words.length - 1]) return tail;
+  }
+  return undefined;
+}
+
 /** 항목의 처음부터 시·도와 시 이름만 건너뛴다. '수원시 영통구'는 한 곳이다. */
 function districtInItem(item: string) {
   let rest = item.trimStart();
@@ -975,7 +1019,8 @@ function districtInItem(item: string) {
   let result: { name: string; upper: string[] } | undefined;
   for (let depth = 0; depth <= 2; depth++) {
     const name = DISTRICT_AT_START.exec(rest)?.[1];
-    if (name && !NOT_A_DISTRICT.has(name) && (!name.endsWith("시") || CITY_NAMES.has(name))) {
+    // '임상연구', '시장연구'처럼 '연구'로 끝나는 말도 지명이 아니다(그렇게 끝나는 구 이름은 없다).
+    if (name && !NOT_A_DISTRICT.has(name) && !/(?:연구|기구|가구)$/.test(name) && (!name.endsWith("시") || CITY_NAMES.has(name))) {
       result = { name, upper: [...upper] };
     }
     const prefix = /^([가-힣]+)\s+/.exec(rest);
@@ -996,16 +1041,38 @@ function severalDistrictsWritten(marks: LocationMark[]): string[] | undefined {
     const own = (mark.sigungu ?? "").split(/\s+/).filter(Boolean);
     if (own.length === 0) continue;
     const others: string[] = [];
-    const line = lineOf(mark);
-    for (const item of line.split(DISTRICT_SEPARATOR).slice(1)) {
+    const items = withoutExcludedPlaces(lineOf(mark)).split(/(?<=[.!?])\s+/).flatMap((sentence) => {
+      // 나누기 전에 문장 앞의 글머리표와 근무지 칸 이름을 지운다 ('- 근무지: ', '[근무지] ', '· 근무 위치: ').
+      // 가운뎃점 글머리표는 나열하는 말이기도 해서, 먼저 지우지 않으면 칸 이름이 붙은 첫 지명을 읽지 못한다.
+      const listed = sentence.replace(LINE_BULLET, "").replace(WORKPLACE_LABEL, "");
+      const [first, ...rest] = listed.split(DISTRICT_SEPARATOR);
+      if (!rest.length) return [];
+      // 나열의 첫 지명도 후보가 된다. 지점 표기를 빼고 구·군·시 이름으로 끝나는 항목만 받는다.
+      const head = first.trim().replace(/\s*(?:\([^()]*\)|\s(?:본사|지사|지점))$/, "").trim();
+      if (!/[구군시]$/.test(head)) return rest;
+      // 처음부터 읽어 지명이 나오지 않으면 끝에서부터 읽는다 ('근무지는 송파구 또는 …', '합격자는 송파구와 …').
+      // 두 가지가 모두 맞을 때만 그렇게 한다.
+      // - '또는'·'와'처럼 같은 자리의 것을 잇는 말 앞이다. 쉼표나 빗금 앞의 지명은 다른 칸의 것일 수 있다
+      //   ('면접 장소는 서울 송파구, 근무지는 서울 강남구입니다').
+      // - 나열의 짝(바로 뒤 항목)도 지명으로 읽힌다. '고위험군 및 취약계층', '서울 송파구 또는 온라인으로'는 지명의 나열이 아니다.
+      const joined = JOINS_ALTERNATIVES.test(DISTRICT_SEPARATOR.exec(listed)?.[0] ?? "");
+      const atEnd = !districtInItem(head) && joined && districtInItem(rest[0]) ? districtAtEnd(head) : undefined;
+      return [atEnd ?? head, ...rest];
+    });
+    for (const item of items) {
       const place = districtInItem(item);
       if (!place) continue;
       const { name, upper } = place;
-      const differs = !own.includes(name) || upper.some((word) => normalizeSido(word) === undefined && !own.includes(word));
-      if (!differs || normalizeSido(name) !== undefined) continue;
-      if (!others.includes(name)) others.push(name);
+      if (normalizeSido(name) !== undefined) continue;
+      const city = upper.find((word) => CITY_NAMES.has(word) && normalizeSido(word) === undefined);
+      const ownCity = own.find((word) => CITY_NAMES.has(word));
+      // AI가 구만 옮겼을 때 원문의 상위 시는 같은 주소를 자세히 적은 것이다.
+      const otherCity = city && ownCity && city !== ownCity;
+      if (own.includes(name) && !otherCity) continue;
+      const shown = otherCity && own.includes(name) ? city + " " + name : name;
+      if (!others.includes(shown)) others.push(shown);
     }
-    if (others.length > 0) return [own[own.length - 1], ...others.filter((name) => name !== own[own.length - 1])];
+    if (others.length) return [own[own.length - 1], ...others];
   }
   return undefined;
 }
@@ -1072,7 +1139,7 @@ function placesListed(
   const rest = marks.filter((mark) => !listed.has(mark));
   for (const field of groupBy(rest, fieldKey).values()) {
     // 곳만 적은 줄이 없으면(모두 근무지라고 말하는 문장이면) 목록이 아니다.
-    const stating = field.filter((mark) => mark.inWorkplaceCell || STATES_WORKPLACE.test(mark.sourceLine));
+    const stating = field.filter((mark) => mark.inWorkplaceCell || statesWorkplace(mark.sourceLine));
     if (stating.length === field.length) continue;
     // 명시적 근무지 두 줄은 모집단위를 확인할 때까지 남겨 둔다.
     if (pointApart(stating)) continue;
@@ -1192,7 +1259,8 @@ function isInsideLongerName(text: string, name: string, at: number): boolean {
  * - '(서울 아님)'처럼 그곳이 아니라고 적힌 이름은 세지 않는다.
  * - '남양주시' 안의 '양주시'처럼 다른 이름의 끝부분으로 적힌 글자는 세지 않는다.
  */
-function placeWrittenIn(text: string, other: Region, own: Region): string | undefined {
+function placeWrittenIn(line: string, other: Region, own: Region): string | undefined {
+  const text = withoutExcludedPlaces(line);
   const otherSido = other.sido === undefined ? undefined : currentSido(other.sido);
   const ownSido = own.sido === undefined ? undefined : currentSido(own.sido);
   if (otherSido !== undefined && otherSido !== ownSido) {
@@ -1263,7 +1331,7 @@ const OPEN_LIST = /등(?=[\s,.)\]·]|$)|(?<![가-힣])외(?=[\s,.)\]·\d]|$)|기
  * - 제목이 시·도만 적었고 목록에 그 시·도 안의 곳이 있다 ('다르다'가 아니다).
  */
 function titleApartFromList(others: LocationMark[], listed: LocatedMark[]): Verdict | undefined {
-  if (!listed.every((mark) => mark.where.endsWith("근무지") || STATES_WORKPLACE.test(mark.sourceLine))) return undefined;
+  if (!listed.every((mark) => mark.where.endsWith("근무지") || statesWorkplace(mark.sourceLine))) return undefined;
   if (listed.some((mark) => OPEN_LIST.test(mark.sourceLine))) return undefined;
   const places = listed.flatMap((mark) => {
     const region = readableRegion(mark);
