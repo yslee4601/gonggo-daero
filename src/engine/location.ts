@@ -191,26 +191,38 @@ function writtenTogether(places: Stated[], hq: Stated): boolean {
   )) return false;
   // 괄호에 출근 횟수만 고르는 말이 있으면 근무지 선택으로 세지 않는다.
   const workplace = line.replace(/[(（]\s*(?:주|월)?\s*\d+\s*(회|일)(?:\s*(?:또는|혹은|아니면)\s*(?:주|월)?\s*\d+\s*\1)+\s*(?:출근|근무|방문)?\s*[)）]/g, " ");
-  if (/또는|혹은|아니면/.test(workplace)) return false;
+  // 시간·요일만 적힌 독립된 칸은 주소의 일부가 아니다. 다른 지점이나 배치 안내는 남긴다.
+  const scheduleField = /^(?:근무\s*(?:시간|요일)|출근\s*시간|퇴근\s*시간)\s*[:：]\s*(?:[\d\s:：.~∼～–—(),-]|오전|오후|주중|주말|평일|요일|[월화수목금토일시분주]|부터|까지|또는|혹은|아니면)+$/;
+  const fields = workplace.split("/").map((field) => field.trim()).filter((field) => !scheduleField.test(field));
+  if (fields.length === 0 || fields.length > 2 || fields.some((field) => /또는|혹은|아니면/.test(field))) return false;
 
   // 원문의 ‘서울특별시’, ‘수원특례시’ 등도 표시명과 같은 단위로 비교한다.
-  const units = (name: string) => name.trim().split(/\s+/).flatMap(splitUnits).map((word) => normalizeSido(word) ?? word);
-  const expected = units(place.label).join(" ");
-  let text = hq.mark.text;
-  const splitQuotes = places.some(({ mark }) => mark.text !== text);
-  if (splitQuotes || /\/\s*상세\s*근무지\s*[:：]/.test(line)) {
-    // 별개 인용을 합치려면 한 줄의 ‘근무지: 지역 / 상세 근무지: 지역 본사’ 양식까지 확인한다.
+  const units = (name: string) => name.trim().split(/\s+/).flatMap(splitUnits).map((word) => normalizeSido(word) ?? word).join(" ");
+  const expected = units(place.label);
+  const [first, detail] = fields;
+  let text = first;
+  if (detail !== undefined) {
     // 첫 칸에 ‘지점’ 등이 더 적혔으면 같은 지역이어도 다른 사업장일 수 있다.
-    const fields = /^근무지\s*[:：]\s*([^/]+)\s*\/\s*상세\s*근무지\s*[:：]\s*([^/]+)$/u.exec(workplace);
-    if (!fields || units(fields[1]).join(" ") !== expected) return false;
-    text = fields[2].trim();
+    const area = /^근무지\s*[:：]\s*(.+)$/.exec(first);
+    const workplaceDetail = /^상세\s*근무지\s*[:：]\s*(.+)$/.exec(detail);
+    if (!area || !workplaceDetail || units(area[1]) !== expected) return false;
+    text = workplaceDetail[1];
+  }
+
+  const splitQuotes = places.some(({ mark }) => mark.text !== hq.mark.text);
+  if (splitQuotes || detail !== undefined) {
+    // 인용 범위가 달라도, 같은 원문의 칸 전체가 ‘지역 본사’ 또는 ‘본사(주소)’인지 확인할 수 있다.
+    text = text.replace(/^(?:상세\s*)?근무지\s*[:：]\s*/, "").trim();
     if (!/^본사\s*[(（][^()（）]+[)）]$/.test(text)) {
-      return text.endsWith("본사") && units(text.slice(0, -2)).join(" ") === expected;
+      return text.endsWith("본사") && units(text.slice(0, -2)) === expected;
     }
+  } else {
+    // 두 표기가 같은 구절을 인용했으면 같은 줄의 다른 문장을 근거로 삼지 않는다.
+    text = hq.mark.text;
   }
   for (const match of text.matchAll(/본사/g)) {
     const before = text.slice(0, match.index).split(/[^가-힣 \t]+/).at(-1) ?? "";
-    const prefix = units(before).join(" ");
+    const prefix = units(before);
     if (prefix === expected || prefix.endsWith(" " + expected)) return true;
 
     // 괄호 속에 지역이 단순히 언급된 경우와 실제 주소를 구분한다.
