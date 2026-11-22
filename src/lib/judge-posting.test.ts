@@ -789,6 +789,19 @@ describe("공고 판정 — 고용형태·전환", () => {
     }
   });
 
+  it.each([
+    ["고용형태: 파견 (파견업체 소속)", true],
+    ["고용형태: 파견 (6개월)", true],
+    ["고용형태: 파견 (아님)", false],
+    ["고용형태: 파견 (또는 프리랜서)", false],
+  ])("기타 표기에 소속이나 기간만 덧붙인 경우에만 단일 형태로 비교한다 (%s)", async (posting, conflict) => {
+    const ask = fakeAsk([candidate("고용형태", "파견", "기타"),
+      { ...candidate("고용형태", "프리랜서", "기타"), source: "comparison" }]);
+    const { verdict } = await judgePosting({ posting, comparison: "고용형태: 프리랜서", condition: "employment", asOf: AS_OF }, { ask });
+    expect(verdict.code === "CONFLICT").toBe(conflict);
+    if (conflict) expect(verdict.questions[0]).toContain("파견");
+  });
+
   it("한 모집단위의 전환 안내를 다른 모집단위에 적용하지 않는다", async () => {
     const form = "고용형태: 계약직";
     const conversion = "정규직 전환 해당없음";
@@ -1586,6 +1599,19 @@ describe("공고 판정 — 보수", () => {
       ...(named ? hours : ["주 40시간"]).map((row) => pay("근무시간", row, "", 0, 40))]);
     const { verdict } = await judgePosting({ posting, condition: "pay", asOf: AS_OF }, { ask });
     expect(verdict.code).toBe(named ? "CONFIRMED" : "NOT_COMPARABLE");
+  });
+
+  it.each([true, false])("두 번째 게시본의 더 낮은 급여를 골라도 모든 직무의 시간을 확인한다 (%s)", async (both) => {
+    const jobs = ["개발직", "경비직"];
+    const base = jobs.map((job) => job + " 월 260~300만원");
+    const second = jobs.map((job) => job + " 월 250~300만원");
+    const hours = (both ? jobs : jobs.slice(0, 1)).map((job) => job + " 주 40시간");
+    const comparison = [...second, ...hours].join("\n");
+    const ask = fakeAsk([...base.map((line) => pay("급여", line, "월급", 2_600_000)),
+      ...second.map((line) => ({ ...pay("급여", line, "월급", 2_500_000), source: "comparison" })),
+      ...hours.map((line) => ({ ...pay("근무시간", line, "", 0, 40), source: "comparison" }))]);
+    const { verdict } = await judgePosting({ posting: base.join("\n"), comparison, condition: "pay", asOf: AS_OF }, { ask });
+    expect(verdict.code).toBe(both ? "CONFIRMED" : "NOT_COMPARABLE");
   });
 
   it("같은 줄에 두 직무가 있어도 경비직 시간을 개발직 급여에 쓰지 않는다", async () => {

@@ -300,7 +300,7 @@ export function judgePay(marks: PayMark[], facts: CompanyFact[], asOf: string): 
     const preferred = comparison.pays[0];
     const amount = preferred.includesFixedPay && !lower.b.includesFixedPay
       ? { ...lower.b, includesFixedPay: true, fixedPayFrom: preferred.fixedPayFrom ?? preferred } : lower.b;
-    return compareWithMinimumWage(amount, probation, marks, asOf, lower.a);
+    return compareWithMinimumWage({ ...amount, workRoles: preferred.workRoles }, probation, marks, asOf, lower.a);
   }
   return compareWithMinimumWage(main.pays[0], probation, marks, asOf);
 }

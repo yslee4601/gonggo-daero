@@ -216,7 +216,9 @@ const OTHER_FORM_LINE = /^(?:\[[^\]]+\]\s*)?(?:(?:고용|근무|채용)\s*형태
 
 function writtenOtherForm(checked: Checked, texts: SourceTexts): string | undefined {
   const lines = (texts[checked.source] ?? "").split(/\r?\n/).map(collapseSpace).filter((line) => line.includes(checked.text));
-  const forms = new Set(lines.map((line) => OTHER_FORM_LINE.exec(line)?.[1]));
+  // 괄호 안에서 소속이나 기간만 설명하면 입사 형태는 바뀌지 않는다.
+  const detail = /\s*[(（]\s*(?:(?:파견|용역|도급|위탁)\s*(?:업체|회사)\s*소속|\d+\s*(?:개월|년))\s*[)）](?=\s*(?:채용|모집|입니다)?[.!]?$)/;
+  const forms = new Set(lines.map((line) => OTHER_FORM_LINE.exec(line.replace(detail, ""))?.[1]));
   const [form] = forms;
   return forms.size === 1 && form && checked.text.includes(form) ? form : undefined;
 }
