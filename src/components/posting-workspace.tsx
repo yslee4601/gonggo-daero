@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { DemoResults } from "./demo-results";
 import { JudgeResult } from "./judge-result";
 import { CompanySheet } from "./company-sheet";
+import { PostingImageInput } from "./posting-image-input";
 import { postingSamples } from "../../data/samples/postings";
 import {
   createLatestOnly,
@@ -100,11 +101,12 @@ function ExamplePicker({ canLoad, onLoad }: { canLoad: boolean; onLoad: (example
 }
 
 function PostingField({
-  name, value, onChange, issue,
+  name, value, onChange, onScan, issue,
 }: {
   name: TextField;
   value: string;
   onChange: (field: TextField, value: string) => void;
+  onScan: () => void;
   issue?: string;
 }) {
   const primary = name === "posting";
@@ -120,25 +122,28 @@ function PostingField({
         {primary ? "기준 공고" : "비교 공고"}
         {!primary && <span>선택</span>}
       </label>
-      <textarea
-        id={id}
-        name={id}
-        rows={5}
-        value={value}
-        placeholder={placeholder}
-        spellCheck={false}
-        required={primary}
-        aria-describedby={description}
-        aria-invalid={Boolean(issue)}
-        onChange={(event) => onChange(name, event.target.value)}
-      />
+      <PostingImageInput label={primary ? "기준 공고" : "비교 공고"} fieldId={id} onScan={onScan}
+        onApply={(text) => onChange(name, value.trim() ? value + "\n" + text : text)}>
+        <textarea
+          id={id}
+          name={id}
+          rows={5}
+          value={value}
+          placeholder={placeholder}
+          spellCheck={false}
+          required={primary}
+          aria-describedby={description}
+          aria-invalid={Boolean(issue)}
+          onChange={(event) => onChange(name, event.target.value)}
+        />
+      </PostingImageInput>
       {issue && <p className="field-error" id="posting-error" role="alert">{issue}</p>}
     </div>
   );
 }
 
 function PostingEditor({
-  draft, compare, expanded, canLoadExample, onToggle, onChange, onLoad, issue,
+  draft, compare, expanded, canLoadExample, onToggle, onChange, onLoad, onScan, issue,
 }: {
   draft: Draft;
   compare: boolean;
@@ -147,6 +152,7 @@ function PostingEditor({
   onToggle: () => void;
   onChange: (field: TextField, value: string) => void;
   onLoad: (example: Example) => void;
+  onScan: () => void;
   issue?: string;
 }) {
   const sample = postingSamples.find((item) => item.posting === draft.posting);
@@ -157,7 +163,7 @@ function PostingEditor({
         <ExamplePicker canLoad={canLoadExample} onLoad={onLoad} />
       </div>
       <div className="posting-fields">
-        <PostingField name="posting" value={draft.posting} issue={issue} onChange={onChange} />
+        <PostingField name="posting" value={draft.posting} issue={issue} onChange={onChange} onScan={onScan} />
         {!compare && (
           <button
             type="button"
@@ -171,7 +177,7 @@ function PostingEditor({
           </button>
         )}
         <div className="optional-posting" id="optional-posting" hidden={!compare && !expanded}>
-          <PostingField name="comparison" value={draft.comparison} onChange={onChange} />
+          <PostingField name="comparison" value={draft.comparison} onChange={onChange} onScan={onScan} />
         </div>
       </div>
       {sample && <p className="section-hint sample-source"><a href={sample.url} target="_blank" rel="noreferrer">{sample.title} 원문</a> · 부분 발췌 · 수집 {sample.collectedOn} · {sample.status}</p>}
@@ -263,6 +269,8 @@ function StepList({ current, onChange }: { current: 1 | 2; onChange: (step: 1 | 
 }
 
 export function PostingWorkspace() {
+  const form = useRef<HTMLFormElement>(null);
+  const [editorVersion, setEditorVersion] = useState(0);
   const [view, setView] = useState<View>("quick");
   const [draft, setDraft] = useState<Draft>(emptyDraft);
   const [issues, setIssues] = useState<Issues>({});
@@ -306,6 +314,7 @@ export function PostingWorkspace() {
 
   function changeView(next: View) {
     dropPending();
+    if (next === "guided") setStep(1);
     setView(next);
     setJudged(null);
     setResultCache(new Map());
@@ -327,15 +336,25 @@ export function PostingWorkspace() {
 
   function loadExample(example: Example) {
     dropPending();
+    setEditorVersion((version) => version + 1);
     setDraft({ posting: example.posting, comparison: example.comparison ?? "", condition: example.condition });
     setComparisonOpen(Boolean(example.comparison));
     setIssues({});
     focusAfterRender("posting");
   }
 
+  function reviewPendingImage() {
+    const thumbnail = form.current?.querySelector<HTMLButtonElement>("[data-pending-scan]");
+    if (!thumbnail) return false;
+    if (thumbnail.closest(".optional-posting")?.hasAttribute("hidden")) setComparisonOpen(true);
+    requestAnimationFrame(() => thumbnail.click());
+    return true;
+  }
+
   function moveToStep(next: 1 | 2) {
     // 단계를 옮기면 보고 있는 화면이 바뀐다. 기다리던 판정이 늦게 와서 화면을 바꾸지 않게 버린다.
     dropPending();
+    if (next === 2 && reviewPendingImage()) return;
     if (next === 2 && !draft.posting.trim()) {
       setIssues({ posting: "기준 공고를 붙여넣어 주세요" });
       setStep(1);
@@ -353,6 +372,7 @@ export function PostingWorkspace() {
       moveToStep(2);
       return;
     }
+    if (reviewPendingImage()) return;
     const posting = draft.posting.trim() ? undefined : "기준 공고를 붙여넣어 주세요";
     const condition = draft.condition ? undefined : "확인할 조건을 하나 선택해 주세요";
 
@@ -525,9 +545,10 @@ export function PostingWorkspace() {
               error={retryNotice ?? resultIssue}
             />
           ) : (
-            <form className="posting-form" method="post" noValidate onSubmit={submit}>
+            <form ref={form} className="posting-form" method="post" noValidate onSubmit={submit}>
               {(!guided || step === 1) && (
                 <PostingEditor
+                  key={editorVersion}
                   draft={draft}
                   compare={view === "compare"}
                   expanded={comparisonOpen}
@@ -535,6 +556,7 @@ export function PostingWorkspace() {
                   onToggle={() => setComparisonOpen(!comparisonOpen)}
                   onChange={updateText}
                   onLoad={loadExample}
+                  onScan={dropPending}
                   issue={issues.posting}
                 />
               )}
