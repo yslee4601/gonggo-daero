@@ -29,7 +29,7 @@ describe("공고 이미지 OCR 요청", () => {
   const base = "https://example.apigw.ntruss.com/example/general";
   function request(headers: Record<string, string> = {}, body: Uint8Array<ArrayBuffer> = png) {
     return new Request("http://localhost:3493/api/ocr", { method: "POST", body, headers: {
-      host: "127.0.0.1:3493", origin: "http://127.0.0.1:3493", "x-ocr-consent": "no-personal-data",
+      host: "127.0.0.1:3493", origin: "http://127.0.0.1:3493", "x-ocr-source": "posting-image",
       "content-type": "image/png", ...headers,
     } });
   }
@@ -55,9 +55,9 @@ describe("공고 이미지 OCR 요청", () => {
     expect(JSON.parse(init.body.get("message"))).toMatchObject({ version: "V2", lang: "ko", enableTableDetection: true });
     expect(init.body.get("file").name).toBe("posting.png");
   });
-  it("다른 출처·미동의·용량 초과·잘못된 형식은 외부로 보내지 않는다", async () => {
+  it("다른 출처·입력 경로 누락·용량 초과·잘못된 형식은 외부로 보내지 않는다", async () => {
     expect((await POST(request({ origin: "http://other.example" }))).status).toBe(403);
-    expect((await POST(request({ "x-ocr-consent": "" }))).status).toBe(403);
+    expect((await POST(request({ "x-ocr-source": "" }))).status).toBe(403);
     expect((await POST(request({}, new Uint8Array(4 * 1024 * 1024 + 1)))).status).toBe(413);
     expect((await POST(request({}, new Uint8Array([10])))).status).toBe(400);
     expect(upstream).not.toHaveBeenCalled();

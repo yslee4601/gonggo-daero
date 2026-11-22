@@ -16,9 +16,9 @@
 | 피에이치에이 | 레이더 S/W개발의 경력·고용형태·근무지 | [공식 채용](https://phcgroup.career.greetinghr.com/ko/o/243629) |
 
 
-## 선택형 외부 OCR
+## 공고 이미지 OCR
 
-네이버 클라우드 CLOVA General OCR은 사용자가 개인정보가 없는 이미지라고 확인한 장에서만 호출한다. 서버 환경변수 `CLOVA_OCR_INVOKE_URL`과 `CLOVA_OCR_SECRET`을 설정하고 General 도메인의 표 추출을 켠다. 로컬에서는 Git에서 제외한 `.env.local`을 사용한다. 배포 환경에서는 빌드·실행 환경에 두 값을 설정한 뒤 배포한다. 캡처의 픽셀을 전송하며 네이버는 서비스 플랜에 따라 글자·표 추출 요금을 책정한다. [공식 API](https://api.ncloud-docs.com/docs/ai-application-service-ocr-ocr) · [데이터 처리와 과금](https://guide.ncloud-docs.com/docs/clovaocr-faq)
+입력칸에 개인정보를 가린 PNG·JPG를 첨부하면 네이버 클라우드 CLOVA General OCR로 판독하고 읽은 글을 본문에 넣는다. 전송처는 첨부 전에 안내한다. 서버 환경변수 `CLOVA_OCR_INVOKE_URL`과 `CLOVA_OCR_SECRET`을 설정하고 General 도메인의 표 추출을 켠다. 로컬에서는 Git에서 제외한 `.env.local`을 사용한다. 배포 환경에서는 서버 실행 환경에 두 값을 설정한다. 캡처의 픽셀을 전송하며 네이버는 서비스 플랜에 따라 글자·표 추출 요금을 책정한다. [공식 API](https://api.ncloud-docs.com/docs/ai-application-service-ocr-ocr) · [데이터 처리와 과금](https://guide.ncloud-docs.com/docs/clovaocr-faq)
 
 ## 오픈소스 라이브러리
 
@@ -32,8 +32,6 @@
 | TypeScript (`typescript`) | 5.9.3 | Apache-2.0 | https://github.com/microsoft/TypeScript | 개발 도구 (타입 검사) | 2026-11-20 |
 | parse5 | 8.1.1 | MIT | https://github.com/inikulin/parse5 | 평가용 공고 HTML에서 칸과 글자 읽기 | 2026-11-22 |
 | Vitest (`vitest`) | 5.1.1 | MIT | https://github.com/vitest-dev/vitest | 개발 도구 (테스트) | 2026-11-20 |
-| Tesseract.js / Tesseract.js-core | 7.0.0 | Apache-2.0 | https://github.com/naptha/tesseract.js | 기기 안에서 공고 이미지의 글자를 읽기 | 2026-11-23 |
-| 한국어·영어 글자 인식 자료 (`@tesseract.js-data/kor`, `eng`) | 1.0.0 | npm 패키지 MIT, [인식 자료 Apache-2.0](https://github.com/naptha/tessdata/blob/gh-pages/LICENSE) | https://github.com/naptha/tessdata | 한국어·영어 모델을 앱과 같은 주소에서 제공 | 2026-11-23 |
 | Happy DOM (`happy-dom`) | 21.0.4 | MIT | https://github.com/capricorn86/happy-dom | 개발 도구 (공고 입력 화면 테스트) | 2026-11-23 |
 | ESLint (`eslint`) | 9.39.5 | MIT | https://github.com/eslint/eslint | 개발 도구 (코드 검사) | 2026-11-20 |
 | eslint-config-next | 16.4.6 | MIT | https://github.com/vercel/next.js/tree/canary/packages/eslint-config-next | 개발 도구 (코드 검사 규칙) | 2026-11-20 |

@@ -13,8 +13,8 @@ export async function POST(request: Request) {
   const host = request.headers.get("host") ?? new URL(request.url).host;
   if ((origin && (!URL.canParse(origin) || new URL(origin).host !== host))
     || request.headers.get("sec-fetch-site") === "cross-site"
-    || request.headers.get("x-ocr-consent") !== "no-personal-data") {
-    return json({ error: "이미지 확인 창에서 개인정보를 확인한 뒤 요청해 주세요." }, 403);
+    || request.headers.get("x-ocr-source") !== "posting-image") {
+    return json({ error: "공고 입력칸에 이미지를 첨부해 주세요." }, 403);
   }
   const mime = request.headers.get("content-type");
   if (mime !== "image/png" && mime !== "image/jpeg") return json({ error: "PNG 또는 JPG 이미지를 골라 주세요." }, 415);
@@ -44,6 +44,6 @@ export async function POST(request: Request) {
     const result = await recognizeClova(bytes, mime === "image/png" ? "png" : "jpg", request.signal);
     return result.text ? json(result, 200) : json({ error: "클로바가 글자를 찾지 못했어요." }, 422);
   } catch {
-    return json({ error: "클로바 판독을 마치지 못했어요. 기기에서 읽은 글을 사용할 수 있어요." }, 502);
+    return json({ error: "클로바 판독을 마치지 못했어요. 잠시 뒤 이미지를 다시 첨부하거나 글을 직접 입력해 주세요." }, 502);
   }
 }

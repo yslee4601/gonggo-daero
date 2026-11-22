@@ -3,55 +3,46 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PostingWorkspace } from "./posting-workspace";
+import { readPostingImage } from "./read-posting-image";
 
-class FakeWorker {
-  static last: FakeWorker;
-  onmessage?: (event: { data: { type: string; text?: string; review?: string } }) => void;
-  postMessage = vi.fn();
-  terminate = vi.fn();
-  constructor() { FakeWorker.last = this; }
-}
+vi.mock("./read-posting-image", () => ({ readPostingImage: vi.fn() }));
 
-describe("공고 이미지 입력", () => {
+describe("클로바 공고 이미지 입력", () => {
   let root: Root;
   let host: HTMLElement;
-  const png = new File(["sample"], "공고.png", { type: "image/png" });
+  const requests: {
+    url: string; signal: AbortSignal; done: (result: { text: string; needsReview: boolean }) => void; fail: (error: Error) => void;
+  }[] = [];
+  const png = new File(["test"], "공고.png", { type: "image/png" });
 
   function button(label: string) {
     const match = Array.from(host.querySelectorAll("button")).find((item) => item.textContent === label);
     if (!match) throw Error(label);
     return match;
   }
-  function named(label: string) {
-    return host.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!;
-  }
-  async function paste(target: HTMLTextAreaElement, image?: File | File[], plain = "") {
+  function named(label: string) { return host.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!; }
+  function field(id = "posting") { return host.querySelector<HTMLTextAreaElement>("#" + id)!; }
+  async function paste(target: HTMLElement, images: File[], plain = "") {
     const event = new Event("paste", { bubbles: true, cancelable: true });
-    const items = [];
-    if (plain || !image) items.push({ kind: "string", type: "text/plain" });
-    for (const file of image ? (Array.isArray(image) ? image : [image]) : []) {
-      items.push({ kind: "file", type: file.type, getAsFile: () => file });
-    }
+    const items = images.map((file) => ({ kind: "file", type: file.type, getAsFile: () => file }));
     Object.defineProperty(event, "clipboardData", { value: { items, getData: () => plain } });
     await act(() => { target.dispatchEvent(event); });
     return event;
   }
-  async function input(field: HTMLTextAreaElement, value: string) {
+  async function input(target: HTMLTextAreaElement, value: string) {
     const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!;
-    await act(() => {
-      setter.call(field, value);
-      field.dispatchEvent(new Event("input", { bubbles: true }));
-    });
+    await act(() => { setter.call(target, value); target.dispatchEvent(new Event("input", { bubbles: true })); });
   }
-  async function imageLoaded(index = 0) {
-    await act(() => { host.querySelectorAll("dialog img")[index].dispatchEvent(new Event("load")); });
-    return FakeWorker.last;
+  async function done(index: number, text: string, needsReview = false) {
+    await act(() => requests[index].done({ text, needsReview }));
   }
   beforeEach(async () => {
+    requests.length = 0;
+    let next = 0;
+    vi.mocked(readPostingImage).mockImplementation((url, signal) => new Promise((resolve, reject) =>
+      requests.push({ url, signal, done: resolve, fail: reject })));
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-    vi.stubGlobal("Worker", FakeWorker);
-    vi.spyOn(HTMLImageElement.prototype, "complete", "get").mockReturnValue(false);
-    vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:scan");
+    vi.spyOn(URL, "createObjectURL").mockImplementation(() => "blob:fixture-" + (++next));
     vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
     host = document.createElement("div");
     document.body.append(host);
@@ -66,188 +57,100 @@ describe("공고 이미지 입력", () => {
     vi.unstubAllGlobals();
   });
 
-  it.each(["posting", "comparison-posting"])("%s에는 확인한 글만 기존 입력 뒤에 추가한다", async (id) => {
+  it.each(["posting", "comparison-posting"])("%s에서는 첨부 즉시 읽고 그사이 편집한 본문 뒤에 결과를 한 번만 넣는다", async (id) => {
     if (id === "comparison-posting") await act(() => button("다른 사이트의 같은 공고 추가").click());
-    const field = host.querySelector<HTMLTextAreaElement>("#" + id)!;
-    await input(field, "기존 원문");
-    await paste(field, png);
-    const label = id === "posting" ? "기준 공고" : "비교 공고";
+    await paste(field(id), [png]);
+    expect(requests).toHaveLength(1);
     expect(host.querySelector("dialog")?.open).toBe(false);
-    await act(() => named(label + " 이미지 확인").click());
-    const worker = await imageLoaded();
-    expect(worker.postMessage).toHaveBeenCalledWith(png);
-    await act(() => worker.onmessage?.({ data: { type: "done", text: "경력 8년" } }));
-    expect(field.value).toBe("기존 원문");
-    await input(host.querySelector("dialog textarea")!, "경력 3년");
-    await act(() => button(label + "에 추가").click());
-    expect(field.value).toBe("기존 원문\n경력 3년");
+    await input(field(id), "직접 작성");
+    await done(0, "수습 급여 90%");
+    expect(field(id).value).toBe("직접 작성\n\n수습 급여 90%");
+    expect(host.textContent).not.toMatch(/클로바 결과 사용|기준 공고에 추가|비교 공고에 추가|기기에서 글/);
     expect(host.querySelector("[data-pending-scan]")).toBeNull();
-    await act(() => named(label + " 첨부 이미지 제거").click());
-    expect(field.value).toBe("기존 원문\n경력 3년");
-    expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:scan");
-  });
-
-  it("취소하면 인식 도중인 워커와 이미지를 정리하고 늦은 결과를 버린다", async () => {
-    const field = host.querySelector<HTMLTextAreaElement>("#posting")!;
-    await input(field, "기존 원문");
-    await paste(field, png);
-    const worker = await imageLoaded();
-    await act(() => named("기준 공고 첨부 이미지 제거").click());
-    await act(() => worker.onmessage?.({ data: { type: "done", text: "늦게 온 글" } }));
-    expect(worker.terminate).toHaveBeenCalled();
-    expect(host.querySelector("dialog")).toBeNull();
-    expect(field.value).toBe("기존 원문");
-  });
-
-  it("일반 글 붙여넣기를 유지하고 지원하지 않는 이미지는 안내한다", async () => {
-    const field = host.querySelector<HTMLTextAreaElement>("#posting")!;
-    expect((await paste(field)).defaultPrevented).toBe(false);
-    expect((await paste(field, png, "표에서 복사한 원문")).defaultPrevented).toBe(false);
-    expect(host.querySelector("dialog")).toBeNull();
-    await paste(field, new File(["test"], "공고.gif", { type: "image/gif" }));
-    expect(host.querySelector('[role="alert"]')?.textContent).toContain("PNG 또는 JPG");
-    expect(host.querySelector("dialog")).toBeNull();
-  });
-
-  it("예시 결과를 보고 돌아와도 첨부 썸네일과 확인 중인 수정 내용을 유지한다", async () => {
-    const field = host.querySelector<HTMLTextAreaElement>("#posting")!;
-    await paste(field, png);
-    const worker = await imageLoaded();
-    await act(() => worker.onmessage?.({ data: { type: "done", text: "경력 8년" } }));
-    await act(() => named("기준 공고 이미지 확인").click());
-    await input(host.querySelector("dialog textarea")!, "경력 3년");
+    const label = id === "posting" ? "기준 공고" : "비교 공고";
+    await act(() => named(label + " 이미지 확인").click());
+    expect(host.querySelector("dialog pre")?.textContent).toBe("수습 급여 90%");
     await act(() => button("닫기").click());
-    await act(() => button("예시 결과 보기").click());
-    expect(host.querySelector("form")?.hidden).toBe(true);
-    await act(() => button("내 공고 입력").click());
-    await act(() => named("기준 공고 이미지 확인").click());
-    expect(host.querySelector<HTMLTextAreaElement>("dialog textarea")?.value).toBe("경력 3년");
-    await act(() => button("기준 공고에 추가").click());
-    expect(field.value).toBe("경력 3년");
+    await act(() => named(label + " 첨부 이미지 제거").click());
+    expect(field(id).value).toBe("직접 작성\n\n수습 급여 90%");
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:fixture-1");
+    expect(requests).toHaveLength(1);
   });
 
-  it("두 판독에서 숫자가 다르면 해당 장에 원본 대조를 안내하고 고친 숫자만 반영한다", async () => {
-    const field = host.querySelector<HTMLTextAreaElement>("#posting")!;
-    await paste(field, png);
-    const worker = await imageLoaded();
-    await act(() => worker.onmessage?.({ data: { type: "done", text: "급여 30%", review: "numbers" } }));
-    await act(() => named("기준 공고 이미지 확인").click());
-    expect(host.querySelector('dialog [role="status"]')?.textContent).toContain("숫자가 다르게");
-    expect(field.value).toBe("");
-    await input(host.querySelector("dialog textarea")!, "급여 90%");
-    await act(() => button("기준 공고에 추가").click());
-    expect(field.value).toBe("급여 90%");
-  });
-
-  it("이미지를 첨부해도 자동 전송하지 않고, 원본에서 감지한 개인정보는 글을 고쳐도 전송을 막는다", async () => {
-    const send = vi.fn();
-    vi.stubGlobal("fetch", send);
-    await act(() => root.render(<PostingWorkspace clovaEnabled />));
-    await paste(host.querySelector<HTMLTextAreaElement>("#posting")!, png);
-    const worker = await imageLoaded();
-    await act(() => worker.onmessage?.({ data: { type: "done", text: "연락처 sample@example.com" } }));
-    await act(() => named("기준 공고 이미지 확인").click());
-    const read = button("개인정보 없는 이미지로 클로바 판독");
-    expect(read.disabled).toBe(true);
-    await input(host.querySelector("dialog textarea")!, "일부만 옮긴 글");
-    expect(read.disabled).toBe(true);
-    expect(send).not.toHaveBeenCalled();
-  });
-
-  it("확대 판독이 실패해도 첫 판독 결과를 원본과 대조할 수 있다", async () => {
-    await paste(host.querySelector<HTMLTextAreaElement>("#posting")!, png);
-    const worker = await imageLoaded();
-    await act(() => worker.onmessage?.({ data: { type: "first-pass", text: "계약직 6개월" } }));
-    await act(() => worker.onmessage?.({ data: { type: "error" } }));
-    await act(() => named("기준 공고 이미지 확인").click());
-    expect(host.querySelector<HTMLTextAreaElement>("dialog textarea")?.value).toBe("계약직 6개월");
-    expect(host.querySelector('dialog [role="status"]')?.textContent).toContain("한 번 읽은 글");
-  });
-
-  it("인식에 실패해도 원본을 보며 직접 고쳐 넣을 수 있다", async () => {
-    const field = host.querySelector<HTMLTextAreaElement>("#posting")!;
-    await paste(field, png);
-    const worker = await imageLoaded();
-    await act(() => worker.onmessage?.({ data: { type: "error" } }));
-    await act(() => named("기준 공고 이미지 확인").click());
-    expect(button("기준 공고에 추가").disabled).toBe(true);
-    await input(host.querySelector("dialog textarea")!, "직접 확인한 글");
-    await act(() => button("기준 공고에 추가").click());
-    expect(field.value).toBe("직접 확인한 글");
-  });
-
-  it("이미지 확인 전에 판정을 누르면 원본 대조 창을 연다", async () => {
-    const field = host.querySelector<HTMLTextAreaElement>("#posting")!;
-    await paste(field, png);
-    await act(() => button("판정 보기").click());
-    await act(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
-    expect(host.querySelector("dialog")?.open).toBe(true);
-    expect(field.value).toBe("");
-  });
-
-  it("입력 방식 선택 없이 한 화면에서 조건을 고르고 비교 공고를 추가할 수 있다", async () => {
-    expect(host.textContent).not.toMatch(/입력 방식|나란히 비교|단계별 안내/);
-    expect(host.querySelector("#posting")).toBeTruthy();
-    expect(host.querySelectorAll('input[name="condition"]')).toHaveLength(4);
-    await act(() => button("다른 사이트의 같은 공고 추가").click());
-    expect(host.querySelector<HTMLElement>("#optional-posting")?.hidden).toBe(false);
-    expect(named("비교 공고 이미지 첨부")).toBeTruthy();
-  });
-
-  it("공고만 제출하면 조건 오류를 알리고 첫 번째 조건으로 포커스를 옮긴다", async () => {
-    await input(host.querySelector<HTMLTextAreaElement>("#posting")!, "공고 내용");
-    await act(() => button("판정 보기").click());
-    await act(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
-    expect(host.querySelector('#condition-error[role="alert"]')?.textContent).toContain("조건");
-    expect(document.activeElement?.id).toBe("condition-entry");
-  });
-
-  it.each(["파일 선택", "붙여넣기"])("%s으로 여러 장을 받아 고친 글을 첨부 순서대로 한 번만 합친다", async (method) => {
-    const field = host.querySelector<HTMLTextAreaElement>("#posting")!;
-    const second = new File(["second"], "2.png", { type: "image/png" });
-    const third = new File(["third"], "3.jpg", { type: "image/jpeg" });
-    await input(field, "공고 제목");
+  it.each(["파일 선택", "붙여넣기"])("%s한 여러 장과 이어 붙인 추가 이미지를 첨부 순서대로 자동 입력한다", async (method) => {
     if (method === "파일 선택") {
       const picker = host.querySelector<HTMLInputElement>('input[type="file"]')!;
       expect(picker.multiple).toBe(true);
-      Object.defineProperty(picker, "files", { configurable: true, value: [png, second] });
+      Object.defineProperty(picker, "files", { configurable: true, value: [png, png] });
       await act(() => { picker.dispatchEvent(new Event("change", { bubbles: true })); });
-    } else {
-      await paste(field, [png, second]);
+    } else { await paste(field(), [png, png]); }
+    await paste(field(), [png]);
+    for (const [index, text] of ["IT 운영", "경력 무관", "연봉 3,250만 원"].entries()) {
+      expect(requests).toHaveLength(index + 1);
+      expect(requests[index].url).toBe("blob:fixture-" + (index + 1));
+      await done(index, text);
     }
-    await paste(field, third);
-    expect(host.querySelectorAll("[data-pending-scan]")).toHaveLength(3);
-    await act(() => named("기준 공고 2장 이미지 확인").click());
-    for (const [index, file] of [png, second, third].entries()) {
-      const worker = await imageLoaded(index);
-      expect(worker.postMessage).toHaveBeenCalledWith(file);
-      expect(button("기준 공고에 3장 순서대로 추가").disabled).toBe(true);
-      await act(() => worker.onmessage?.({ data: { type: "done", text: `공고 ${index + 1}` } }));
-    }
-    await input(host.querySelectorAll<HTMLTextAreaElement>("dialog textarea")[1], "고친 2장");
-    await act(() => button("기준 공고에 3장 순서대로 추가").click());
-    expect(field.value).toBe("공고 제목\n공고 1\n\n고친 2장\n\n공고 3");
-    await paste(field, png);
-    const extra = await imageLoaded(3);
-    await act(() => extra.onmessage?.({ data: { type: "done", text: "마지막 장" } }));
-    await act(() => named("기준 공고 4장 이미지 확인").click());
-    await act(() => button("기준 공고에 추가").click());
-    expect(field.value).toBe("공고 제목\n공고 1\n\n고친 2장\n\n공고 3\n마지막 장");
+    expect(field().value).toBe("IT 운영\n\n경력 무관\n\n연봉 3,250만 원");
+    expect(host.querySelector("[data-pending-scan]")).toBeNull();
   });
 
-  it("읽는 장을 제거하면 다음 장부터 이어서 처리하고 이전 결과를 버린다", async () => {
-    const field = host.querySelector<HTMLTextAreaElement>("#posting")!;
-    const second = new File(["second"], "2.png", { type: "image/png" });
-    await paste(field, [png, second]);
-    const firstWorker = await imageLoaded();
+  it("읽는 장을 제거하면 취소하고 늦게 온 글은 입력칸에 넣지 않는다", async () => {
+    await paste(field(), [png, png]);
     await act(() => named("기준 공고 1장 첨부 이미지 제거").click());
-    await act(() => firstWorker.onmessage?.({ data: { type: "done", text: "삭제된 글" } }));
-    expect(firstWorker.terminate).toHaveBeenCalled();
-    const secondWorker = await imageLoaded();
-    expect(secondWorker.postMessage).toHaveBeenCalledWith(second);
-    await act(() => secondWorker.onmessage?.({ data: { type: "done", text: "남은 글" } }));
-    await act(() => named("기준 공고 이미지 확인").click());
-    await act(() => button("기준 공고에 추가").click());
-    expect(field.value).toBe("남은 글");
+    expect(requests[0].signal.aborted).toBe(true);
+    await done(0, "삭제한 글");
+    await done(1, "남은 장");
+    expect(field().value).toBe("남은 장");
+  });
+
+  it("클로바가 실패하면 실패한 장을 표시하고 다음 장을 읽는다", async () => {
+    await paste(field(), [png, png]);
+    await act(() => requests[0].fail(new Error("클로바 연결이 설정되지 않았어요.")));
+    await done(1, "읽힌 공고", true);
+    expect(field().value).toBe("읽힌 공고");
+    expect(host.textContent).toContain("판독 실패");
+    await act(() => button("판정 보기").click());
+    await act(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
+    expect(host.querySelector("dialog")?.open).toBe(true);
+    expect(host.querySelector("dialog")?.textContent).toContain("클로바 연결이 설정되지 않았어요.");
+    await act(() => button("1장 · 이미지 제거").click());
+    expect(host.querySelector("[data-pending-scan]")).toBeNull();
+  });
+
+  it("공고를 읽기 전에 판정을 누르면 진행 중인 장을 보여 주고, 완료한 뒤에는 확인을 강제하지 않는다", async () => {
+    await paste(field(), [png]);
+    await act(() => button("판정 보기").click());
+    await act(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
+    expect(host.querySelector("dialog")?.open).toBe(true);
+    await done(0, "경력 무관");
+    await act(() => button("닫기").click());
+    await act(() => button("판정 보기").click());
+    await act(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
+    expect(host.querySelector("dialog")?.open).toBe(false);
+    expect(document.activeElement?.id).toBe("condition-entry");
+  });
+
+  it("예시 결과를 보고 돌아와도 원본과 입력칸의 수정이 유지된다", async () => {
+    await paste(field(), [png]);
+    await done(0, "경력 8년");
+    await input(field(), "경력 3년");
+    await act(() => button("예시 결과 보기").click());
+    await act(() => button("내 공고 입력").click());
+    expect(field().value).toBe("경력 3년");
+    expect(named("기준 공고 이미지 확인")).toBeTruthy();
+    expect(requests).toHaveLength(1);
+  });
+
+  it("일반 글과 지원하지 않는 파일은 네이버에 보내지 않는다", async () => {
+    expect((await paste(field(), [png], "기존 공고")).defaultPrevented).toBe(false);
+    await paste(field(), [new File(["data"], "공고.gif", { type: "image/gif" })]);
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain("PNG 또는 JPG");
+    expect(requests).toHaveLength(0);
+  });
+
+  it("빠른 입력 화면에서 첨부 전 전송처와 개인정보 가리기 안내를 제공한다", () => {
+    expect(host.textContent).not.toMatch(/입력 방식|나란히 비교|단계별 안내/);
+    expect(host.querySelector("#privacy-hint")?.textContent).toContain("네이버 클로바 OCR");
+    expect(host.querySelectorAll('input[name="condition"]')).toHaveLength(4);
   });
 });

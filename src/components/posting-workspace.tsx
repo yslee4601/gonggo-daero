@@ -77,12 +77,11 @@ function ExamplePicker({ canLoad, onLoad }: { canLoad: boolean; onLoad: (example
 }
 
 function PostingField({
-  name, value, onChange, onScan, issue, clovaEnabled,
+  name, value, onChange, onScan, issue,
 }: {
   name: TextField;
-  clovaEnabled?: boolean;
   value: string;
-  onChange: (field: TextField, value: string) => void;
+  onChange: (field: TextField, value: string, append?: boolean) => void;
   onScan: () => void;
   issue?: string;
 }) {
@@ -99,8 +98,8 @@ function PostingField({
         {primary ? "기준 공고" : "비교 공고"}
         {!primary && <span>선택</span>}
       </label>
-      <PostingImageInput label={primary ? "기준 공고" : "비교 공고"} fieldId={id} onScan={onScan} clovaEnabled={clovaEnabled}
-        onApply={(text) => onChange(name, value.trim() ? value + "\n" + text : text)}>
+      <PostingImageInput label={primary ? "기준 공고" : "비교 공고"} fieldId={id} onScan={onScan}
+        onApply={(text) => onChange(name, text, true)}>
         <textarea
           id={id}
           name={id}
@@ -120,14 +119,13 @@ function PostingField({
 }
 
 function PostingEditor({
-  draft, expanded, canLoadExample, onToggle, onChange, onLoad, onScan, issue, clovaEnabled,
+  draft, expanded, canLoadExample, onToggle, onChange, onLoad, onScan, issue,
 }: {
   draft: Draft;
   expanded: boolean;
-  clovaEnabled?: boolean;
   canLoadExample: boolean;
   onToggle: () => void;
-  onChange: (field: TextField, value: string) => void;
+  onChange: (field: TextField, value: string, append?: boolean) => void;
   onLoad: (example: Example) => void;
   onScan: () => void;
   issue?: string;
@@ -139,8 +137,11 @@ function PostingEditor({
         <h2 id="posting-title">채용공고 넣기</h2>
         <ExamplePicker canLoad={canLoadExample} onLoad={onLoad} />
       </div>
+      <p id="privacy-hint" className="privacy-note">
+        이름·연락처를 가린 공고를 넣어 주세요. 첨부한 이미지는 네이버 클로바 OCR로 보내고, 읽은 글을 입력칸에 바로 넣어요.
+      </p>
       <div className="posting-fields">
-        <PostingField name="posting" value={draft.posting} issue={issue} onChange={onChange} onScan={onScan} clovaEnabled={clovaEnabled} />
+        <PostingField name="posting" value={draft.posting} issue={issue} onChange={onChange} onScan={onScan} />
         <button
           type="button"
           className="comparison-toggle"
@@ -152,14 +153,10 @@ function PostingEditor({
           {expanded ? "비교 공고 접기" : draft.comparison.trim() ? "비교 공고 입력됨 · 펼치기" : "다른 사이트의 같은 공고 추가"}
         </button>
         <div className="optional-posting" id="optional-posting" hidden={!expanded}>
-          <PostingField name="comparison" value={draft.comparison} onChange={onChange} onScan={onScan} clovaEnabled={clovaEnabled} />
+          <PostingField name="comparison" value={draft.comparison} onChange={onChange} onScan={onScan} />
         </div>
       </div>
       {sample && <p className="section-hint sample-source"><a href={sample.url} target="_blank" rel="noreferrer">{sample.title} 원문</a> · 부분 발췌 · 수집 {sample.collectedOn} · {sample.status}</p>}
-      <p id="privacy-hint" className="privacy-note">
-        <span className="lock-icon" aria-hidden="true" />
-        이름, 전화번호, 이메일 등 개인정보는 빼고 붙여넣어 주세요
-      </p>
     </section>
   );
 }
@@ -226,7 +223,7 @@ function DraftStatus({ draft, conditionTitle }: { draft: Draft; conditionTitle?:
   );
 }
 
-export function PostingWorkspace({ clovaEnabled = false }: { clovaEnabled?: boolean } = {}) {
+export function PostingWorkspace() {
   const form = useRef<HTMLFormElement>(null);
   const [editorVersion, setEditorVersion] = useState(0);
   const [draft, setDraft] = useState<Draft>(emptyDraft);
@@ -264,9 +261,9 @@ export function PostingWorkspace({ clovaEnabled = false }: { clovaEnabled?: bool
     item.exampleId === currentExample?.id && item.condition === draft.condition
   );
   const sample = postingSamples.find((item) => item.posting === draft.posting);
-  function updateText(field: TextField, value: string) {
+  function updateText(field: TextField, value: string, append = false) {
     dropPending();
-    setDraft((current) => ({ ...current, [field]: value }));
+    setDraft((current) => ({ ...current, [field]: append && current[field].trim() ? current[field] + "\n\n" + value : value }));
     setIssues((current) => ({
       ...current,
       submit: undefined,
@@ -465,7 +462,6 @@ export function PostingWorkspace({ clovaEnabled = false }: { clovaEnabled?: bool
           ) : null}
           <form ref={form} className="posting-form" method="post" hidden={showingResult} noValidate onSubmit={submit}>
             <PostingEditor
-              clovaEnabled={clovaEnabled}
               key={editorVersion}
               draft={draft}
               expanded={comparisonOpen}
