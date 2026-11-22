@@ -6,6 +6,7 @@
 import type { EmploymentMark, EmploymentValue } from "@/engine/employment";
 import type { EntryMark, EntryValue } from "@/engine/entry";
 import type { LocationMark } from "@/engine/location";
+import { normalizeSido } from "@/engine/region";
 import type { PayMark, PayUnit } from "@/engine/pay";
 import { amountSpansIn, isProbationSpan, statesFixedPay, unitWrittenAt, weeklyHoursIn } from "./money";
 
@@ -150,9 +151,9 @@ const EXCEPTION_WORDS = /단\s*,|다만|제외|예외/;
 
 /** 낱말에 붙여 쓴 '시' ('미달시', '불량시', '판정시', '미이수시'). 뒤에 '에'·'에는'·'는'이 붙을 수 있다. */
 const ATTACHED_TIME = /[가-힣]{2,}시(?:에는|에|는)?(?=[\s,()]|$)/g;
-/** 바로 뒤의 '○○시'를 도시 이름으로 읽게 하는 말: 근무지를 알리는 말이나 시·도 이름 */
+/** 바로 뒤의 '○○시'를 도시 이름으로 읽게 하는 근무지 표기 */
 const PLACE_BEFORE =
-  /(?:근무지|근무\s*장소|근무처|근무\s*지역|소재지|주소|위치|서울|부산|대구|인천|광주|대전|울산|세종|경기|강원|충북|충남|전북|전남|경북|경남|제주|[가-힣]{2}도)\s*[:：]?\s*$/;
+  /(?:근무지|근무\s*장소|근무처|근무\s*지역|소재지|주소|위치)\s*[:：]?\s*$/;
 /** '○○시' 바로 뒤에 구·군·읍·면·동 이름이 오면 도시 이름이다 ('성남시 분당구') */
 const PLACE_AFTER = /^\s+[가-힣]{1,5}(?:구|군|읍|면|동)(?=[\s,()]|$)/;
 /** '시'로 끝나지만 '~할 때'라는 뜻이 아닌 낱말 */
@@ -174,7 +175,10 @@ function hasCondition(text: string): boolean {
     const at = match.index ?? 0;
     // 근무지 뒤에 오는 행동은 지명이 아니다 (예: 근무지 이탈시).
     if (/^(?:이탈|변경|이동)시$/.test(bare)) return true;
-    if (PLACE_BEFORE.test(text.slice(0, at)) || PLACE_AFTER.test(text.slice(at + match[0].length))) continue;
+    const before = text.slice(0, at);
+    const province = /([가-힣]+)\s*[:：]?\s*$/.exec(before)?.[1];
+    if (PLACE_BEFORE.test(before) || (province && normalizeSido(province)) ||
+        PLACE_AFTER.test(text.slice(at + match[0].length))) continue;
     return true;
   }
   return false;

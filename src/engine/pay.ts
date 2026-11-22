@@ -184,8 +184,6 @@ const fromSecond = (mark: PayMark) => mark.where.startsWith("두 번째 게시�
  *
  * 1. 금액이 적힌 문장이 없을 때
  *    - 공식 자료의 보수 값(avg_pay, new_hire_pay)이 있으면 ③. 그 값은 이 공고의 자리에 주는 금액이 아니다.
- *      기준 문서 4-2 D 셋째 줄의 '공공기관이면 알리오 신입 초임 → ①'은 결정 대기라 구현하지 않았다.
- *      신입 초임도 ③으로만 둔다.
  *    - 없으면 ④.
  * 2. 금액은 있는데 단위(시급·월급·연봉)를 알 수 없으면 ③. 어느 단위인지 묻는다.
  * 3. 금액과 단위가 적힌 문장이 있을 때. 게시본마다 수습 기간의 금액과 그 밖의 금액(보통 금액)을 나눈다.
@@ -427,6 +425,24 @@ function compareWithMinimumWage(
     );
   }
 
+  if (mark.unit !== "시급") {
+    if (hours === undefined) {
+      const why = differ ? "주 근무시간이 문장마다 다르게 적혀 있어" : "주 근무시간이 공고에 적혀 있지 않아";
+      return notComparable(
+        `${opening(stated)} ${why} 최저임금 월 환산액과 견주지 못했습니다.`,
+        [HOURS_QUESTION],
+        [official],
+      );
+    }
+    if (hours !== FULL_WEEK_HOURS) {
+      return notComparable(
+        `${opening(statedWithHours)} 최저임금 월 환산액은 주 ${FULL_WEEK_HOURS}시간(월 ${MONTHLY_HOURS}시간) 기준이라, 주 ${hours}시간 근무의 월 급여와는 견주지 못했습니다.`,
+        [OTHER_HOURS_QUESTION],
+        [official],
+      );
+    }
+  }
+
   const calc: Evidence[] = [];
   const annualNote = mark.unit === "연봉" ? ANNUAL_NOTE : "";
   if (mark.unit === "연봉") {
@@ -436,23 +452,6 @@ function compareWithMinimumWage(
       sourceName: "계산",
       asOf,
     });
-  }
-  if (mark.unit !== "시급") {
-    if (hours === undefined) {
-      const why = differ ? "주 근무시간이 문장마다 다르게 적혀 있어" : "주 근무시간이 공고에 적혀 있지 않아";
-      return notComparable(
-        `${opening(stated)}${annualNote} ${why} 최저임금 월 환산액과 견주지 못했습니다.`,
-        [HOURS_QUESTION],
-        [...calc, official],
-      );
-    }
-    if (hours !== FULL_WEEK_HOURS) {
-      return notComparable(
-        `${opening(statedWithHours)}${annualNote} 최저임금 월 환산액은 주 ${FULL_WEEK_HOURS}시간(월 ${MONTHLY_HOURS}시간) 기준이라, 주 ${hours}시간 근무의 월 급여와는 견주지 못했습니다.`,
-        [OTHER_HOURS_QUESTION],
-        [...calc, official],
-      );
-    }
   }
 
   // 여기서는 시급이거나, 주 40시간의 월급·연봉이다.
@@ -490,7 +489,7 @@ function compareWithMinimumWage(
   const next = minimumWageOn(`${current.year + 1}-01-01`);
 
   // 다음 해 값이 없으면 올해 값과만 견준다.
-  if (!next) {
+  if (!next || next.noticedOn > asOf) {
     const standard = hourly
       ? `${current.year}년 최저임금 시급 ${won(current.hourly)}원`
       : `${current.year}년 최저임금 월 환산액 ${won(current.monthly)}원(시급 ${won(current.hourly)}원, 월 ${MONTHLY_HOURS}시간 기준)`;

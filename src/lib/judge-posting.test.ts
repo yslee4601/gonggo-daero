@@ -2232,9 +2232,42 @@ describe("공고 판정 — 11-21 통화에서 정한 근무지 규칙", () => {
     });
   });
 
+  it("대괄호로 구분한 한 직무 안에 서로 다른 근무지가 명시되면 그 직무만 근거로 ②를 낸다", async () => {
+    const seoul = "[개발] 근무지: 서울 강남구";
+    const busan = "[개발] 근무지: 부산 해운대구";
+    const daegu = "[영업] 근무지: 대구 중구";
+    const verdict = await judgeWith([seoul, busan, daegu].join("\n"), [
+      place("근무지", seoul, "서울", "강남구"),
+      place("근무지", busan, "부산", "해운대구"),
+      place("근무지", daegu, "대구", "중구"),
+    ]);
+    expect(verdict.code).toBe("CONFLICT");
+    expect(verdict.evidence.map((item) => item.text)).toEqual([seoul, busan]);
+  });
+
   describe("제목의 지역이 근무지 목록 어디와도 다르면 ② (안건 2)", () => {
     const head = "[대구] 영업직 채용";
     const title = place("제목", head, "대구");
+
+    it("두 번째 게시본의 목록에 제목 지역이 있어도 기준 공고 안의 불일치는 남는다", async () => {
+      const first = "근무지: 서울, 부산";
+      const second = "근무지: 대구, 인천";
+      const { verdict } = await judgePosting(
+        { posting: [head, first].join("\n"), comparison: second, condition: "location", asOf: AS_OF },
+        { ask: fakeAsk([title, place("근무지", first, "서울"), place("근무지", first, "부산"),
+          place("근무지", second, "대구", "", "comparison"), place("근무지", second, "인천", "", "comparison")]) },
+      );
+      expect(verdict.code).toBe("CONFLICT");
+      expect(verdict.evidence.every((item) => item.text !== second)).toBe(true);
+    });
+
+    it("AI가 목록의 '등'을 빼고 인용하면 원문 줄을 확인해 ④로 둔다", async () => {
+      const excerpt = "서울, 부산";
+      const verdict = await judgeWith([head, "근무지: 서울, 부산 등"].join("\n"), [
+        title, place("근무지", excerpt, "서울"), place("근무지", excerpt, "부산"),
+      ]);
+      expect(verdict.code).toBe("NO_EVIDENCE");
+    });
 
     it("근무지 아래 줄마다 적은 목록에도 같은 규칙을 쓴다", async () => {
       const lines = ["- 부산 남구 (본사)", "- 경남 하동군"];
@@ -2394,6 +2427,7 @@ describe("공고 판정 — 11-21 통화에서 정한 근무지 규칙", () => {
     it.each([
       ["근무지: 서울 강남구 또는 부산 해운대구 (기숙사 없음)"],
       ["근무지: 서울 강남구 또는 부산 해운대구 (주차 불가)"],
+      ["근무지: 서울 강남구 또는 부산 해운대구. 재택근무 불가"],
       ["근무지: 서울 강남구 또는 부산 해운대구 기숙사 없음"],
       ["근무지: 서울 강남구 또는 부산 [전근 없음]"],
       ["근무지: 서울 강남구 (부산 근무 불가자는 지원할 수 없음)"],
