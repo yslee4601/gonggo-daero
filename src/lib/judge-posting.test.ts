@@ -1013,6 +1013,11 @@ describe("공고 판정 — 고용형태·전환", () => {
       expect((await judgeTable([header, row], [[row, "정규직"]])).code).toBe(code);
     });
 
+    it.each(["\t부산\t정규직, 계약직", "부산\t정규직, 계약직"])("모집분야가 빈 행 때문에 다른 행에서 확인한 형태 목록을 버리지 않는다 (%s)", async (row) => {
+      const lines = ["모집분야\t근무지\t고용형태", "영업\t서울\t정규직, 계약직", row];
+      expect((await judgeTable(lines, [["정규직, 계약직", "정규직"]])).code).toBe("NO_EVIDENCE");
+    });
+
     const TABS = ["모집분야\t인원\t고용형태", "영업\t2명\t정규직", "개발\t1명\t계약직"];
     const PIPES = ["| 모집분야 | 고용형태 |", "| --- | --- |", "| 영업 | 정규직 |", "| 개발 | 계약직 |"];
 

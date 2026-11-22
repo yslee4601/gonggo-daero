@@ -568,9 +568,11 @@ function employmentListIn(quote: string, source: string): string {
   if (!LIST_SEPARATOR.test(quote) && !quote.includes("\t")) return quote;
   const quoted = collapseSpace(quote);
   let formColumn = -1;
+  let headerWidth = 0;
   const matches = new Set<string>();
   for (const line of source.split(/\r?\n/)) {
-    const cells = line.trim().replace(/^\||\|$/g, "").split(/[|\t]/).map(collapseSpace);
+    // 첫 칸이 빈 탭 표에서 탭은 열 구분자다. 세로줄 표의 바깥 테두리만 걷어낸다.
+    const cells = line.replace(/^ *\||\| *$/g, "").split(/[|\t]/).map(collapseSpace);
     if (cells.length < 2) {
       formColumn = -1;
       continue;
@@ -578,9 +580,10 @@ function employmentListIn(quote: string, source: string): string {
     const header = cells.findIndex((cell) => /^(?:고용|채용|근무)\s*(?:형태|구분)$/.test(cell));
     if (header !== -1) {
       formColumn = header;
+      headerWidth = cells.length;
       continue;
     }
-    if (formColumn < 0 || !collapseSpace(line).includes(quoted)) continue;
+    if (formColumn < 0 || cells.length !== headerWidth || !collapseSpace(line).includes(quoted)) continue;
     const form = cells[formColumn] ?? "";
     matches.add(form.includes(quoted) ? quote : (form && quoted.includes(form) ? form : ""));
   }
