@@ -1614,6 +1614,27 @@ describe("공고 판정 — 보수", () => {
     expect(verdict.code).toBe(both ? "CONFIRMED" : "NOT_COMPARABLE");
   });
 
+  it.each([
+    ["개발직:월 250만원", "경비직:주 40시간", "NOT_COMPARABLE"],
+    ["개발직：월 250만원", "개발직：주 40시간", "CONFIRMED"],
+    ["모집분야: 개발\n월 250만원", "[경비] 주 40시간", "NOT_COMPARABLE"],
+    ["모집분야: 개발\n월 250만원", "[개발] 주 40시간", "CONFIRMED"],
+    ["[경비]\n모집분야: 개발\n월 250만원", "[경비] 주 40시간", "NOT_COMPARABLE"],
+  ])("콜론·대괄호·모집분야 원문 표제를 급여와 시간에 연결한다 (%s / %s)", async (salary, hours, code) => {
+    const ask = fakeAsk([pay("급여", "월 250만원", "월급", 2_500_000), pay("근무시간", "주 40시간", "", 0, 40)]);
+    const { verdict } = await judgePosting({ posting: salary + "\n" + hours, condition: "pay", asOf: AS_OF }, { ask });
+    expect(verdict.code).toBe(code);
+  });
+
+  it.each([["영업", "NOT_COMPARABLE"], ["개발", "CONFLICT"]])("두 게시본의 급여 표에서 직무가 같을 때만 금액을 비교한다 (%s)", async (role, code) => {
+    const posting = "모집분야 | 급여\n개발 | 월 250만원";
+    const comparison = `모집분야 | 급여\n${role} | 월 300만원`;
+    const ask = fakeAsk([pay("급여", "월 250만원", "월급", 2_500_000),
+      { ...pay("급여", "월 300만원", "월급", 3_000_000), source: "comparison" }]);
+    const { verdict } = await judgePosting({ posting, comparison, condition: "pay", asOf: AS_OF }, { ask });
+    expect(verdict.code).toBe(code);
+  });
+
   it("같은 줄에 두 직무가 있어도 경비직 시간을 개발직 급여에 쓰지 않는다", async () => {
     const posting = "개발직 월 225만원, 경비직 주 40시간";
     const ask = fakeAsk([pay("급여", posting, "월급", 2_250_000, 40)]);

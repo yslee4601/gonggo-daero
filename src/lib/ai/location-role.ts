@@ -14,7 +14,7 @@ function roleKey(unit: Unit) {
   return "role:" + JSON.stringify(fields.length === 1 ? fields[0][1] : fields);
 }
 
-export function locationRoleLookup(source: string, quotedWorkplaces: ReadonlySet<string>) {
+export function locationRoleLookup(source: string, quotedWorkplaces: ReadonlySet<string>, payTables = false) {
   const units: Unit[] = [];
   const unassignedWorkplaceTags = new Set<string>();
   let unit: Unit | undefined;
@@ -22,6 +22,7 @@ export function locationRoleLookup(source: string, quotedWorkplaces: ReadonlySet
   let standaloneTag = false;
   let roleColumns: { key: string; index: number }[] = [];
   let placeColumn = -1;
+  let payTable = false;
   function newUnit() {
     const next: Unit = { fields: new Map(), workplaceTags: new Set() };
     units.push(next);
@@ -47,16 +48,18 @@ export function locationRoleLookup(source: string, quotedWorkplaces: ReadonlySet
       if (headers.length) {
         roleColumns = headers;
         placeColumn = cells.findIndex((cell) => WORKPLACE.test(cell));
-      } else if (roleColumns.length && cells[placeColumn] && !cells.every((cell) => /^:?-{3,}:?$/.test(cell))) {
+        payTable = payTables && cells.some((cell) => /급여|보수|임금|시급|일급|월급|연봉|근무\s*시간/.test(cell));
+      } else if (roleColumns.length && (payTable || cells[placeColumn]) && !cells.every((cell) => /^:?-{3,}:?$/.test(cell))) {
         if (roleColumns.every(({ index }) => cells[index])) {
           rowUnit = newUnit();
           for (const { key, index } of roleColumns) rowUnit.fields.set(key, cells[index]);
           rowTag = "";
-          workplaceCell = cells[placeColumn];
+          workplaceCell = cells[placeColumn] ?? "";
         }
       }
     } else if (line) {
       roleColumns = [];
+      payTable = false;
       placeColumn = -1;
       const field = /^([^:：]+)[:：]\s*(.+)$/.exec(line);
       const name = field?.[1].trim();

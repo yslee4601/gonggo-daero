@@ -249,6 +249,10 @@ function bracketUnitRows(source: string, pay = false) {
       } else if (!SECTION_LABEL.test(name) && (!pay || !rest || /^(?:주\s*\d|근무시간|급여|보수|기본급|월|연봉|시급|일급)/.test(rest))) {
         unit = collapseSpace(heading[1]);
       }
+    } else if (pay && (ROLE_LABEL.test(line.split(/[:：]/, 1)[0].trim()) ||
+      raw.split(/[|\t]/).some((cell) => ROLE_LABEL.test(cell.trim())))) {
+      unit = "";
+      nameOnNextLine = false;
     } else if (nameOnNextLine && line !== "") {
       unit = line;
       nameOnNextLine = false;
@@ -268,11 +272,11 @@ function bracketUnitLookup(source: string): (quote: string) => string[] {
 
 // 경력 단계와 고용형태는 급여가 적용되는 직무 이름이 아니다.
 const NON_ROLE_QUALIFIER = /^(?:(?:무기|기간제)?계약|비?정규|공무|임시|일용|파견|용역|도급|비?상근|전임|위촉|촉탁|별정|기간제|시간제|단시간|신입|신규|경력|인턴)직$/;
-const INLINE_PAY_ROLE = /(?:^|[\s,;|/·])([가-힣A-Za-z0-9]+(?:직|팀|부문|분야))\s*[:：]?\s+(?=근무|주\s*\d|급여|보수|월|연봉|시급|일급)/g;
+const INLINE_PAY_ROLE = /(?:^|[\s,;|/·])([가-힣A-Za-z0-9]+(?:직|팀|부문|분야))(?:\s*[:：]\s*|\s+)(?=근무|주\s*\d|급여|보수|월|연봉|시급|일급)/g;
 const COMMON_HOURS = /^(?:\[공통\]|(?:전\s*직무|모든\s*직무|전사|전체)\s*공통|공통)\s*[:：]?\s*(?:주\s*\d|근무시간|근무조건)/;
 
 function paySourceRows(source: string) {
-  const { rowRoles } = locationRoleLookup(source, new Set());
+  const { rowRoles } = locationRoleLookup(source, new Set(), true);
   let offset = 0;
   const rawLines = source.split("\n");
   return bracketUnitRows(source, true).map(({ line, unit }, index) => {
@@ -281,7 +285,7 @@ function paySourceRows(source: string) {
     offset += raw.length + 1;
     const inline = [...raw.matchAll(INLINE_PAY_ROLE)].filter((m) => !NON_ROLE_QUALIFIER.test(m[1]))
       .map((m) => ({ name: m[1], start: start + m.index + m[0].indexOf(m[1]) }));
-    const role = rowRoles[index] || (unit ? `role:${JSON.stringify(unit)}` : "");
+    const role = unit ? `role:${JSON.stringify(unit)}` : rowRoles[index];
     return { start, end: offset - 1, role, inline, common: COMMON_HOURS.test(line) };
   });
 }
