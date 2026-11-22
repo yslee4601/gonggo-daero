@@ -12,7 +12,7 @@ import { withDirection, withTopic } from "@/engine/korean";
 import { judgeLocation } from "@/engine/location";
 import type { LocationMark } from "@/engine/location";
 import { postingEvidence } from "@/engine/marks";
-import { judgePay } from "@/engine/pay";
+import { judgePay, type PayMark } from "@/engine/pay";
 import {
   canReadRegion,
   compareRegions,
@@ -79,7 +79,7 @@ const UNREAD_PLACE_REASON =
   "근무지 문장 가운데 AI가 지역을 읽어 내지 못한 것이 있어 판정하지 않았습니다. 아래 문장을 직접 확인해 주세요.";
 
 const UNREAD_AMOUNT_REASON =
-  "급여 문장 가운데 AI가 읽었다고 한 금액을 문장에서 확인하지 못한 것이 있어 판정하지 않았습니다. 아래 문장을 직접 확인해 주세요.";
+  "급여 문장 가운데 원문에 적힌 금액과 AI가 읽은 금액이 맞지 않는 것이 있어 판정하지 않았습니다. 아래 문장을 직접 확인해 주세요.";
 
 const AI_FAILED_REASON =
   "AI가 공고를 읽지 못했습니다. 잠시 뒤 다시 시도해 주세요. 공고 문장 없이는 판정할 수 없어 근거 부족으로 두었습니다.";
@@ -128,11 +128,12 @@ function judge(
           evidence: marks.map(postingEvidence),
           questions: [FALLBACK_QUESTIONS.pay],
           aiWritten: [],
+          headline: "급여를 확인해야 해요",
         },
         dropped,
       };
     }
-    return { verdict: judgePay(marks, input.facts ?? [], input.asOf), dropped };
+    return { verdict: judgePay(withPayRoles(marks, texts), input.facts ?? [], input.asOf), dropped };
   }
   const { marks: verified, dropped } = verifyLocation(candidates, texts, input.asOf);
   // 제목에 적힌 채용설명회·박람회 장소는 근무지 표기가 아니다 (11-21 통화). 다른 문장과 견주지 않는다.
@@ -188,6 +189,7 @@ function judge(
         evidence: marks.map(postingEvidence),
         questions: ["제가 지원하는 모집단위의 실제 근무지는 어디인가요?"],
         aiWritten: [],
+        headline: "지원할 모집단위의 근무지를 확인해야 해요",
       },
       dropped,
     };
@@ -231,10 +233,10 @@ const SECTION_LABEL = new RegExp(
  * 모집단위 이름인지 칸 이름인지는 SECTION_LABEL의 낱말로 가른다. 목록에 없는 칸 이름은 모집단위로 읽힌다.
  * 그때는 두 칸의 형태가 어긋나도 ②가 아니라 ④가 된다(놓치는 ②). 틀린 ②보다 낫다고 보았다.
  */
-function bracketUnitLookup(source: string): (quote: string) => string {
+function bracketUnitRows(source: string, pay = false) {
   let unit = "";
   let nameOnNextLine = false; // '[모집분야]'만 적힌 줄 다음 줄이 모집단위 이름이다
-  const rows = source.split(/\r?\n/).map((raw) => {
+  return source.split(/\r?\n/).map((raw) => {
     const line = collapseSpace(raw);
     const heading = BRACKET_HEADING.exec(line);
     if (heading) {
@@ -247,17 +249,84 @@ function bracketUnitLookup(source: string): (quote: string) => string {
       } else if (!SECTION_LABEL.test(name)) {
         unit = collapseSpace(heading[1]);
       }
+    } else if (pay && (ROLE_LABEL.test(line.split(/[:：]/, 1)[0].trim()) ||
+      raw.split(/[|\t]/).some((cell) => ROLE_LABEL.test(cell.trim())))) {
+      unit = "";
+      nameOnNextLine = false;
     } else if (nameOnNextLine && line !== "") {
       unit = line;
       nameOnNextLine = false;
     }
     return { line, unit };
   });
-  return (quote) => {
-    const units = new Set(rows.filter((row) => row.line.includes(quote)).map((row) => row.unit));
-    const [only] = units;
-    return units.size === 1 && only ? `role:${JSON.stringify(only)}` : "";
+}
+
+function bracketUnitLookup(source: string): (quote: string) => string[] {
+  const rows = bracketUnitRows(source);
+  return (rawQuote) => {
+    const quote = collapseSpace(rawQuote);
+    return [...new Set(rows.filter((row) => row.line.includes(quote))
+      .map((row) => row.unit ? `role:${JSON.stringify(row.unit)}` : ""))];
   };
+}
+
+// 경력 단계와 고용형태는 급여가 적용되는 직무 이름이 아니다.
+const NON_ROLE_QUALIFIER = /^(?:(?:무기|기간제)?계약|비?정규|공무|임시|일용|파견|용역|도급|비?상근|전임|위촉|촉탁|별정|기간제|시간제|단시간|신입|신규|경력|인턴)직$/;
+const INLINE_PAY_ROLE = /(?:^|[\s,;|/·])([가-힣A-Za-z0-9]+(?:직|팀|부문|분야))(?:\s*[:：]\s*|\s+)(?=근무|주\s*\d|급여|보수|월|연봉|시급|일급)/g;
+const COMMON_HOURS = /^(?:\[공통\]|(?:전\s*직무|모든\s*직무|전사|전체)\s*공통|공통)\s*[:：]?\s*(?:주\s*\d|근무시간|근무조건)/;
+
+function paySourceRows(source: string) {
+  const { rowRoles } = locationRoleLookup(source, new Set(), true);
+  let offset = 0;
+  const rawLines = source.split("\n");
+  return bracketUnitRows(source, true).map(({ line, unit }, index) => {
+    const raw = rawLines[index];
+    const start = offset;
+    offset += raw.length + 1;
+    const inline = [...raw.matchAll(INLINE_PAY_ROLE)].filter((m) => !NON_ROLE_QUALIFIER.test(m[1]))
+      .map((m) => ({ name: m[1], start: start + m.index + m[0].indexOf(m[1]) }));
+    const role = unit ? `role:${JSON.stringify(unit)}` : rowRoles[index];
+    return { start, end: offset - 1, role, inline, common: COMMON_HOURS.test(line) };
+  });
+}
+
+/** 줄바꿈과 공백까지 원문과 같은 인용의 각 출현 위치를 찾는다. 한 인용이 서로 다른 직무에 걸치면 시간을 확정하지 않는다. */
+function payQuoteScope(text: string, rows: ReturnType<typeof paySourceRows>, quote: string) {
+  const roles = new Set<string>();
+  let commonHours = true;
+  let rowIndex = 0;
+  for (let at = text.indexOf(quote); at !== -1; at = text.indexOf(quote, at + quote.length)) {
+    const end = at + quote.length;
+    while (rowIndex < rows.length && rows[rowIndex].end <= at) rowIndex++;
+    const occurrence = new Set<string>();
+    for (let i = rowIndex; i < rows.length && rows[i].start < end; i++) {
+      const row = rows[i];
+      const from = Math.max(row.start, at), to = Math.min(row.end, end);
+      const part = text.slice(from, to);
+      if (!part.trim()) continue;
+      commonHours &&= row.common;
+      const inline = row.inline.filter((item, j) => item.start < to && (row.inline[j + 1]?.start ?? row.end) > from);
+      if (!inline.length) occurrence.add(row.role);
+      else if (inline.length === 1 && (row.inline.length === 1 || part.includes(inline[0].name))) {
+        // 직무명 앞쪽에 다른 급여나 시간이 이미 적힌 인용은 한 직무의 것으로 볼 수 없다.
+        if (/\d/.test(text.slice(from, inline[0].start))) return { workRoles: null, commonHours: false };
+        occurrence.add(`role:${JSON.stringify(inline[0].name)}`);
+      } else return { workRoles: null, commonHours: false };
+    }
+    if (occurrence.size !== 1 || occurrence.has("ambiguous")) return { workRoles: null, commonHours: false };
+    for (const role of occurrence) roles.add(role);
+  }
+  const unknown = !roles.size || (roles.has("") && roles.size > 1);
+  return { workRoles: unknown ? null : roles.has("") ? undefined : [...roles], commonHours: roles.size > 0 && commonHours };
+}
+
+function withPayRoles(marks: PayMark[], texts: SourceTexts): PayMark[] {
+  return (["posting", "comparison"] as const).flatMap((source) => {
+    const text = texts[source] ?? "";
+    const rows = paySourceRows(text);
+    return marks.filter((mark) => mark.sourceName === SOURCE_NAMES[source])
+      .map((mark) => ({ ...mark, ...payQuoteScope(text, rows, mark.text) }));
+  });
 }
 
 const EMPLOYMENT_UNITS_REASON =
@@ -287,14 +356,20 @@ function employmentWithinUnits(marks: EmploymentMark[], texts: SourceTexts, verd
     [SOURCE_NAMES.comparison, bracketUnitLookup(texts.comparison ?? "")],
   ]);
   const stated = marks.filter((mark) => mark.value !== "표기없음");
-  const unitOf = (mark: EmploymentMark): string => {
-    if (mark.where.endsWith("제목")) return "";
-    const role = lookups.get(mark.sourceName)?.contextFor(mark.text).role ?? "";
-    if (role.startsWith("role:")) return role;
-    return brackets.get(mark.sourceName)?.(mark.text) || role;
-  };
   const isUnit = (unit: string) => unit.startsWith("role:");
-  const byUnit = groupBy(stated, unitOf);
+  function unitsOf(mark: EmploymentMark): string[] {
+    if (mark.where.endsWith("제목")) return [""];
+    const context = lookups.get(mark.sourceName)?.contextFor(mark.text);
+    if (context && isUnit(context.role)) return [context.role];
+    if (context?.role === "ambiguous" && context.coveredRoles.some(isUnit)) {
+      return [...new Set(context.coveredRoles)];
+    }
+    const units = brackets.get(mark.sourceName)?.(mark.text);
+    return units?.length ? units : [context?.role ?? ""];
+  }
+  const memberships = stated.flatMap((mark) => unitsOf(mark).map((unit) => ({ unit, mark })));
+  const byUnit = new Map([...groupBy(memberships, (item) => item.unit)]
+    .map(([unit, items]) => [unit, items.map(({ mark }) => mark)]));
   const named = [...byUnit.keys()].filter(isUnit);
   if (named.length < 2) return verdict;
   if (verdict.code === "CONFLICT") {
@@ -304,7 +379,7 @@ function employmentWithinUnits(marks: EmploymentMark[], texts: SourceTexts, verd
     }
     // 제목처럼 모집단위 밖에 적힌 표기가 모든 모집단위의 표기와 어긋나면, 어느 모집단위에 지원해도 어긋난다.
     // 엔진의 ②를 그대로 낸다 (근무지의 '제목의 지역이 근무지 목록 어디와도 다르면 ②'와 같다).
-    const outside = stated.filter((mark) => !isUnit(unitOf(mark)));
+    const outside = stated.filter((mark) => unitsOf(mark).every((unit) => !isUnit(unit)));
     if (
       outside.length > 0 &&
       named.every((unit) => judgeEmployment([...outside, ...(byUnit.get(unit) ?? [])]).code === "CONFLICT")
@@ -316,11 +391,28 @@ function employmentWithinUnits(marks: EmploymentMark[], texts: SourceTexts, verd
     // 공고 끝의 공통 조건 줄은 마지막 모집단위에 붙어 읽힌다). 함께 적힌 형태가 없으면(영업은 인턴, 개발은 계약직) 같은 자리의 표기가 아니다.
     const formsOf = (unit: string) => new Set((byUnit.get(unit) ?? []).map((mark) => mark.value));
     const [firstForms, ...restForms] = named.map(formsOf);
-    if ([...firstForms].some((form) => restForms.every((forms) => forms.has(form)))) return verdict;
+    if ([...firstForms].some((form) => restForms.every((forms) => forms.has(form)))) {
+      const conversions = marks.filter((mark) => mark.conversion !== undefined);
+      const answers = named.map((unit) => conversions.filter((mark) => {
+        const units = unitsOf(mark);
+        return units.includes(unit) || (units.length === 1 && units[0] === "");
+      }).map((mark) => mark.conversion));
+      const signatures = answers.map((items) => [...new Set(items)].sort().join("|"));
+      if (new Set(signatures).size === 1) return verdict;
+
+      const formOnly = judgeEmployment(stated.map((mark) => ({ ...mark, conversion: undefined })));
+      return {
+        ...formOnly,
+        headline: `${formOnly.headline} · 지원할 모집단위의 전환 여부를 확인해야 해요`,
+        reason: formOnly.reason + " 정규직 전환에 관한 안내가 모든 모집단위에 똑같이 적용되는지 확인할 수 없습니다.",
+        questions: ["제가 지원하는 모집단위에서 정규직으로 전환할 수 있나요?"],
+      };
+    }
   }
   return {
     condition: "employment",
     code: "NO_EVIDENCE",
+    headline: "지원할 모집단위의 고용형태를 확인해야 해요",
     reason: EMPLOYMENT_UNITS_REASON,
     evidence: stated.map(postingEvidence),
     questions: [EMPLOYMENT_UNITS_QUESTION],
@@ -366,8 +458,12 @@ function judgeLocationGroup(
         code: "NO_EVIDENCE",
         reason: `${where} 지역이 여러 곳 적혀 있습니다(${listed.join(", ")}). 이 가운데 어디에서 일하게 되는지는 공고만으로 알 수 없습니다.`,
         evidence: marks.map(postingEvidence),
-        questions: [`근무지가 ${places} 적혀 있는데, 제가 지원하는 자리는 어디에서 일하게 되나요?`],
+        questions: [
+          `근무지가 ${places} 적혀 있는데, 제가 지원하는 자리는 어디에서 일하게 되나요?`,
+          "제가 지원하는 직무는 근무지를 선택할 수 있나요, 아니면 합격 후 배정되나요?",
+        ],
         aiWritten: [],
+        headline: `${listed.join("·")} · 지원할 자리의 근무지를 확인해야 해요`,
       },
       dropped,
     };
@@ -403,6 +499,7 @@ function judgeLocationGroup(
           evidence: unreadPlace ? marks.map(postingEvidence) : engineVerdict.evidence,
           questions: [`근무지 문장에 적힌 ${written.join(", ")} 가운데 실제로 일하는 곳은 어디인가요?`],
           aiWritten: [],
+          headline: "근무지를 확인해야 해요",
         },
         dropped,
       };
@@ -418,6 +515,7 @@ function judgeLocationGroup(
         evidence: marks.map(postingEvidence),
         questions: [FALLBACK_QUESTIONS.location],
         aiWritten: [],
+        headline: "근무지를 확인해야 해요",
       },
       dropped,
     };
@@ -740,8 +838,9 @@ function unprovenConflict(marks: LocationMark[], conflict: Verdict): Verdict | u
     code: "NO_EVIDENCE",
     reason: `공고의 근무지 문장에 다른 문장의 지역(${shared.join(", ")})도 함께 적혀 있습니다. AI가 그 문장의 지역을 모두 읽었는지 확인할 수 없어 불일치로 확정하지 않았습니다. 아래 문장을 직접 확인해 주세요.`,
     evidence: conflict.evidence,
-    questions: conflict.questions,
+    questions: ["공고에 여러 지역이 적혀 있는데, 제가 지원하는 자리의 실제 근무지는 어디인가요?"],
     aiWritten: [],
+    headline: "근무지를 확인해야 해요",
   };
 }
 
@@ -784,6 +883,7 @@ function titleApartFromList(others: LocationMark[], listed: LocatedMark[]): Verd
       evidence: [title, ...listed].map(postingEvidence),
       questions: [`${withTopic(title.where)} ${label}, 근무지는 ${asked} 되어 있는데, 실제로 일하는 곳은 어디인가요?`],
       aiWritten: [],
+      headline: "근무지가 다르게 적혀 있어요",
     };
   }
   return undefined;
@@ -838,17 +938,18 @@ export async function judgePosting(
     return { ...judgeDeduped(input, [], texts), masked, aiFailed: false, tooLong: false };
   }
 
-  const noEvidence = (reason: string): Verdict => ({
+  const noEvidence = (reason: string, headline: string): Verdict => ({
     condition: input.condition,
     code: "NO_EVIDENCE",
     reason,
     evidence: [],
     questions: [FALLBACK_QUESTIONS[input.condition]],
     aiWritten: [],
+    headline,
   });
 
   if (posting.text.length + (texts.comparison?.length ?? 0) > MAX_TEXT_LENGTH) {
-    return { verdict: noEvidence(TOO_LONG_REASON), masked, dropped: [], aiFailed: false, tooLong: true };
+    return { verdict: noEvidence(TOO_LONG_REASON, "글이 너무 길어요"), masked, dropped: [], aiFailed: false, tooLong: true };
   }
 
   let candidates: unknown[];
@@ -857,7 +958,7 @@ export async function judgePosting(
   } catch (error) {
     // 화면에는 쉬운 말만 내고, 까닭은 서버 기록용으로 따로 돌려준다.
     return {
-      verdict: noEvidence(AI_FAILED_REASON),
+      verdict: noEvidence(AI_FAILED_REASON, "공고를 읽지 못했어요"),
       masked,
       dropped: [],
       aiFailed: true,

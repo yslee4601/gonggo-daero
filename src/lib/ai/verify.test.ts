@@ -56,17 +56,14 @@ describe("원문 일치 검사 — 신입 지원 가능", () => {
     expect(dropped[0].reason).toBe("not-in-posting");
   });
 
-  it("띄어쓰기와 줄바꿈만 다르면 같은 문장으로 본다", () => {
-    const { marks } = verifyEntry(
-      [
-        { source: "posting", where: "지원자격", text: "  지원자격:   경력 3년\t이상 ", value: "경력만" },
-        { source: "posting", where: "제목", text: "(신입)\n지원자격:", value: "신입가능" },
-      ],
-      TEXTS,
-      AS_OF,
-    );
-
-    expect(marks.map((mark) => mark.text)).toEqual(["지원자격: 경력 3년 이상", "(신입) 지원자격:"]);
+  it("AI가 합친 줄이나 바꾼 공백은 버리고 원문의 줄바꿈과 탭은 근거에 그대로 남긴다", () => {
+    const original = "지원자격:\n경력 3년\t이상";
+    const candidates = [original, "지원자격: 경력 3년 이상", "지원자격:\n경력 3년 이상"].map((text) => (
+      { source: "posting", where: "지원자격", text, value: "경력만" }
+    ));
+    const { marks, dropped } = verifyEntry(candidates, { posting: original }, AS_OF);
+    expect(marks.map((mark) => mark.text)).toEqual([original]);
+    expect(dropped.map((item) => item.reason)).toEqual(["not-in-posting", "not-in-posting"]);
   });
 
   it("띄어쓰기를 없애면 다른 문장으로 본다", () => {
@@ -891,13 +888,11 @@ describe("원문 일치 검사 — 전환이 없다고 적힌 문장 (실제 공
     expect(conversionOf(text, text.includes("인턴") ? "인턴" : "계약직", "기준없음")).toBe("기준없음");
   });
 
-  it("AI가 '기준있음'이라고 답한 문장은 코드가 조건 말을 찾지 못해도 전환 없음으로 덮지 않는다 (아홉 번째 검토에서 찾음)", () => {
-    // 코드의 낱말 목록에 없는 조건이다. AI는 조건이 적혀 있다고 읽었다. 두 쪽이 다르면 "전환은 없다"고 하지 않는다.
+  it("근무 태도를 조건으로 둔 전환 불가는 전원에게 적용되는 전환 없음으로 바꾸지 않는다", () => {
     const text = "계약직: 근무 태도가 나쁜 직원 정규직 전환 불가";
 
     expect(conversionOf(text, "계약직", "기준있음")).toBe("기준있음");
-    // AI도 기준이 없다고 읽었을 때만 전환 없음이다.
-    expect(conversionOf(text, "계약직", "기준없음")).toBe("없음");
+    expect(conversionOf(text, "계약직", "기준없음")).toBe("기준없음");
   });
 
   it.each([
@@ -1272,6 +1267,41 @@ describe("원문 일치 검사 — 보수의 범위·수습·고정 수당", () 
 
     expect(marks[0].amount).toBe(2_500_000);
     expect(marks[0].probation).toBeUndefined();
+  });
+
+  it("수습 급여 범위의 상한과 같은 보통 급여를 뒤의 단일 금액에서 읽는다", () => {
+    const text = "수습 3개월간 월 220~250만원, 이후 월 250만원";
+    const { marks } = verifyIn(text, pay(text, "월급", 2_200_000), pay(text, "월급", 2_500_000));
+    expect(marks.map((mark) => [mark.amount, mark.amountMax, mark.probation])).toEqual([
+      [2_200_000, 2_500_000, true], [2_500_000, undefined, undefined],
+    ]);
+  });
+
+  it("같은 월 기본급을 괄호 안에 되풀이하면 한 금액으로 검증한다", () => {
+    const text = "급여: 월 250만원(기본급 250만원)";
+    const { marks, dropped } = verifyIn(text, pay(text, "월급", 2_500_000));
+    expect(marks[0]).toMatchObject({ amount: 2_500_000, unit: "월급" });
+    expect(dropped).toEqual([]);
+  });
+
+  it("같은 금액이 두 단위로 적히면 단위까지 맞는 조각을 사용한다", () => {
+    const text = "강사 시급 100,000원, 운영요원 일급 100,000원";
+    const { marks, dropped } = verifyIn(text, pay(text, "일급", 100_000), pay(text, "시급", 100_000));
+    expect(marks.map((mark) => mark.unit)).toEqual(["일급", "시급"]);
+    expect(dropped).toEqual([]);
+  });
+
+  it("AI가 금액을 0으로 답했어도 원문에 금액이 있으면 누락을 기록한다", () => {
+    const text = "시급 11,000원";
+    expect(verifyIn(text, pay(text, "", 0)).dropped).toContainEqual({ text, reason: "value-not-in-text", field: "amount" });
+    const vague = "급여는 면접 후 협의합니다.";
+    expect(verifyIn(vague, pay(vague, "", 0)).dropped).toEqual([]);
+  });
+
+  it("수습 금액의 합계는 수습 기간에 포함하고 이후 급여와 구별한다", () => {
+    const text = "수습 3개월: 기본급 월 220만원 + 식대 20만원 = 합계 월 240만원, 이후 월 260만원";
+    const { marks } = verifyIn(text, pay(text, "월급", 2_400_000), pay(text, "월급", 2_600_000));
+    expect(marks.map((mark) => mark.probation)).toEqual([true, undefined]);
   });
 
   it("한 문장의 두 금액을 각각 답하면, 수습 금액과 그 뒤 금액을 나눠 표시한다", () => {

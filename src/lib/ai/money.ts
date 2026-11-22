@@ -137,7 +137,10 @@ const AFTER_PROBATION = /종료|만료|완료|끝나|끝난|마치|마친|지나
  * 예: '수습 3개월간 월 220만원' → 수습 금액. '수습 종료 후 월 250만 원', '이후 월 250만원' → 아님.
  */
 export function isProbationSpan(text: string, spans: readonly AmountSpan[], index: number): boolean {
-  const from = index === 0 ? 0 : spans[index - 1].end;
+  // 기본급 + 수당 = 합계처럼 이어진 산식은 같은 수습 기간의 금액이다.
+  let start = index;
+  while (start > 0 && /^\s*[+=＋＝][^,，;。.!?\n]*$/.test(text.slice(spans[start - 1].end, spans[start].start))) start--;
+  const from = start === 0 ? 0 : spans[start - 1].end;
   const before = text.slice(from, spans[index].start);
   const at = before.lastIndexOf("수습");
   if (at === -1) return false;
@@ -264,7 +267,9 @@ function stretchBefore(text: string, spans: readonly AmountSpan[], index: number
  * 앞 토막에 단위 말이 하나도 없으면 바로 앞 조각의 단위를 이어 쓴다 ('사원 월 230만원, 대리 250만원'의 250만원은 월급).
  */
 export function unitWrittenAt(unit: PayUnit, text: string, spans: readonly AmountSpan[], index: number): boolean {
-  if (UNIT_AFTER[unit].test(text.slice(spans[index].end))) return true;
+  const after = text.slice(spans[index].end);
+  if (UNIT_AFTER[unit].test(after)) return true;
+  if (ALL_UNITS.some((other) => UNIT_AFTER[other].test(after))) return false;
   for (let at = index; at >= 0; at -= 1) {
     const before = stretchBefore(text, spans, at);
     if (UNIT_WORDS[unit].test(before)) return true;

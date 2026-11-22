@@ -3,7 +3,7 @@
  * AI가 뽑았다는 문장을 가린 원문에서 글자 그대로 찾고, 없으면 버린다.
  * 값은 정해진 목록 안의 것만 받는다. 판정은 하지 않는다 (src/engine이 한다).
  */
-import type { EmploymentMark, EmploymentValue } from "@/engine/employment";
+import { EMPLOYMENT_WORDS, formPosition, type EmploymentMark, type EmploymentValue } from "@/engine/employment";
 import type { EntryMark, EntryValue } from "@/engine/entry";
 import type { LocationMark } from "@/engine/location";
 import { normalizeSido } from "@/engine/region";
@@ -138,6 +138,8 @@ const CONDITION_WORDS = new RegExp(
     "(?:한|인|된)\\s+자(?:는|은|의|에게는)?(?=[\\s,()]|$)",
     // '이 범위는' 꼴: 'C등급 이하는', '하위 10%는'
     "(?:이하|이상|미만|초과|%|퍼센트)\\s*(?:는|은)(?=[\\s,()]|$)",
+    // '근무 태도가 나쁜 직원'은 전체 직원의 전환을 부정하지 않는다.
+    "(?:근무|업무)\\s*태도가?\\s*(?:나쁜|불량한|미흡한)\\s*(?:직원|근로자)",
     // 조건을 잇는 말: '~ 경우', '~ 때', 띄어 쓴 '~ 시', '~면', '~에 한해'
     "(?:경우|때)(?:에는|에도|에|는|만)?(?=[\\s,()]|$)",
     "\\s시(?:에는|에|는)?(?=[\\s,()]|$)",
@@ -209,6 +211,18 @@ function mentionsConversion(text: string): boolean {
 // 다른 설명이나 조건이 붙은 문장에는 적용하지 않는다.
 const SIMPLE_CONVERSION = /^(?:(?:고용형태|근무형태|전환여부)[:：]?)?(?:계약직|기간제|체험형인턴|청년인턴|인턴)?[(（:：]?(?:정규직(?:으로|으로의)?)?전환(?:이|은)?(가능|해당없음|없음)[)）.]?$/;
 
+/** 한 줄에서 하나의 입사 형태를 직접 명시한 경우. 우대 경력이나 전환 대상은 받지 않는다. */
+const OTHER_FORM_LINE = /^(?:\[[^\]]+\]\s*)?(?:(?:고용|근무|채용)\s*형태\s*(?:[:：]|는|은)?\s*)?(공무직|파견직?|도급직?|용역직?|프리랜서|위촉직?|촉탁직?|아르바이트|알바|파트타임|시간제|단시간|일용직?)(?:\s*(?:채용|모집|입니다))?[.!]?$/;
+
+function writtenOtherForm(checked: Checked, texts: SourceTexts): string | undefined {
+  const lines = (texts[checked.source] ?? "").split(/\r?\n/).map(collapseSpace).filter((line) => line.includes(checked.text));
+  // 괄호 안에서 소속이나 기간만 설명하면 입사 형태는 바뀌지 않는다.
+  const detail = /\s*[(（]\s*(?:(?:파견|용역|도급|위탁)\s*(?:업체|회사)\s*소속|\d+\s*(?:개월|년))\s*[)）](?=\s*(?:채용|모집|입니다)?[.!]?$)/;
+  const forms = new Set(lines.map((line) => OTHER_FORM_LINE.exec(line.replace(detail, ""))?.[1]));
+  const [form] = forms;
+  return forms.size === 1 && form && checked.text.includes(form) ? form : undefined;
+}
+
 function standaloneConversion(checked: Checked, texts: SourceTexts): string | undefined {
   const match = SIMPLE_CONVERSION.exec(checked.text.replace(/\s/g, ""));
   if (!match) return undefined;
@@ -234,37 +248,6 @@ function describesIntern(text: string): boolean {
   return !(internOnly && contractOnly);
 }
 
-/**
- * 형태마다 문장에 있어야 하는 말. 하나라도 있어야 그 형태로 받는다 (AI가 형태를 지어내지 못하게).
- * "기타"와 "표기없음"은 말이 정해져 있지 않아 찾지 않는다.
- */
-const EMPLOYMENT_WORDS: Partial<Record<EmploymentValue, readonly string[]>> = {
-  정규직: ["정규직", "정직원"],
-  계약직: ["계약직", "기간제"],
-  인턴: ["인턴"],
-  // 실제 공공기관 공고의 고용형태 칸에 '비정규직'이라고만 적힌 것이 많다 (30건 가운데 16건).
-  비정규직: ["비정규직"],
-  // '무기계약직', '무기 계약직', '무기계약 근로자'. 화면에는 '무기계약직'이라고 보여 주므로 이 말이 문장에 있어야 한다.
-  무기계약직: ["무기계약"],
-  // '기타'도 아무 문장에나 붙일 수 없다. 그 밖의 형태를 가리키는 말이 문장에 있어야 한다.
-  // (실제 호출에서 AI가 고용형태 말이 없는 제목을 '기타'라고 답한 일이 있었다.)
-  기타: [
-    "무기계약",
-    "공무직",
-    "파견",
-    "도급",
-    "용역",
-    "프리랜서",
-    "위촉",
-    "촉탁",
-    "아르바이트",
-    "알바",
-    "파트타임",
-    "시간제",
-    "단시간",
-    "일용",
-  ],
-};
 
 /** 연속된 공백(띄어쓰기·탭·줄바꿈)을 하나로 줄이고 앞뒤를 자른다. 그 밖에는 바꾸지 않는다. */
 export function collapseSpace(text: string): string {
@@ -283,6 +266,7 @@ function optionalString(value: unknown): string | undefined | null {
 }
 
 interface Checked {
+  quote: string;
   item: Record<string, unknown>;
   source: CandidateSource;
   where: string;
@@ -300,7 +284,8 @@ function checkCommon(
     dropped.push({ text: typeof raw === "string" ? raw : "", reason: "bad-shape" });
     return null;
   }
-  const text = collapseSpace(raw.text);
+  const quote = raw.text.trim();
+  const text = collapseSpace(quote);
   if (
     typeof raw.source !== "string" ||
     !SOURCES.includes(raw.source) ||
@@ -315,18 +300,17 @@ function checkCommon(
     return null;
   }
   const source = raw.source as CandidateSource;
-  const haystack = collapseSpace(texts[source] ?? "");
-  if (!haystack.includes(text)) {
+  if (!(texts[source] ?? "").includes(quote)) {
     dropped.push({ text, reason: "not-in-posting" });
     return null;
   }
-  return { item: raw, source, where: raw.where, text };
+  return { item: raw, source, where: raw.where, text, quote };
 }
 
 function markBase(checked: Checked, asOf: string) {
   return {
     where: checked.source === "comparison" ? `두 번째 게시본 ${checked.where}` : checked.where,
-    text: checked.text,
+    text: checked.quote,
     sourceName: SOURCE_NAMES[checked.source],
     asOf,
   };
@@ -453,20 +437,7 @@ function withoutInternDescriptions(marks: EmploymentMark[], dropped: Dropped[]):
  * (예: '계약직(정규직 전환 가능)'을 AI가 정규직이라고 답한 경우).
  */
 function statesForm(value: EmploymentValue, text: string): boolean {
-  const words = EMPLOYMENT_WORDS[value];
-  if (words === undefined) return true;
-  const compact = text.replace(/\s/g, "");
-  // 다른 말 안에 든 글자는 그 형태를 적은 것이 아니다: '정규직 전환'·'정규직으로 전환'·'비정규직'의 정규직, '무기계약직'의 계약직.
-  // '무기계약직 전환'의 무기계약직도 바뀐 뒤의 형태다. 그 말뿐인 문장은 무기계약직으로도 '기타'로도 받지 않는다.
-  const checked =
-    value === "정규직"
-      ? compact.replaceAll("비정규직", "").replace(/정규직(?:으로)?전환/g, "")
-      : value === "계약직"
-        ? compact.replaceAll("무기계약직", "")
-        : value === "무기계약직" || value === "기타"
-          ? compact.replace(/무기계약직?(?:으로)?전환/g, "")
-          : compact;
-  return words.some((word) => checked.includes(word));
+  return !EMPLOYMENT_WORDS[value] || Number.isFinite(formPosition(value, text));
 }
 
 /** '무기계약직'과 한 문장에 함께 적혀도 같은 자리를 달리 부른 말로 보는 것 (예: '공무직(무기계약직)') */
@@ -543,6 +514,10 @@ export function verifyEmployment(
       continue;
     }
     const mark: EmploymentMark = { ...markBase(checked, asOf), value: value as EmploymentValue };
+    if (mark.value === "기타") {
+      const form = writtenOtherForm(checked, texts);
+      if (form) mark.otherForm = form;
+    }
     // '무기계약직 전환'만 말하는 문장은 정규직 전환을 말하지 않는다. 전환 값을 붙이지 않는다.
     const aboutConversion = mentionsConversion(checked.text);
     const plainConversion = conversion === "기준있음" ? standaloneConversion(checked, texts) : undefined;
@@ -600,9 +575,21 @@ export function verifyPay(candidates: readonly unknown[], texts: SourceTexts, as
     const removed = (field: "amount" | "unit" | "weeklyHours") =>
       dropped.push({ text: checked.text, reason: "value-not-in-text", field });
 
+    const spans = amountSpansIn(checked.text);
+    if (amount === 0 && spans.length > 0) removed("amount");
     if (amount > 0) {
-      const spans = amountSpansIn(checked.text);
-      const index = spans.findIndex((span) => span.amount === amount || span.max === amount);
+      const matching = spans.map((span, i) => ({ span, i }))
+        .filter(({ span }) => span.amount === amount || span.max === amount);
+      const byUnit = unit === "" ? [] : matching.filter(({ i }) => unitWrittenAt(unit as PayUnit, checked.text, spans, i));
+      const possible = byUnit.length ? byUnit : matching;
+      const exact = possible.filter(({ span }) => span.amount === amount);
+      const candidates = exact.length ? exact : possible;
+      // 같은 금액을 다시 풀어 쓴 조각은 보존하고, 범위·단위·수습 여부가 갈리면 하나를 고르지 않는다.
+      const signatures = candidates.length > 1 ? candidates.map(({ span, i }) => JSON.stringify([
+        span.amount, span.max, isProbationSpan(checked.text, spans, i),
+        PAY_UNITS.filter((u) => unitWrittenAt(u as PayUnit, checked.text, spans, i)),
+      ])) : [];
+      const index = new Set(signatures).size <= 1 && candidates.length ? candidates[0].i : -1;
       if (index === -1) removed("amount");
       else {
         // 범위는 낮은 금액으로 견준다. AI가 높은 금액을 답해도 낮은 금액을 쓴다.

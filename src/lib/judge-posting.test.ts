@@ -556,6 +556,7 @@ describe("공고 판정 — 한 문장에 근무지를 여러 곳 적은 경우 
 
     expect(verdict.questions).toEqual([
       "근무지가 인천, 부산, 강원으로 적혀 있는데, 제가 지원하는 자리는 어디에서 일하게 되나요?",
+      "제가 지원하는 직무는 근무지를 선택할 수 있나요, 아니면 합격 후 배정되나요?",
     ]);
   });
 
@@ -594,6 +595,7 @@ describe("공고 판정 — 한 문장에 근무지를 여러 곳 적은 경우 
     expect(verdict.code).toBe("NO_EVIDENCE");
     expect(verdict.questions).toEqual([
       "근무지가 서울, 부산으로 적혀 있는데, 제가 지원하는 자리는 어디에서 일하게 되나요?",
+      "제가 지원하는 직무는 근무지를 선택할 수 있나요, 아니면 합격 후 배정되나요?",
     ]);
   });
 
@@ -769,6 +771,58 @@ describe("공고 판정 — 고용형태·전환", () => {
     expect(verdict.evidence.map((item) => item.text)).toEqual([title, "고용형태: 무기계약직"]);
   });
 
+  it.each([
+    ["파견", "프리랜서", "CONFLICT"],
+    ["파견", "파견직", "CONFIRMED"],
+    ["알바", "아르바이트", "CONFIRMED"],
+  ])("두 게시본의 기타 표기가 %s와 %s일 때 원문을 비교한다", async (first, second, code) => {
+    const ask = fakeAsk([candidate("고용형태", first, "기타"),
+      { ...candidate("고용형태", second, "기타"), source: "comparison" }]);
+    const { verdict } = await judgePosting({
+      posting: "고용형태: " + first, comparison: "고용형태: " + second, condition: "employment", asOf: AS_OF,
+    }, { ask });
+    expect(verdict.code).toBe(code);
+    if (code === "CONFLICT") {
+      expect(verdict.questions[0]).toContain(first);
+      expect(verdict.questions[0]).toContain(second);
+      expect(verdict.reason).toContain(second);
+    }
+  });
+
+  it.each([
+    ["고용형태: 파견 (파견업체 소속)", true],
+    ["고용형태: 파견 (6개월)", true],
+    ["고용형태: 파견 (아님)", false],
+    ["고용형태: 파견 (또는 프리랜서)", false],
+  ])("기타 표기에 소속이나 기간만 덧붙인 경우에만 단일 형태로 비교한다 (%s)", async (posting, conflict) => {
+    const ask = fakeAsk([candidate("고용형태", "파견", "기타"),
+      { ...candidate("고용형태", "프리랜서", "기타"), source: "comparison" }]);
+    const { verdict } = await judgePosting({ posting, comparison: "고용형태: 프리랜서", condition: "employment", asOf: AS_OF }, { ask });
+    expect(verdict.code === "CONFLICT").toBe(conflict);
+    if (conflict) expect(verdict.questions[0]).toContain("파견");
+  });
+
+  it("한 모집단위의 전환 안내를 다른 모집단위에 적용하지 않는다", async () => {
+    const form = "고용형태: 계약직";
+    const conversion = "정규직 전환 해당없음";
+    const posting = ["모집분야: 영업", form, "모집분야: 개발", form, conversion].join("\n");
+    const ask = fakeAsk([candidate("고용형태", form, "계약직"), candidate("본문", conversion, "표기없음", "기준없음")]);
+    const { verdict } = await judgePosting({ posting, condition: "employment", asOf: AS_OF }, { ask });
+    expect(verdict.code).toBe("CONFIRMED");
+    expect(verdict.headline).toBe("계약직 · 지원할 모집단위의 전환 여부를 확인해야 해요");
+    expect(verdict.questions).toContain("제가 지원하는 모집단위에서 정규직으로 전환할 수 있나요?");
+    expect(verdict.evidence.map((item) => item.text)).not.toContain(conversion);
+  });
+
+  it("서로 다른 두 모집단위에 반복된 정규직 문장을 공통 표기로 간주하지 않는다", async () => {
+    const regular = "고용형태: 정규직";
+    const contract = "고용형태: 계약직";
+    const posting = ["[영업]", regular, "[개발]", contract, "[디자인]", regular].join("\n");
+    const ask = fakeAsk([candidate("고용형태", regular, "정규직"), candidate("고용형태", contract, "계약직")]);
+    const { verdict } = await judgePosting({ posting, condition: "employment", asOf: AS_OF }, { ask });
+    expect(verdict.code).toBe("NO_EVIDENCE");
+  });
+
   it("모집분야마다 고용형태가 다르게 적힌 공고는 ②가 아니라 ④이고, 지원할 모집단위의 형태를 묻는다 (검토에서 찾음)", async () => {
     // 모집단위 원칙(기준 문서 4-2): ②는 같은 모집단위의 표기끼리 어긋날 때만 낸다.
     const posting = ["2026년 하반기 직원 채용", "모집분야: 영업", "고용형태: 정규직", "모집분야: 개발", "고용형태: 계약직"].join("\n");
@@ -785,6 +839,8 @@ describe("공고 판정 — 고용형태·전환", () => {
     );
     expect(verdict.questions).toEqual(["제가 지원하는 모집단위의 고용형태는 무엇인가요?"]);
     expect(verdict.evidence.map((item) => item.text)).toEqual(["고용형태: 정규직", "고용형태: 계약직"]);
+    // 첫 줄(E5): 근무지의 '지원할 모집단위의 근무지를 확인해야 해요'와 같은 모양
+    expect(verdict.headline).toBe("지원할 모집단위의 고용형태를 확인해야 해요");
   });
 
   it("제목은 '정규직'이고 모집분야마다 형태가 다르면, 제목이 어느 모집단위의 것인지 알 수 없어 ④다", async () => {
@@ -1441,7 +1497,7 @@ describe("공고 판정 — '경기, 광주'와 한 곳만 답한 여러 곳 문
       "공고의 근무지 문장에 다른 문장의 지역(부산)도 함께 적혀 있습니다. AI가 그 문장의 지역을 모두 읽었는지 확인할 수 없어 불일치로 확정하지 않았습니다. 아래 문장을 직접 확인해 주세요.",
     );
     expect(verdict.evidence.map((item) => item.text)).toEqual([title, place]);
-    expect(verdict.questions).toEqual(["제목은 부산, 근무지는 서울 강남구로 되어 있는데, 실제로 일하는 곳은 어디인가요?"]);
+    expect(verdict.questions).toEqual(["공고에 여러 지역이 적혀 있는데, 제가 지원하는 자리의 실제 근무지는 어디인가요?"]);
   });
 });
 
@@ -1460,6 +1516,132 @@ describe("공고 판정 — 보수", () => {
     unit,
     amount,
     weeklyHours,
+  });
+
+  it("기준 공고의 연봉이 월급과 병기되어도 두 게시본에 적힌 연봉을 먼저 견준다", async () => {
+    const original = "급여: 연봉 3,000만원 (월 250만원)";
+    const other = "연봉 3,600만원";
+    const candidates = [pay("급여", original, "연봉", 30_000_000), pay("급여", original, "월급", 2_500_000),
+      { ...pay("급여", other, "연봉", 36_000_000), source: "comparison" }];
+    for (const ask of [fakeAsk(candidates), fakeAsk([...candidates].reverse())]) {
+      const { verdict } = await judgePosting({ posting: original, comparison: other, condition: "pay", asOf: AS_OF }, { ask });
+      expect(verdict.code).toBe("CONFLICT");
+      expect(verdict.reason).toContain("연봉 30,000,000원");
+      expect(verdict.reason).toContain("연봉 36,000,000원");
+    }
+  });
+
+  it.each([
+    ["개발직 월 225만원", "경비직 근무시간: 주 40시간", "NOT_COMPARABLE"],
+    ["개발직 월 225만원", "개발직 근무시간: 주 40시간", "CONFIRMED"],
+    ["모집분야: 개발\n월 225만원", "모집분야: 경비\n근무시간: 주 40시간", "NOT_COMPARABLE"],
+    ["[개발]\n월 225만원", "[개발]\n근무시간: 주 40시간", "CONFIRMED"],
+    ["[개발]\n월 225만원", "공통 근무시간: 주 40시간", "CONFIRMED"],
+  ])("두 게시본의 급여와 근무시간이 같은 직무에 적용되는지 본다: %s / %s", async (posting, comparison, code) => {
+    const ask = fakeAsk([pay("급여", "월 225만원", "월급", 2_250_000),
+      { ...pay("근무시간", "주 40시간", "", 0, 40), source: "comparison" }]);
+    const { verdict } = await judgePosting({ posting, comparison, condition: "pay", asOf: AS_OF }, { ask });
+    expect(verdict.code).toBe(code);
+    if (code === "NOT_COMPARABLE") expect(verdict.evidence.some((e) => e.text === "주 40시간")).toBe(false);
+  });
+
+  it.each([
+    ["급여: 월 250만원 (주 40시간)", "", "CONFIRMED"],
+    ["급여: 월 250만원", "근무시간: 주 40시간", "CONFIRMED"],
+    ["급여: 월 250만원", "", "NOT_COMPARABLE"],
+  ])("모든 모집분야에 같은 급여가 반복되면 해당 분야 전체의 시간을 대조한다 (%s, %s)", async (salary, secondHours, code) => {
+    const hours = "근무시간: 주 40시간";
+    const combined = salary.includes("주 40시간");
+    const posting = ["모집분야: 영업", salary, combined ? "" : hours, "모집분야: 개발", salary, secondHours].filter(Boolean).join("\n");
+    const ask = fakeAsk([pay("급여", salary, "월급", 2_500_000, combined ? 40 : 0),
+      ...(combined ? [] : [pay("근무시간", hours, "", 0, 40)])]);
+    const { verdict } = await judgePosting({ posting, condition: "pay", asOf: AS_OF }, { ask });
+    expect(verdict.code).toBe(code);
+  });
+
+  it.each(["계약직", "상근직", "무기계약직", "신입직", "경력직", "인턴직", "신입·경력직"])("고용형태·지원 자격 %s를 별도 직무로 보지 않고 한 자리의 시간을 쓴다", async (type) => {
+    const salary = `급여: ${type} 월 250만원`;
+    const hours = "근무시간: 주 40시간";
+    const ask = fakeAsk([pay("급여", salary, "월급", 2_500_000), pay("근무시간", hours, "", 0, 40)]);
+    const { verdict } = await judgePosting({ posting: salary + "\n" + hours, condition: "pay", asOf: AS_OF }, { ask });
+    expect(verdict.code).toBe("CONFIRMED");
+  });
+
+  it.each([true, false])("같은 월급을 받는 두 직무의 시간이 다르면 순서와 무관하게 ③이다 (%s)", async (reverse) => {
+    const rows = ["개발직 월 250만원 (주 40시간)", "경비직 월 250만원 (주 20시간)"];
+    if (reverse) rows.reverse();
+    const ask = fakeAsk(rows.map((row) => pay("급여", row, "월급", 2_500_000, row.includes("40시간") ? 40 : 20)));
+    const { verdict } = await judgePosting({ posting: rows.join("\n"), condition: "pay", asOf: AS_OF }, { ask });
+    expect(verdict.code).toBe("NOT_COMPARABLE");
+    expect(verdict.reason).toContain("다르게 적혀");
+  });
+
+  it.each(["\n", "\r\n"])("두 줄에 걸친 급여와 시간의 원문 위치를 찾는다 (%j)", async (newline) => {
+    const posting = ["급여: 월 250만원", "근무시간: 주 40시간"].join(newline);
+    const ask = fakeAsk([pay("급여", posting, "월급", 2_500_000, 40)]);
+    const { verdict } = await judgePosting({ posting, condition: "pay", asOf: AS_OF }, { ask });
+    expect(verdict.code).toBe("CONFIRMED");
+    expect(verdict.evidence.some((e) => e.text === posting)).toBe(true);
+  });
+
+  it("두 모집단위에 걸친 하나의 인용은 다른 직무의 시간으로 급여를 비교하지 않는다", async () => {
+    const quote = "급여: 월 250만원\n모집분야: 경비\n근무시간: 주 40시간";
+    const ask = fakeAsk([pay("급여", quote, "월급", 2_500_000, 40)]);
+    const { verdict } = await judgePosting({ posting: "모집분야: 개발\n" + quote, condition: "pay", asOf: AS_OF }, { ask });
+    expect(verdict.code).toBe("NOT_COMPARABLE");
+  });
+
+  it.each([true, false])("하나의 행에 두 직무가 있으면 인용이 특정한 직무만 연결한다 (%s)", async (named) => {
+    const salaries = ["개발직 월 250만원", "경비직 월 250만원"];
+    const hours = ["개발직 주 40시간", "경비직 주 40시간"];
+    const posting = [...salaries, hours.join(", ")].join("\n");
+    const ask = fakeAsk([...salaries.map((row) => pay("급여", row, "월급", 2_500_000)),
+      ...(named ? hours : ["주 40시간"]).map((row) => pay("근무시간", row, "", 0, 40))]);
+    const { verdict } = await judgePosting({ posting, condition: "pay", asOf: AS_OF }, { ask });
+    expect(verdict.code).toBe(named ? "CONFIRMED" : "NOT_COMPARABLE");
+  });
+
+  it.each([true, false])("두 번째 게시본의 더 낮은 급여를 골라도 모든 직무의 시간을 확인한다 (%s)", async (both) => {
+    const jobs = ["개발직", "경비직"];
+    const base = jobs.map((job) => job + " 월 260~300만원");
+    const second = jobs.map((job) => job + " 월 250~300만원");
+    const hours = (both ? jobs : jobs.slice(0, 1)).map((job) => job + " 주 40시간");
+    const comparison = [...second, ...hours].join("\n");
+    const ask = fakeAsk([...base.map((line) => pay("급여", line, "월급", 2_600_000)),
+      ...second.map((line) => ({ ...pay("급여", line, "월급", 2_500_000), source: "comparison" })),
+      ...hours.map((line) => ({ ...pay("근무시간", line, "", 0, 40), source: "comparison" }))]);
+    const { verdict } = await judgePosting({ posting: base.join("\n"), comparison, condition: "pay", asOf: AS_OF }, { ask });
+    expect(verdict.code).toBe(both ? "CONFIRMED" : "NOT_COMPARABLE");
+  });
+
+  it.each([
+    ["개발직:월 250만원", "경비직:주 40시간", "NOT_COMPARABLE"],
+    ["개발직：월 250만원", "개발직：주 40시간", "CONFIRMED"],
+    ["모집분야: 개발\n월 250만원", "[경비] 주 40시간", "NOT_COMPARABLE"],
+    ["[개발]\n월 250만원", "[경비] 신입 1명\n주 40시간", "NOT_COMPARABLE"],
+    ["[개발] 정규직\n월 250만원", "[경비] 신입 1명\n주 40시간", "NOT_COMPARABLE"],
+    ["모집분야: 개발\n월 250만원", "[개발] 주 40시간", "CONFIRMED"],
+    ["[경비]\n모집분야: 개발\n월 250만원", "[경비] 주 40시간", "NOT_COMPARABLE"],
+  ])("콜론·대괄호·모집분야 원문 표제를 급여와 시간에 연결한다 (%s / %s)", async (salary, hours, code) => {
+    const ask = fakeAsk([pay("급여", "월 250만원", "월급", 2_500_000), pay("근무시간", "주 40시간", "", 0, 40)]);
+    const { verdict } = await judgePosting({ posting: salary + "\n" + hours, condition: "pay", asOf: AS_OF }, { ask });
+    expect(verdict.code).toBe(code);
+  });
+
+  it.each([["영업", "NOT_COMPARABLE"], ["개발", "CONFLICT"]])("두 게시본의 급여 표에서 직무가 같을 때만 금액을 비교한다 (%s)", async (role, code) => {
+    const posting = "모집분야 | 급여\n개발 | 월 250만원";
+    const comparison = `모집분야 | 급여\n${role} | 월 300만원`;
+    const ask = fakeAsk([pay("급여", "월 250만원", "월급", 2_500_000),
+      { ...pay("급여", "월 300만원", "월급", 3_000_000), source: "comparison" }]);
+    const { verdict } = await judgePosting({ posting, comparison, condition: "pay", asOf: AS_OF }, { ask });
+    expect(verdict.code).toBe(code);
+  });
+
+  it("같은 줄에 두 직무가 있어도 경비직 시간을 개발직 급여에 쓰지 않는다", async () => {
+    const posting = "개발직 월 225만원, 경비직 주 40시간";
+    const ask = fakeAsk([pay("급여", posting, "월급", 2_250_000, 40)]);
+    const { verdict } = await judgePosting({ posting, condition: "pay", asOf: AS_OF }, { ask });
+    expect(verdict.code).toBe("NOT_COMPARABLE");
   });
 
   it("월급과 주 40시간이 있고 최저임금 이상이면 ① 확인이고 공고 문장·계산·고시가 근거에 실린다", async () => {
@@ -1926,6 +2108,7 @@ describe("공고 판정 — 근무지 칸에 여러 줄로 적힌 목록 (실제
     );
     expect(verdict.questions).toEqual([
       "근무지가 부산 남구, 경남 하동군, 인천 서구로 적혀 있는데, 제가 지원하는 자리는 어디에서 일하게 되나요?",
+      "제가 지원하는 직무는 근무지를 선택할 수 있나요, 아니면 합격 후 배정되나요?",
     ]);
     expect(verdict.evidence.map((item) => item.text)).toEqual(BULLETS);
   });
@@ -2550,6 +2733,171 @@ describe("공고 판정 — 11-21 통화에서 정한 근무지 규칙", () => {
 
       expect(verdict.code).toBe("CONFLICT");
     });
+  });
+});
+
+describe("공고 판정 — 첫 줄", () => {
+  it("경력 3년 이상만 받는 공고의 첫 줄은 '경력 3년 이상 필수'다", async () => {
+    const posting = "회계 담당자 경력직 채용\n지원자격: 경력 3년 이상";
+    const ask = fakeAsk([
+      { source: "posting", where: "제목", text: "회계 담당자 경력직 채용", value: "경력만" },
+      { source: "posting", where: "지원자격", text: "지원자격: 경력 3년 이상", value: "경력만" },
+    ]);
+
+    const { verdict } = await judgePosting({ posting, condition: "entry", asOf: AS_OF }, { ask });
+
+    expect(verdict.code).toBe("CONFIRMED");
+    expect(verdict.headline).toBe("경력 3년 이상 필수");
+  });
+
+  it("인턴과 계약직이 함께 적히고 전환이 없으면 첫 줄은 '인턴·계약직 · 정규직 전환 없음'이다", async () => {
+    const posting = "고용형태: 청년인턴(체험형)\n근무분야: 계약직\n정규직 전환 해당없음";
+    const ask = fakeAsk([
+      { source: "posting", where: "고용형태", text: "고용형태: 청년인턴(체험형)", value: "인턴", conversion: "" },
+      { source: "posting", where: "본문", text: "근무분야: 계약직", value: "계약직", conversion: "" },
+      { source: "posting", where: "본문", text: "정규직 전환 해당없음", value: "표기없음", conversion: "" },
+    ]);
+
+    const { verdict } = await judgePosting({ posting, condition: "employment", asOf: AS_OF }, { ask });
+
+    expect(verdict.code).toBe("CONFIRMED");
+    expect(verdict.headline).toBe("인턴·계약직 · 정규직 전환 없음");
+  });
+
+  it("근무지 목록이면 첫 줄은 '{지역들} · 지원할 자리의 근무지를 확인해야 해요'이고 배정 방식도 묻는다", async () => {
+    const text = "인천,부산,강원";
+    const ask = fakeAsk(["인천", "부산", "강원"].map((sido) => ({
+      source: "posting", where: "근무지", text, sido, sigungu: "", vague: "",
+    })));
+
+    const { verdict } = await judgePosting(
+      { posting: `체험형인턴 채용\n근무지\n${text}`, condition: "location", asOf: AS_OF },
+      { ask },
+    );
+
+    expect(verdict.code).toBe("NO_EVIDENCE");
+    expect(verdict.headline).toBe("인천·부산·강원 · 지원할 자리의 근무지를 확인해야 해요");
+    expect(verdict.questions[1]).toBe("제가 지원하는 직무는 근무지를 선택할 수 있나요, 아니면 합격 후 배정되나요?");
+  });
+
+  it("월급이 두 해 최저임금 이상이면 첫 줄은 금액과 두 해의 결과다", async () => {
+    const posting = "급여: 월 2,250,000원\n근무시간: 주 40시간 (09:00~18:00)";
+    const ask = fakeAsk([
+      { source: "posting", where: "급여", text: "급여: 월 2,250,000원", unit: "월급", amount: 2_250_000, weeklyHours: 0 },
+      { source: "posting", where: "근무시간", text: "근무시간: 주 40시간 (09:00~18:00)", unit: "", amount: 0, weeklyHours: 40 },
+    ]);
+
+    const { verdict } = await judgePosting({ posting, condition: "pay", asOf: AS_OF }, { ask });
+
+    expect(verdict.code).toBe("CONFIRMED");
+    expect(verdict.headline).toBe("월 2,250,000원 · 2026·2027년 최저임금 이상");
+  });
+
+  it("AI가 금액을 잘못 답해 판정하지 않으면 첫 줄은 '급여를 확인해야 해요'다", async () => {
+    const posting = "급여: 연봉 3,000만원\n근무시간: 주 40시간";
+    const ask = fakeAsk([
+      { source: "posting", where: "급여", text: "급여: 연봉 3,000만원", unit: "연봉", amount: 35_000_000, weeklyHours: 0 },
+    ]);
+
+    const { verdict } = await judgePosting({ posting, condition: "pay", asOf: AS_OF }, { ask });
+
+    expect(verdict.code).toBe("NO_EVIDENCE");
+    expect(verdict.headline).toBe("급여를 확인해야 해요");
+  });
+
+  it("서로 다른 모집단위의 근무지면 첫 줄은 '지원할 모집단위의 근무지를 확인해야 해요'다", async () => {
+    const posting = "[영업] 근무지: 서울 강남구\n[개발] 근무지: 부산 해운대구";
+    const ask = fakeAsk([
+      { source: "posting", where: "근무지", text: "근무지: 서울 강남구", sido: "서울", sigungu: "강남구", vague: "" },
+      { source: "posting", where: "본문", text: "근무지: 부산 해운대구", sido: "부산", sigungu: "해운대구", vague: "" },
+    ]);
+
+    const { verdict } = await judgePosting({ posting, condition: "location", facts: [HQ], asOf: AS_OF }, { ask });
+
+    expect(verdict.code).toBe("NO_EVIDENCE");
+    expect(verdict.headline).toBe("지원할 모집단위의 근무지를 확인해야 해요");
+  });
+
+  it("근무지 문장에 시·도가 여러 개 적혀 ①을 막으면 첫 줄은 '근무지를 확인해야 해요'다", async () => {
+    const place = "근무지: 서울과 부산 해운대구";
+    const hq: CompanyFact = { ...HQ, value: "부산광역시 해운대구 ○○로 1" };
+    const ask = fakeAsk([
+      { source: "posting", where: "근무지", text: place, sido: "부산", sigungu: "해운대구", vague: "" },
+    ]);
+
+    const { verdict } = await judgePosting({ posting: place, condition: "location", facts: [hq], asOf: AS_OF }, { ask });
+
+    expect(verdict.reason).toContain("시·도 이름이 여러 개 적혀 있습니다");
+    expect(verdict.headline).toBe("근무지를 확인해야 해요");
+  });
+
+  it("AI가 지역을 읽어 내지 못한 근무지 문장이 있으면 첫 줄은 '근무지를 확인해야 해요'다", async () => {
+    const ask = fakeAsk([
+      { source: "posting", where: "제목", text: "[화성] 생산관리 신입", sido: "경기", sigungu: "화성시", vague: "" },
+      { source: "posting", where: "근무지", text: "근무지: 경기 성남시 분당구", sido: "경기", sigungu: "성남시 분당구", vague: "" },
+    ]);
+
+    const { verdict } = await judgePosting(
+      { posting: "[화성] 생산관리 신입\n근무지: 경기 성남시 분당구", condition: "location", facts: [HQ], asOf: AS_OF },
+      { ask },
+    );
+
+    expect(verdict.reason).toContain("AI가 지역을 읽어 내지 못한 것이 있어");
+    expect(verdict.headline).toBe("근무지를 확인해야 해요");
+  });
+
+  it("AI 호출이 실패하면 첫 줄은 '공고를 읽지 못했어요'다", async () => {
+    const ask = vi.fn<AskModel>(async () => {
+      throw new Error("AI API 오류: 529 overloaded_error");
+    });
+
+    const { verdict } = await judgePosting({ posting: POSTING, condition: "entry", asOf: AS_OF }, { ask });
+
+    expect(verdict.headline).toBe("공고를 읽지 못했어요");
+  });
+
+  it("글이 너무 길면 첫 줄은 '글이 너무 길어요'다", async () => {
+    const { verdict } = await judgePosting(
+      { posting: "가".repeat(12_001), condition: "entry", asOf: AS_OF },
+      { ask: fakeAsk([]) },
+    );
+
+    expect(verdict.headline).toBe("글이 너무 길어요");
+  });
+});
+
+describe("공고 판정 — 첫 줄 (11-21 통화에서 정한 근무지 판정)", () => {
+  const place = (where: string, text: string, sido: string, sigungu = "") => ({
+    source: "posting",
+    where,
+    text,
+    sido,
+    sigungu,
+    vague: "",
+  });
+
+  it("제목의 지역이 근무지 목록 어디와도 달라 ②면 첫 줄은 '근무지가 다르게 적혀 있어요'다", async () => {
+    const head = "[대구] 영업직 채용";
+    const text = "근무지: 서울 또는 부산";
+    const { verdict } = await judgePosting(
+      { posting: [head, text].join("\n"), condition: "location", asOf: AS_OF },
+      { ask: fakeAsk([place("제목", head, "대구"), place("근무지", text, "서울"), place("근무지", text, "부산")]) },
+    );
+
+    expect(verdict.code).toBe("CONFLICT");
+    expect(verdict.headline).toBe("근무지가 다르게 적혀 있어요");
+  });
+
+  it("AI가 문장의 지역을 덜 읽었을 수 있어 ④로 둔 판정의 첫 줄은 '근무지를 확인해야 해요'다", async () => {
+    const head = "[부산] 영업관리 채용";
+    const text = "근무지: 서울 강남구 또는 부산 해운대구";
+    const { verdict } = await judgePosting(
+      { posting: [head, text].join("\n"), condition: "location", asOf: AS_OF },
+      { ask: fakeAsk([place("제목", head, "부산"), place("근무지", text, "서울", "강남구")]) },
+    );
+
+    expect(verdict.code).toBe("NO_EVIDENCE");
+    expect(verdict.headline).toBe("근무지를 확인해야 해요");
   });
 });
 

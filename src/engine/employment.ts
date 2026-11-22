@@ -13,12 +13,53 @@ export type EmploymentValue = "정규직" | "계약직" | "인턴" | "비정규�
 /** 공고에서 뽑은 고용형태 문장 하나. where 예: "제목", "고용형태", "본문", "두 번째 게시본 고용형태" */
 export interface EmploymentMark extends PostingMark {
   value: EmploymentValue;
+  /** 원문 줄이 입사 형태 하나를 명시할 때만 남긴 기타 표기 */
+  otherForm?: string;
   /**
    * 이 문장이 정규직 전환을 말할 때만.
    * - "기준있음" / "기준없음": 전환할 수 있다고 적었고, 전환 기준(조건·시기·심사 방법)이 문장에 적혀 있는지
    * - "없음": 전환이 없다고 적었다 (예: '정규직 전환 해당없음')
    */
   conversion?: "기준있음" | "기준없음" | "없음";
+}
+
+export const EMPLOYMENT_WORDS: Partial<Record<EmploymentValue, readonly string[]>> = {
+  정규직: ["정규직", "정직원"],
+  계약직: ["계약직", "기간제"],
+  인턴: ["인턴"],
+  // 실제 공공기관 공고의 고용형태 칸에 '비정규직'이라고만 적힌 것이 많다 (30건 가운데 16건).
+  비정규직: ["비정규직"],
+  // '무기계약직', '무기 계약직', '무기계약 근로자'. 화면에는 '무기계약직'이라고 보여 주므로 이 말이 문장에 있어야 한다.
+  무기계약직: ["무기계약"],
+  // '기타'도 아무 문장에나 붙일 수 없다. 그 밖의 형태를 가리키는 말이 문장에 있어야 한다.
+  // (실제 호출에서 AI가 고용형태 말이 없는 제목을 '기타'라고 답한 일이 있었다.)
+  기타: [
+    "무기계약",
+    "공무직",
+    "파견",
+    "도급",
+    "용역",
+    "프리랜서",
+    "위촉",
+    "촉탁",
+    "아르바이트",
+    "알바",
+    "파트타임",
+    "시간제",
+    "단시간",
+    "일용",
+  ],
+};
+
+/** 원문에 적힌 현재 고용형태의 위치. 다른 형태의 일부나 전환 대상은 같은 길이로 가린다. */
+export function formPosition(value: EmploymentValue, text: string): number {
+  const skip = value === "정규직" ? /비정규직|(?:정규직|정직원)(?:으로)?전환/g
+    : value === "계약직" ? /무기계약직/g
+    : value === "무기계약직" || value === "기타" ? /무기계약직?(?:으로)?전환/g : undefined;
+  const compact = text.replace(/\s/g, "");
+  const source = skip ? compact.replace(skip, (match) => "_".repeat(match.length)) : compact;
+  const starts = (EMPLOYMENT_WORDS[value] ?? []).map((word) => source.indexOf(word)).filter((at) => at >= 0);
+  return Math.min(...starts);
 }
 
 /** 이유와 질문 문장에 쓰는 말 */
@@ -59,7 +100,17 @@ const NON_REGULAR: readonly EmploymentValue[] = ["인턴", "계약직", "비정�
  * - '그 밖의 형태'는 '비정규직'과도 '무기계약직'과도 어긋난다고 보지 않는다. '그 밖의 형태'에는 파견·단시간처럼
  *   비정규직에 드는 형태와, 무기계약직을 달리 부르는 말(공무직)이 섞여 있어, 어긋난다고 단정하면 틀린 경보가 된다.
  */
-function agree(a: EmploymentValue, b: EmploymentValue): boolean {
+const OTHER_ALIASES: Record<string, string> = {
+  파견직: "파견", 도급직: "도급", 용역직: "용역", 촉탁직: "촉탁", 위촉직: "위촉", 일용직: "일용",
+  알바: "아르바이트", 단시간: "시간제", 파트타임: "시간제",
+};
+
+function agree(first: EmploymentMark, second: EmploymentMark): boolean {
+  const a = first.value;
+  const b = second.value;
+  if (a === "기타" && b === "기타" && first.sourceName !== second.sourceName && first.otherForm && second.otherForm) {
+    return (OTHER_ALIASES[first.otherForm] ?? first.otherForm) === (OTHER_ALIASES[second.otherForm] ?? second.otherForm);
+  }
   if (a === b) return true;
   if (NON_REGULAR.includes(a) && NON_REGULAR.includes(b)) return true;
   const withOther = a === "기타" ? b : b === "기타" ? a : undefined;
@@ -75,15 +126,16 @@ const SHOWN_ORDER: readonly EmploymentValue[] = ["정규직", "무기계약직",
  * AI는 '정규직, 계약직'처럼 여러 형태를 적은 문장 하나를 형태마다 나눠 답한다 (실제 호출에서 확인).
  */
 function formsListedInOneSentence(marks: EmploymentMark[]): string[] | undefined {
-  const sentences = new Map<string, EmploymentValue[]>();
+  const sentences = new Map<string, { text: string; values: EmploymentValue[] }>();
   for (const mark of marks) {
     const key = JSON.stringify([mark.sourceName, mark.text]);
-    const values = sentences.get(key) ?? [];
-    if (!values.includes(mark.value)) values.push(mark.value);
-    sentences.set(key, values);
+    const sentence = sentences.get(key) ?? { text: mark.text, values: [] };
+    if (!sentence.values.includes(mark.value)) sentence.values.push(mark.value);
+    sentences.set(key, sentence);
   }
-  for (const values of sentences.values()) {
-    if (values.length > 1) return values.map((value) => LABELS[value]);
+  for (const { text, values } of sentences.values()) {
+    if (values.length < 2) continue;
+    return values.sort((a, b) => formPosition(a, text) - formPosition(b, text)).map((value) => LABELS[value]);
   }
   return undefined;
 }
@@ -93,21 +145,26 @@ function conversionDetails(marks: EmploymentMark[]) {
   const saysNone = conversions.some((mark) => mark.conversion === "없음");
   const saysPossible = conversions.some((mark) => mark.conversion !== "없음");
   let conversionNote = "";
+  let conversionHeadline = "";
   let questions: string[] = [];
   if (saysNone && saysPossible) {
     conversionNote = " 정규직 전환에 대해서는 문장마다 다르게 적혀 있습니다(근거 부족).";
+    conversionHeadline = "정규직 전환 여부가 다르게 적혀 있어요";
     questions = [CONVERSION_CONFLICT_QUESTION];
   } else if (saysNone) {
     // 공고에 이미 답이 있다. 전환 기준을 묻지 않는다.
     conversionNote = " 공고에 정규직 전환은 없다고 적혀 있습니다.";
+    conversionHeadline = "정규직 전환 없음";
   } else if (conversions.some((mark) => mark.conversion === "기준있음")) {
     conversionNote = " 정규직 전환 기준은 공고에 적혀 있습니다.";
+    conversionHeadline = "정규직 전환 기준이 적혀 있어요";
   } else if (conversions.length > 0) {
     conversionNote =
       " 정규직 전환을 말하는 문장이 있지만, 전환 기준은 공고에 적혀 있지 않습니다(근거 부족).";
+    conversionHeadline = "정규직 전환 기준은 공고에 없어요";
     questions = [...CONVERSION_QUESTIONS];
   }
-  return { conversionNote, questions };
+  return { conversionNote, conversionHeadline, questions };
 }
 
 /**
@@ -124,7 +181,7 @@ function conversionDetails(marks: EmploymentMark[]) {
 export function judgeEmployment(marks: EmploymentMark[]): Verdict {
   const stated = marks.filter((mark) => mark.value !== "표기없음");
 
-  const { conversionNote, questions } = conversionDetails(marks);
+  const { conversionNote, conversionHeadline, questions } = conversionDetails(marks);
 
   if (stated.length === 0) {
     return {
@@ -135,6 +192,7 @@ export function judgeEmployment(marks: EmploymentMark[]): Verdict {
       evidence: marks.map(postingEvidence),
       questions: [NO_MARK_QUESTION, ...questions],
       aiWritten: [],
+      headline: "고용형태를 확인해야 해요",
     };
   }
 
@@ -150,23 +208,25 @@ export function judgeEmployment(marks: EmploymentMark[]): Verdict {
       evidence,
       questions: [`고용형태가 ${forms} 적혀 있는데, 제가 지원하는 자리는 어느 쪽인가요?`],
       aiWritten: [],
+      headline: `${listed.join("·")} · 지원할 모집단위의 고용형태를 확인해야 해요`,
     };
   }
 
-  const summary = stated
-    .map((mark) => `${withTopic(mark.where)} '${LABELS[mark.value]}'`)
-    .join(", ");
   // 서로 맞지 않는 첫 두 표기를 찾는다. ('비정규직'은 '계약직'과도 '그 밖의 형태'와도 맞지만
   // '계약직'과 '그 밖의 형태'는 맞지 않고, '그 밖의 형태'는 '비정규직'과도 '무기계약직'과도 맞지만
   // '비정규직'과 '무기계약직'은 맞지 않으므로, 맨 앞 표기하고만 견주지 않고 둘씩 모두 견준다.)
   let clash: [EmploymentMark, EmploymentMark] | undefined;
   for (let i = 0; i < stated.length && !clash; i += 1) {
     for (let j = i + 1; j < stated.length && !clash; j += 1) {
-      if (!agree(stated[i].value, stated[j].value)) clash = [stated[i], stated[j]];
+      if (!agree(stated[i], stated[j])) clash = [stated[i], stated[j]];
     }
   }
   const first = clash ? clash[0] : stated[0];
   const second = clash?.[1];
+  const concrete = first.value === "기타" && second?.value === "기타";
+  const labelOf = (mark: EmploymentMark) => (concrete && mark.otherForm) || LABELS[mark.value];
+  const summary = stated.map((mark) => `${withTopic(mark.where)} '${labelOf(mark)}'`).join(", ");
+
 
   if (second) {
     return {
@@ -175,9 +235,10 @@ export function judgeEmployment(marks: EmploymentMark[]): Verdict {
       reason: `${summary}입니다. 공고 안에서 고용형태가 서로 다르게 적혀 있습니다.`,
       evidence,
       questions: [
-        `${withTopic(first.where)} ${LABELS[first.value]}, ${withTopic(second.where)} ${withDirection(LABELS[second.value])} 되어 있는데, 실제 고용형태는 무엇인가요?`,
+        `${withTopic(first.where)} ${labelOf(first)}, ${withTopic(second.where)} ${withDirection(labelOf(second))} 되어 있는데, 실제 고용형태는 무엇인가요?`,
       ],
       aiWritten: [],
+      headline: "고용형태가 다르게 적혀 있어요",
     };
   }
 
@@ -200,6 +261,10 @@ export function judgeEmployment(marks: EmploymentMark[]): Verdict {
       ? `이 공고에는 ${together} 함께 적혀 있습니다. 한 공고 안에서 같은 자리를 설명하는 표기로 보고, 서로 어긋난다고 보지 않았습니다.`
       : `고용형태는 ${LABELS[first.value]}입니다.`;
 
+  // 첫 줄: 형태(서로 맞는 표기가 여러 가지 함께 적혔으면 모두)와 전환
+  const formHeadline = shown.length > 1 ? shown.join("·") : LABELS[first.value];
+  const headline = conversionHeadline ? `${formHeadline} · ${conversionHeadline}` : formHeadline;
+
   // 근거: 형태가 적힌 문장과, 형태는 없지만 전환을 말하는 문장. 공고 순서대로.
   const evidenceMarks = marks.filter((mark) => mark.value !== "표기없음" || mark.conversion !== undefined);
 
@@ -210,5 +275,6 @@ export function judgeEmployment(marks: EmploymentMark[]): Verdict {
     evidence: evidenceMarks.map(postingEvidence),
     questions,
     aiWritten: [],
+    headline,
   };
 }

@@ -26,6 +26,11 @@ export function withDirection(word: string): string {
   return word + (final === 0 || final === FINAL_RIEUL ? "로" : "으로");
 }
 
+/** "정규직·계약직" → "정규직·계약직을", "그 밖의 형태" → "그 밖의 형태를" */
+export function withObject(word: string): string {
+  return word + (lastFinal(word) === 0 ? "를" : "을");
+}
+
 /** "인턴" → "인턴과", "그 밖의 형태" → "그 밖의 형태와" */
 export function withAnd(word: string): string {
   return word + (lastFinal(word) === 0 ? "와" : "과");

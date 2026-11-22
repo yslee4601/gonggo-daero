@@ -14,7 +14,7 @@ function roleKey(unit: Unit) {
   return "role:" + JSON.stringify(fields.length === 1 ? fields[0][1] : fields);
 }
 
-export function locationRoleLookup(source: string, quotedWorkplaces: ReadonlySet<string>) {
+export function locationRoleLookup(source: string, quotedWorkplaces: ReadonlySet<string>, payTables = false) {
   const units: Unit[] = [];
   const unassignedWorkplaceTags = new Set<string>();
   let unit: Unit | undefined;
@@ -22,14 +22,16 @@ export function locationRoleLookup(source: string, quotedWorkplaces: ReadonlySet
   let standaloneTag = false;
   let roleColumns: { key: string; index: number }[] = [];
   let placeColumn = -1;
+  let payTable = false;
   function newUnit() {
     const next: Unit = { fields: new Map(), workplaceTags: new Set() };
     units.push(next);
     return next;
   }
   const lines = source.split(/\r?\n/).map((raw) => ({ raw, line: collapseSpace(raw) }));
-  const workplaceLines = new Set(quotedWorkplaces);
-  for (const quote of quotedWorkplaces) {
+  const workplaceLines = new Set([...quotedWorkplaces].map(collapseSpace));
+  for (const rawQuote of quotedWorkplaces) {
+    const quote = collapseSpace(rawQuote);
     const matches = lines.filter(({ line }) => line.includes(quote));
     for (const { line } of matches) {
       if (matches.length === 1 || STATES_WORKPLACE.test(line)) workplaceLines.add(line);
@@ -46,16 +48,18 @@ export function locationRoleLookup(source: string, quotedWorkplaces: ReadonlySet
       if (headers.length) {
         roleColumns = headers;
         placeColumn = cells.findIndex((cell) => WORKPLACE.test(cell));
-      } else if (roleColumns.length && cells[placeColumn] && !cells.every((cell) => /^:?-{3,}:?$/.test(cell))) {
+        payTable = payTables && cells.some((cell) => /급여|보수|임금|시급|일급|월급|연봉|근무\s*시간/.test(cell));
+      } else if (roleColumns.length && (payTable || cells[placeColumn]) && !cells.every((cell) => /^:?-{3,}:?$/.test(cell))) {
         if (roleColumns.every(({ index }) => cells[index])) {
           rowUnit = newUnit();
           for (const { key, index } of roleColumns) rowUnit.fields.set(key, cells[index]);
           rowTag = "";
-          workplaceCell = cells[placeColumn];
+          workplaceCell = cells[placeColumn] ?? "";
         }
       }
     } else if (line) {
       roleColumns = [];
+      payTable = false;
       placeColumn = -1;
       const field = /^([^:：]+)[:：]\s*(.+)$/.exec(line);
       const name = field?.[1].trim();
@@ -104,7 +108,8 @@ export function locationRoleLookup(source: string, quotedWorkplaces: ReadonlySet
     if (separateTag && row.workplace) namedRoles.add(role);
     return { ...row, role };
   });
-  function contextFor(quote: string) {
+  function contextFor(rawQuote: string) {
+    const quote = collapseSpace(rawQuote);
     const contains = locatedRows.filter(({ line }) => line.includes(quote));
     const exact = contains.filter(({ line }) => line === quote);
     // 한 자리의 독립된 값 줄은 상세 주소의 일부와 구별한다. 여러 직무 사이의 중복은 보수적으로 둔다.
@@ -123,5 +128,5 @@ export function locationRoleLookup(source: string, quotedWorkplaces: ReadonlySet
       inWorkplaceCell: Boolean(row?.workplaceCell && (row.workplaceCell.includes(quote) || quote.includes(row.workplaceCell))),
     };
   }
-  return { namedRoles, contextFor };
+  return { namedRoles, contextFor, rowRoles: locatedRows.map((row) => row.role) };
 }
