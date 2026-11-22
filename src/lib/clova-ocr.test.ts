@@ -1,0 +1,72 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { POST } from "@/app/api/ocr/route";
+import { readClovaPage } from "./clova-ocr";
+
+const box = (x: number, y: number, width: number, height: number) => ({
+  boundingPoly: { vertices: [{ x, y }, { x: x + width, y: y + height }] },
+});
+
+it("표 앞뒤 문단을 보존하고, 표에 중복된 단어는 행·열 순으로 한 번만 넣는다", () => {
+  const cell = (rowIndex: number, columnIndex: number, inferText: string) => ({
+    rowIndex, columnIndex, cellTextLines: [{ cellWords: [{ inferText }] }],
+  });
+  const result = readClovaPage({
+    inferResult: "SUCCESS",
+    fields: [
+      { inferText: "채용", lineBreak: true, ...box(1, 1, 8, 5) },
+      { inferText: "경력 무관", ...box(12, 13, 9, 4) },
+      { inferText: "접수 방법", lineBreak: true, ...box(1, 65, 8, 4) },
+    ],
+    tables: [{ ...box(0, 10, 50, 40), inferConfidence: 0.7, cells: [
+      cell(1, 1, "3년"), cell(0, 1, "경력 무관"), cell(0, 0, "운영"), cell(1, 0, "개발"), cell(2, 1, "5년"),
+    ] }],
+  });
+  expect(result).toEqual({ text: "채용\n운영\t경력 무관\n개발\t3년\n\t5년\n접수 방법", needsReview: true });
+});
+
+describe("공고 이미지 OCR 요청", () => {
+  const png = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
+  const base = "https://example.apigw.ntruss.com/example/general";
+  function request(headers: Record<string, string> = {}, body: Uint8Array<ArrayBuffer> = png) {
+    return new Request("http://localhost:3493/api/ocr", { method: "POST", body, headers: {
+      host: "127.0.0.1:3493", origin: "http://127.0.0.1:3493", "x-ocr-consent": "no-personal-data",
+      "content-type": "image/png", ...headers,
+    } });
+  }
+  const upstream = vi.fn();
+  beforeEach(() => {
+    vi.stubEnv("CLOVA_OCR_INVOKE_URL", base);
+    vi.stubEnv("CLOVA_OCR_SECRET", "fixture");
+    vi.stubGlobal("fetch", upstream);
+  });
+  afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); upstream.mockReset(); });
+
+  it("같은 사이트에서 확인한 이미지 한 장만 호출한다", async () => {
+    upstream.mockResolvedValue(Response.json({ images: [{ inferResult: "SUCCESS", fields: [
+      { inferText: "급여" }, { inferText: "90%", lineBreak: true },
+    ] }] }));
+    const response = await POST(request());
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ text: "급여 90%", needsReview: false });
+    expect(upstream).toHaveBeenCalledTimes(1);
+    const [url, init] = upstream.mock.calls[0];
+    expect(String(url)).toBe(base);
+    expect(init.headers["X-OCR-SECRET"]).toBe("fixture");
+    expect(JSON.parse(init.body.get("message"))).toMatchObject({ version: "V2", lang: "ko", enableTableDetection: true });
+    expect(init.body.get("file").name).toBe("posting.png");
+  });
+  it("다른 출처·미동의·용량 초과·잘못된 형식은 외부로 보내지 않는다", async () => {
+    expect((await POST(request({ origin: "http://other.example" }))).status).toBe(403);
+    expect((await POST(request({ "x-ocr-consent": "" }))).status).toBe(403);
+    expect((await POST(request({}, new Uint8Array(4 * 1024 * 1024 + 1)))).status).toBe(413);
+    expect((await POST(request({}, new Uint8Array([10])))).status).toBe(400);
+    expect(upstream).not.toHaveBeenCalled();
+  });
+  it("서버 설정이 없거나 네이버 호출이 실패하면 입력이나 키를 응답에 담지 않는다", async () => {
+    upstream.mockResolvedValue(new Response("private vendor error", { status: 401 }));
+    expect((await POST(request())).status).toBe(502);
+    vi.stubEnv("CLOVA_OCR_SECRET", "");
+    expect((await POST(request())).status).toBe(503);
+    expect(upstream).toHaveBeenCalledTimes(1);
+  });
+});

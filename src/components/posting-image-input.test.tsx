@@ -139,6 +139,21 @@ describe("공고 이미지 입력", () => {
     expect(field.value).toBe("급여 90%");
   });
 
+  it("이미지를 첨부해도 자동 전송하지 않고, 원본에서 감지한 개인정보는 글을 고쳐도 전송을 막는다", async () => {
+    const send = vi.fn();
+    vi.stubGlobal("fetch", send);
+    await act(() => root.render(<PostingWorkspace clovaEnabled />));
+    await paste(host.querySelector<HTMLTextAreaElement>("#posting")!, png);
+    const worker = await imageLoaded();
+    await act(() => worker.onmessage?.({ data: { type: "done", text: "연락처 sample@example.com" } }));
+    await act(() => named("기준 공고 이미지 확인").click());
+    const read = button("개인정보 없는 이미지로 클로바 판독");
+    expect(read.disabled).toBe(true);
+    await input(host.querySelector("dialog textarea")!, "일부만 옮긴 글");
+    expect(read.disabled).toBe(true);
+    expect(send).not.toHaveBeenCalled();
+  });
+
   it("확대 판독이 실패해도 첫 판독 결과를 원본과 대조할 수 있다", async () => {
     await paste(host.querySelector<HTMLTextAreaElement>("#posting")!, png);
     const worker = await imageLoaded();

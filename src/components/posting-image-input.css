@@ -87,6 +87,9 @@
 .scan-preview { max-height: 48dvh; overflow: auto; border: 1px solid var(--border); border-radius: .7rem; }
 .scan-preview img { display: block; width: 100%; height: auto; }
 .scan-status { margin-block: .75rem; color: var(--muted); font-size: .875rem; }
+.clova-reader { margin-block: .75rem; }
+.clova-reader .section-hint { margin-bottom: .5rem; }
+.clova-result { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }
 @media (max-width: 40rem) {
   .scan-review { grid-template-columns: 1fr; }
   .scan-preview { max-height: 25dvh; }

@@ -1,5 +1,7 @@
 import { useEffect, useId, useRef, useState, type ClipboardEvent, type ReactNode } from "react";
 import "./posting-image-input.css";
+import { maskContacts } from "@/lib/ai/mask";
+import { ClovaImageReader } from "./clova-image-reader";
 
 const imageTypes = ["image/png", "image/jpeg"];
 const maxBytes = 12 * 1024 * 1024;
@@ -15,14 +17,17 @@ type Page = {
   applied: boolean;
   notice?: string;
   review?: string;
+  hasContacts?: boolean;
+  usedClova?: boolean;
 };
 
-export function PostingImageInput({ label, fieldId, onScan, onApply, children }: {
+export function PostingImageInput({ label, fieldId, onScan, onApply, children, clovaEnabled }: {
   label: string;
   fieldId: string;
   onScan: () => void;
   onApply: (text: string) => void;
   children: ReactNode;
+  clovaEnabled?: boolean;
 }) {
   const picker = useRef<HTMLInputElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);
@@ -61,7 +66,7 @@ export function PostingImageInput({ label, fieldId, onScan, onApply, children }:
       if (finished) return;
       stop();
       setPages((current) => current.map((page) => page.id === pageId
-        ? { ...page, scanned: true, text, notice, review } : page));
+        ? { ...page, scanned: true, text, notice, review, hasContacts: maskContacts(text).text !== text } : page));
     }
     function recover(reason: string) {
       if (firstPass) finish(firstPass, undefined, "원본에서 한 번 읽은 글이에요. 숫자와 단위를 확인해 주세요.");
@@ -203,7 +208,8 @@ export function PostingImageInput({ label, fieldId, onScan, onApply, children }:
           <h2 id={id}>{label} 이미지 확인</h2>
           <button type="button" className="secondary-button" onClick={() => dialog.current?.close()}>닫기</button>
         </header>
-        <p className="section-hint">이미지는 이 기기에서만 읽어요. 원본과 숫자·줄 순서를 확인해 주세요.
+        <p className="section-hint">{clovaEnabled ? "먼저 기기에서 글을 읽어요. 원본과 대조하거나 클로바로 다시 읽을 수 있어요."
+          : "이미지는 이 기기에서만 읽어요. 원본과 숫자·줄 순서를 확인해 주세요."}
           {pages.length > 1 && " 확인한 글은 첨부한 순서대로 한 공고에 합쳐요."}</p>
         {pages.map((page, index) => {
           const pageLabel = pages.length > 1 ? `${index + 1}장 · ` : "";
@@ -219,7 +225,7 @@ export function PostingImageInput({ label, fieldId, onScan, onApply, children }:
                   </div>
                 </div>
                 <div>
-                  <label className="field-label" htmlFor={textId}>{pageLabel}읽어낸 글</label>
+                  <label className="field-label" htmlFor={textId}>{pageLabel}{page.usedClova ? "클로바 판독본" : "읽어낸 글"}</label>
                   <textarea id={textId} disabled={!page.scanned} readOnly={page.applied} value={page.text} rows={7}
                     onChange={(event) => {
                       const value = event.target.value;
@@ -227,6 +233,10 @@ export function PostingImageInput({ label, fieldId, onScan, onApply, children }:
                     }} />
                 </div>
               </div>
+              {clovaEnabled && page.scanned && !page.applied && !page.usedClova &&
+                <ClovaImageReader url={page.url} label={pageLabel} hasContacts={Boolean(page.hasContacts)}
+                  onUse={(text, needsReview) => setPages((current) => current.map((item) => item.id === page.id
+                    ? { ...item, text, usedClova: true, notice: undefined, review: needsReview ? "클로바가 불확실하게 읽은 글자가 있어요. 원본과 대조해 주세요." : undefined } : item))} />}
               {(!page.scanned || page.notice || page.review || page.applied) && <p role="status" className="scan-status">
                 {page.applied ? "이미 추가한 글이에요. 공고 입력칸에서 수정할 수 있어요."
                   : page.notice ?? page.review ?? (page.id === next?.id ? "글자를 읽고 있어요…" : "앞 이미지를 읽은 뒤 시작해요.")}

@@ -77,9 +77,10 @@ function ExamplePicker({ canLoad, onLoad }: { canLoad: boolean; onLoad: (example
 }
 
 function PostingField({
-  name, value, onChange, onScan, issue,
+  name, value, onChange, onScan, issue, clovaEnabled,
 }: {
   name: TextField;
+  clovaEnabled?: boolean;
   value: string;
   onChange: (field: TextField, value: string) => void;
   onScan: () => void;
@@ -98,7 +99,7 @@ function PostingField({
         {primary ? "기준 공고" : "비교 공고"}
         {!primary && <span>선택</span>}
       </label>
-      <PostingImageInput label={primary ? "기준 공고" : "비교 공고"} fieldId={id} onScan={onScan}
+      <PostingImageInput label={primary ? "기준 공고" : "비교 공고"} fieldId={id} onScan={onScan} clovaEnabled={clovaEnabled}
         onApply={(text) => onChange(name, value.trim() ? value + "\n" + text : text)}>
         <textarea
           id={id}
@@ -119,10 +120,11 @@ function PostingField({
 }
 
 function PostingEditor({
-  draft, expanded, canLoadExample, onToggle, onChange, onLoad, onScan, issue,
+  draft, expanded, canLoadExample, onToggle, onChange, onLoad, onScan, issue, clovaEnabled,
 }: {
   draft: Draft;
   expanded: boolean;
+  clovaEnabled?: boolean;
   canLoadExample: boolean;
   onToggle: () => void;
   onChange: (field: TextField, value: string) => void;
@@ -138,7 +140,7 @@ function PostingEditor({
         <ExamplePicker canLoad={canLoadExample} onLoad={onLoad} />
       </div>
       <div className="posting-fields">
-        <PostingField name="posting" value={draft.posting} issue={issue} onChange={onChange} onScan={onScan} />
+        <PostingField name="posting" value={draft.posting} issue={issue} onChange={onChange} onScan={onScan} clovaEnabled={clovaEnabled} />
         <button
           type="button"
           className="comparison-toggle"
@@ -150,7 +152,7 @@ function PostingEditor({
           {expanded ? "비교 공고 접기" : draft.comparison.trim() ? "비교 공고 입력됨 · 펼치기" : "다른 사이트의 같은 공고 추가"}
         </button>
         <div className="optional-posting" id="optional-posting" hidden={!expanded}>
-          <PostingField name="comparison" value={draft.comparison} onChange={onChange} onScan={onScan} />
+          <PostingField name="comparison" value={draft.comparison} onChange={onChange} onScan={onScan} clovaEnabled={clovaEnabled} />
         </div>
       </div>
       {sample && <p className="section-hint sample-source"><a href={sample.url} target="_blank" rel="noreferrer">{sample.title} 원문</a> · 부분 발췌 · 수집 {sample.collectedOn} · {sample.status}</p>}
@@ -224,7 +226,7 @@ function DraftStatus({ draft, conditionTitle }: { draft: Draft; conditionTitle?:
   );
 }
 
-export function PostingWorkspace() {
+export function PostingWorkspace({ clovaEnabled = false }: { clovaEnabled?: boolean } = {}) {
   const form = useRef<HTMLFormElement>(null);
   const [editorVersion, setEditorVersion] = useState(0);
   const [draft, setDraft] = useState<Draft>(emptyDraft);
@@ -463,6 +465,7 @@ export function PostingWorkspace() {
           ) : null}
           <form ref={form} className="posting-form" method="post" hidden={showingResult} noValidate onSubmit={submit}>
             <PostingEditor
+              clovaEnabled={clovaEnabled}
               key={editorVersion}
               draft={draft}
               expanded={comparisonOpen}

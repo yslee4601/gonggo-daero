@@ -16,6 +16,10 @@
 | 피에이치에이 | 레이더 S/W개발의 경력·고용형태·근무지 | [공식 채용](https://phcgroup.career.greetinghr.com/ko/o/243629) |
 
 
+## 선택형 외부 OCR
+
+네이버 클라우드 CLOVA General OCR은 사용자가 개인정보가 없는 이미지라고 확인한 장에서만 호출한다. 서버 환경변수 `CLOVA_OCR_INVOKE_URL`과 `CLOVA_OCR_SECRET`을 설정하고 General 도메인의 표 추출을 켠다. 로컬에서는 Git에서 제외한 `.env.local`을 사용한다. 배포 환경에서는 빌드·실행 환경에 두 값을 설정한 뒤 배포한다. 캡처의 픽셀을 전송하며 네이버는 서비스 플랜에 따라 글자·표 추출 요금을 책정한다. [공식 API](https://api.ncloud-docs.com/docs/ai-application-service-ocr-ocr) · [데이터 처리와 과금](https://guide.ncloud-docs.com/docs/clovaocr-faq)
+
 ## 오픈소스 라이브러리
 
 `package.json`에 직접 적힌 것만 모았습니다. 이들이 끌어오는 하위 패키지는 P5의 자동 목록으로 따로 확인합니다.
