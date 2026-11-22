@@ -1,0 +1,56 @@
+{
+  "id": "genuone-sciences",
+  "name": "제뉴원사이언스",
+  "aliases": [
+    "주식회사 제뉴원사이언스"
+  ],
+  "lookalikes": [],
+  "type": "비상장",
+  "fair": {
+    "booth": true,
+    "interview": false,
+    "online": false
+  },
+  "facts": [
+    {
+      "key": "hq_address",
+      "value": "서울 중구 세종대로 39 서울상공회의소 5층",
+      "level": "official",
+      "sourceName": "제뉴원사이언스 회사위치 · 서울 본사",
+      "sourceUrl": "https://www.genuonesciences.com/contact/location/",
+      "asOf": "2026-11-21",
+      "checkedBy": "",
+      "checkedOn": ""
+    },
+    {
+      "key": "site_address",
+      "value": "경기도 화성시 삼성1로2길 16",
+      "level": "official",
+      "sourceName": "제뉴원사이언스 회사위치 · 중앙연구소",
+      "sourceUrl": "https://www.genuonesciences.com/contact/location/",
+      "asOf": "2026-11-21",
+      "checkedBy": "",
+      "checkedOn": ""
+    },
+    {
+      "key": "site_address",
+      "value": "세종시 전의면 산단길 245",
+      "level": "official",
+      "sourceName": "제뉴원사이언스 회사위치 · 세종사업장",
+      "sourceUrl": "https://www.genuonesciences.com/contact/location/",
+      "asOf": "2026-11-21",
+      "checkedBy": "",
+      "checkedOn": ""
+    },
+    {
+      "key": "founded_on",
+      "value": "2020-11-20",
+      "level": "official",
+      "sourceName": "DART 제뉴원사이언스 기업개황 · 설립일",
+      "sourceUrl": "https://dart.fss.or.kr/dsae001/selectPopup.ax?selectKey=01560350",
+      "asOf": "2026-11-21",
+      "checkedBy": "",
+      "checkedOn": ""
+    }
+  ]
+}

@@ -1,0 +1,66 @@
+{
+  "id": "kmedihub",
+  "name": "대구경북첨단의료산업진흥재단",
+  "aliases": [
+    "KMEDI hub"
+  ],
+  "lookalikes": [],
+  "type": "공공기관",
+  "fair": {
+    "booth": true,
+    "interview": false,
+    "online": false
+  },
+  "facts": [
+    {
+      "key": "hq_address",
+      "value": "대구광역시 동구 동내로88",
+      "level": "official",
+      "sourceName": "ALIO 재단 일반현황 · 주소(addrCd, addr1)",
+      "sourceUrl": "https://www.alio.go.kr/organ/findOrganApbaDtl.json?apbaId=C0894",
+      "asOf": "2026-11-21",
+      "checkedBy": "",
+      "checkedOn": ""
+    },
+    {
+      "key": "founded_on",
+      "value": "2010-12-14",
+      "level": "official",
+      "sourceName": "ALIO 재단 일반현황 · 설립일(fdate)",
+      "sourceUrl": "https://www.alio.go.kr/organ/findOrganApbaDtl.json?apbaId=C0894",
+      "asOf": "2026-11-21",
+      "checkedBy": "",
+      "checkedOn": ""
+    },
+    {
+      "key": "new_hire_pay",
+      "value": "2025년 결산 신입사원 초임 연 37,100,000원 (37,100천원)",
+      "level": "official",
+      "sourceName": "ALIO 재단 직원 평균보수 · 2. 신입사원 초임 · 2025년 결산 합계",
+      "sourceUrl": "https://www.alio.go.kr/item/itemReportRight.do?disclosureNo=2026041303149103",
+      "asOf": "2025-12-31",
+      "checkedBy": "",
+      "checkedOn": ""
+    },
+    {
+      "key": "avg_pay",
+      "value": "2025년 결산 일반정규직 1인당 평균 보수액 연 62,693,000원 (62,693천원)",
+      "level": "official",
+      "sourceName": "ALIO 재단 직원 평균보수 · 1. 직원 평균보수 · 일반정규직 2025년 결산",
+      "sourceUrl": "https://www.alio.go.kr/item/itemReportRight.do?disclosureNo=2026041303149103",
+      "asOf": "2025-12-31",
+      "checkedBy": "",
+      "checkedOn": ""
+    },
+    {
+      "key": "employees",
+      "value": "일반정규직 현원 359명 (전일제 359명, 단시간 0명)",
+      "level": "official",
+      "sourceName": "ALIO 재단 임직원 수 · 1. 임직원수 · 일반정규직 현원 계, 2026년 3/4분기",
+      "sourceUrl": "https://www.alio.go.kr/item/itemReportRight.do?disclosureNo=2026101403253370",
+      "asOf": "2026-09-30",
+      "checkedBy": "",
+      "checkedOn": ""
+    }
+  ]
+}

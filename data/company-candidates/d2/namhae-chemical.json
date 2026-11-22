@@ -1,0 +1,76 @@
+{
+  "id": "namhae-chemical",
+  "name": "남해화학",
+  "aliases": [
+    "남해화학 주식회사"
+  ],
+  "lookalikes": [],
+  "type": "상장",
+  "fair": {
+    "booth": true,
+    "interview": false,
+    "online": false
+  },
+  "facts": [
+    {
+      "key": "site_address",
+      "value": "전남 여수시 여수산단로 1384",
+      "level": "official",
+      "sourceName": "남해화학 사업장소개 · 본사 및 여수공장",
+      "sourceUrl": "https://www.nhchem.co.kr/sub/company/place.html",
+      "asOf": "2026-11-21",
+      "checkedBy": "",
+      "checkedOn": ""
+    },
+    {
+      "key": "site_address",
+      "value": "서울시 서대문구 통일로 81 NH농협생명빌딩(서관) 3층",
+      "level": "official",
+      "sourceName": "남해화학 사업장소개 · 서울사무소",
+      "sourceUrl": "https://www.nhchem.co.kr/sub/company/place.html",
+      "asOf": "2026-11-21",
+      "checkedBy": "",
+      "checkedOn": ""
+    },
+    {
+      "key": "founded_on",
+      "value": "1974-05-08",
+      "level": "official",
+      "sourceName": "KIND 남해화학 제52기 사업보고서 · I. 회사의 주요 연혁 · 남해화학주식회사 설립",
+      "sourceUrl": "https://kind.krx.co.kr/external/2026/03/19/000831/20260319003629/11011.htm",
+      "asOf": "2025-12-31",
+      "checkedBy": "",
+      "checkedOn": ""
+    },
+    {
+      "key": "listed_market",
+      "value": "유가증권시장 (1995-11-10 상장)",
+      "level": "official",
+      "sourceName": "KIND 남해화학 제52기 사업보고서 · I. 주권상장 현황 및 일자",
+      "sourceUrl": "https://kind.krx.co.kr/external/2026/03/19/000831/20260319003629/11011.htm",
+      "asOf": "2025-12-31",
+      "checkedBy": "",
+      "checkedOn": ""
+    },
+    {
+      "key": "employees",
+      "value": "직원 587명 (기간의 정함이 없는 근로자 563명, 기간제 24명)",
+      "level": "official",
+      "sourceName": "KIND 남해화학 제52기 사업보고서 · VIII. 직원 등 현황 · 합계",
+      "sourceUrl": "https://kind.krx.co.kr/external/2026/03/19/000831/20260319003629/11011.htm",
+      "asOf": "2025-12-31",
+      "checkedBy": "",
+      "checkedOn": ""
+    },
+    {
+      "key": "avg_pay",
+      "value": "2025년 직원 1인 평균 급여액 100,391,000원 (100,391천원)",
+      "level": "official",
+      "sourceName": "KIND 남해화학 제52기 사업보고서 · VIII. 직원 등 현황 · 1인평균 급여액 합계, 단위 천원",
+      "sourceUrl": "https://kind.krx.co.kr/external/2026/03/19/000831/20260319003629/11011.htm",
+      "asOf": "2025-12-31",
+      "checkedBy": "",
+      "checkedOn": ""
+    }
+  ]
+}

@@ -1,0 +1,27 @@
+{
+  "id": "luxury-business-group",
+  "name": "럭셔리비지니스그룹(주)",
+  "aliases": [
+    "Luxury Business Group",
+    "Luxury Business Group Co., Ltd."
+  ],
+  "lookalikes": [],
+  "type": "비상장",
+  "fair": {
+    "booth": true,
+    "interview": true,
+    "online": false
+  },
+  "facts": [
+    {
+      "key": "contact_address",
+      "value": "14F Yuwon Bldg, 116 Seosomun-ro Jung-gu, Seoul 04513, Korea",
+      "level": "official",
+      "sourceName": "LBG 오피스 정보 · 하단 LBG 서울 연락처",
+      "sourceUrl": "https://luxurybusiness-group.com/bbs/board.php?bo_table=location&lang=ko_KR",
+      "asOf": "2026-11-21",
+      "checkedBy": "",
+      "checkedOn": ""
+    }
+  ]
+}

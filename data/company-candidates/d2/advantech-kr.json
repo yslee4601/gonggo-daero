@@ -1,0 +1,37 @@
+{
+  "id": "advantech-kr",
+  "name": "어드밴텍케이알",
+  "aliases": [
+    "어드밴텍케이알(주)",
+    "ADVANTECH KR CO.,LTD."
+  ],
+  "lookalikes": [],
+  "type": "비상장",
+  "fair": {
+    "booth": true,
+    "interview": false,
+    "online": true
+  },
+  "facts": [
+    {
+      "key": "site_address",
+      "value": "서울특별시 강서구 강서로 463(마곡동) 4층 (마곡동, 새싹타워)",
+      "level": "official",
+      "sourceName": "산업통상부 어드밴텍케이알 외국인투자기업정보 · 국내 법인 주소",
+      "sourceUrl": "https://insc.kisc.org/motie/cor2/cor_view.jsp?corp_id=K0282121",
+      "asOf": "2026-11-21",
+      "checkedBy": "",
+      "checkedOn": ""
+    },
+    {
+      "key": "founded_on",
+      "value": "2009-02-06",
+      "level": "official",
+      "sourceName": "DART 어드밴텍케이알 기업개황 · 설립일",
+      "sourceUrl": "https://dart.fss.or.kr/dsae001/selectPopup.ax?selectKey=00919841",
+      "asOf": "2026-11-21",
+      "checkedBy": "",
+      "checkedOn": ""
+    }
+  ]
+}

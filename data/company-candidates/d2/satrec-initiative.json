@@ -1,0 +1,77 @@
+{
+  "id": "satrec-initiative",
+  "name": "쎄트렉아이",
+  "aliases": [
+    "(주)쎄트렉아이",
+    "Satrec Initiative"
+  ],
+  "lookalikes": [],
+  "type": "상장",
+  "fair": {
+    "booth": true,
+    "interview": false,
+    "online": false
+  },
+  "facts": [
+    {
+      "key": "hq_address",
+      "value": "대전 유성구 엑스포로 441",
+      "level": "official",
+      "sourceName": "쎄트렉아이 사업장 위치 · 문지연구소 (본사)",
+      "sourceUrl": "https://www.satreci.com/kr/page/14",
+      "asOf": "2026-11-21",
+      "checkedBy": "",
+      "checkedOn": ""
+    },
+    {
+      "key": "site_address",
+      "value": "대전 유성구 유성대로 1628번길 21",
+      "level": "official",
+      "sourceName": "쎄트렉아이 사업장 위치 · 전민연구소",
+      "sourceUrl": "https://www.satreci.com/kr/page/14",
+      "asOf": "2026-11-21",
+      "checkedBy": "",
+      "checkedOn": ""
+    },
+    {
+      "key": "founded_on",
+      "value": "1999-12-29",
+      "level": "official",
+      "sourceName": "KIND 쎄트렉아이 제27기 정정 사업보고서 · I. 회사의 개요 · 설립일자",
+      "sourceUrl": "https://kind.krx.co.kr/external/2026/04/06/000974/20260406002609/11011.htm",
+      "asOf": "2025-12-31",
+      "checkedBy": "",
+      "checkedOn": ""
+    },
+    {
+      "key": "listed_market",
+      "value": "코스닥 (2008-06-13 상장)",
+      "level": "official",
+      "sourceName": "KIND 쎄트렉아이 제27기 정정 사업보고서 · I. 회사의 개요 · 설립일자와 상장",
+      "sourceUrl": "https://kind.krx.co.kr/external/2026/04/06/000974/20260406002609/11011.htm",
+      "asOf": "2025-12-31",
+      "checkedBy": "",
+      "checkedOn": ""
+    },
+    {
+      "key": "employees",
+      "value": "직원 513명 (기간의 정함이 없는 근로자 475명, 기간제 38명)",
+      "level": "official",
+      "sourceName": "KIND 쎄트렉아이 제27기 정정 사업보고서 · VIII. 직원 등 현황 · 합계",
+      "sourceUrl": "https://kind.krx.co.kr/external/2026/04/06/000974/20260406002609/11011.htm",
+      "asOf": "2025-12-31",
+      "checkedBy": "",
+      "checkedOn": ""
+    },
+    {
+      "key": "avg_pay",
+      "value": "2025년 직원 1인 평균 급여액 80,000,000원 (80백만원)",
+      "level": "official",
+      "sourceName": "KIND 쎄트렉아이 제27기 정정 사업보고서 · VIII. 직원 등 현황 · 1인평균 급여액 합계",
+      "sourceUrl": "https://kind.krx.co.kr/external/2026/04/06/000974/20260406002609/11011.htm",
+      "asOf": "2025-12-31",
+      "checkedBy": "",
+      "checkedOn": ""
+    }
+  ]
+}

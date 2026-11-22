@@ -1,0 +1,337 @@
+{
+  "retrievedOn": "2026-11-21",
+  "hashOf": "별도 표기가 없으면 HTTP로 받은 원본 파일 바이트. 동적 페이지와 파일판은 갱신될 수 있다. 사람 확인 기록은 D2_COMPANY_REVIEW.md에 적는다.",
+  "sources": [
+    {
+      "title": "ALIO 재단 기관별 공시",
+      "url": "https://www.alio.go.kr/organ/organDisclosureDtl.do?apbaId=C0894",
+      "retrievedOn": "2026-11-21",
+      "sha256": "290399dc9f6b8c03af5ee005604a7a58e40e59243e37d7f3c76ed91c00e25543"
+    },
+    {
+      "title": "ALIO 재단 일반현황",
+      "url": "https://www.alio.go.kr/organ/findOrganApbaDtl.json?apbaId=C0894",
+      "retrievedOn": "2026-11-21",
+      "sha256": "aa8fd84c95a08d1f2bcc805a062f34c3fa436afdc790300c64313874e83cd2e3"
+    },
+    {
+      "title": "ALIO 재단 임직원 수",
+      "url": "https://www.alio.go.kr/item/itemReportRight.do?disclosureNo=2026101403253370",
+      "retrievedOn": "2026-11-21",
+      "sha256": "1fa105a06106be44b0ac18f95a9be4195b9fc94bef64c49a7f4aadc2b6c7979d"
+    },
+    {
+      "title": "ALIO 재단 직원 평균보수",
+      "url": "https://www.alio.go.kr/item/itemReportRight.do?disclosureNo=2026041303149103",
+      "retrievedOn": "2026-11-21",
+      "sha256": "6f813868e2e9837efff614fa6dd05d6ce8e973b23dbf09e490ac89952327e4cd"
+    },
+    {
+      "title": "DART 메리츠캐피탈 기업개황",
+      "url": "https://dart.fss.or.kr/dsae001/selectPopup.ax?selectKey=00933504",
+      "retrievedOn": "2026-11-21",
+      "sha256": "42ea4ac36133caffffdc5d3f57a381409779ebb7635a509d926296a0376aae18"
+    },
+    {
+      "title": "DART 부산 오토닉스 기업개황",
+      "url": "https://dart.fss.or.kr/dsae001/selectPopup.ax?selectKey=00141972",
+      "retrievedOn": "2026-11-21",
+      "sha256": "6d0cb81f169252188d687962d6e90747d0587ef970e3455fa05250ff490adf9f"
+    },
+    {
+      "title": "DART 선일다이파스 기업개황",
+      "url": "https://dart.fss.or.kr/dsae001/selectPopup.ax?selectKey=00132071",
+      "retrievedOn": "2026-11-21",
+      "sha256": "302f07c09e08ebce6704f815672508201b4bd6c10b55378d314896c0b1ffffcb"
+    },
+    {
+      "title": "DART 쌍용건설 기업개황",
+      "url": "https://dart.fss.or.kr/dsae001/selectPopup.ax?selectKey=00138206",
+      "retrievedOn": "2026-11-21",
+      "sha256": "8501236f1e68d25d687d555dc31ef69f6d6a62c058600b485d3faa9a432b1d84"
+    },
+    {
+      "title": "DART 어드밴텍케이알 기업개황",
+      "url": "https://dart.fss.or.kr/dsae001/selectPopup.ax?selectKey=00919841",
+      "retrievedOn": "2026-11-21",
+      "sha256": "6df8f339ff9f120c465a3dd9cab365a0bcbf41c4073a9e948441be3bfb07aa9b"
+    },
+    {
+      "title": "DART 제뉴원사이언스 기업개황",
+      "url": "https://dart.fss.or.kr/dsae001/selectPopup.ax?selectKey=01560350",
+      "retrievedOn": "2026-11-21",
+      "sha256": "305816c9b6116d16fabab4d6f3b370ad23cf9f7d7a93eaa4f24a23c0b8c01f2e"
+    },
+    {
+      "title": "DART 제뉴파마 기업개황",
+      "url": "https://dart.fss.or.kr/dsae001/selectPopup.ax?selectKey=01591022",
+      "retrievedOn": "2026-11-21",
+      "sha256": "397a8ce41d2bbfa440d60144f802ad478dc2f14b9343ab5d72e41d8f69ddc635"
+    },
+    {
+      "title": "DART 충북 진천 오토닉스 기업개황",
+      "url": "https://dart.fss.or.kr/dsae001/selectPopup.ax?selectKey=01452389",
+      "retrievedOn": "2026-11-21",
+      "sha256": "e41f1061c7e6c04ebbdec82cdb71dc43ba890d2da064c84554ec41b4b4694c22"
+    },
+    {
+      "title": "DART 트랜스코스모스코리아 기업개황",
+      "url": "https://dart.fss.or.kr/dsae001/selectPopup.ax?selectKey=00408141",
+      "retrievedOn": "2026-11-21",
+      "sha256": "b32c49d3b91a07a98dea00f5c1134f566ab8105f0e64764f73756e9dbb10e762"
+    },
+    {
+      "title": "KIND 남해화학 제52기 사업보고서",
+      "url": "https://kind.krx.co.kr/external/2026/03/19/000831/20260319003629/11011.htm",
+      "retrievedOn": "2026-11-21",
+      "sha256": "640ba0efbdb46d88981f992200454cd34cca8883d9aa7a134d5a7758743ec79e"
+    },
+    {
+      "title": "KIND 미래컴퍼니 제33기 사업보고서",
+      "url": "https://kind.krx.co.kr/external/2026/03/20/001562/20260320005568/11011.htm",
+      "retrievedOn": "2026-11-21",
+      "sha256": "2e1d933e5dab4078d4244404e2f14905bbe8d77b04ab2d1873ca87019ab8e4f9"
+    },
+    {
+      "title": "KIND 쎄트렉아이 제27기 정정 사업보고서",
+      "url": "https://kind.krx.co.kr/external/2026/04/06/000974/20260406002609/11011.htm",
+      "retrievedOn": "2026-11-21",
+      "sha256": "66c70ee80a6ea2744e4d5d394a5ae44a05bf66f7320d9373a026dae2b2924986"
+    },
+    {
+      "title": "KIND 지란지교소프트 주식등의 대량보유상황보고서",
+      "url": "https://kind.krx.co.kr/external/2026/07/06/000326/20260706000720/00636.htm",
+      "retrievedOn": "2026-11-21",
+      "sha256": "0a050e6e4731cf15282447bf44d43d4d710e7e1c2a528145f0f36bbca8043dbb"
+    },
+    {
+      "title": "KIND 한미사이언스 제53기 사업보고서",
+      "url": "https://kind.krx.co.kr/external/2026/03/20/001590/20260320005666/11011.htm",
+      "retrievedOn": "2026-11-21",
+      "sha256": "fbecffbb2d381fc1e92798b7e8629d495cd13e903fc86268878cefc668d68d76"
+    },
+    {
+      "title": "KIND 한미약품 제16기 사업보고서",
+      "url": "https://kind.krx.co.kr/external/2026/03/20/001525/20260320005475/11011.htm",
+      "retrievedOn": "2026-11-21",
+      "sha256": "aa899a56c6d65d7cfbf8b18b94b7b5ed8f896abd7b9a54bbd3f7cb65885f1907"
+    },
+    {
+      "title": "LBG 오피스 정보",
+      "url": "https://luxurybusiness-group.com/bbs/board.php?bo_table=location&lang=ko_KR",
+      "retrievedOn": "2026-11-21",
+      "sha256": "167444526cba62e3eb5c56a57c623bdc9997d1a8abd003c0d175cfa8ff4574db"
+    },
+    {
+      "title": "キャル株式会社 会社案内",
+      "url": "https://cal.co.jp/about/profile/",
+      "retrievedOn": "2026-11-21",
+      "sha256": "122f6179ecb11539a53494148c79bd17f1a7bd36038e99bbecc46b8fca8e9561"
+    },
+    {
+      "title": "キャル株式会社 한국 리크루트센터 이전 공지",
+      "url": "https://cal.co.jp/news/2096/",
+      "retrievedOn": "2026-11-21",
+      "sha256": "a6647ec37b865c8f60f07a364bf02394bbd790f4f2422b7699ee9c48c524319c"
+    },
+    {
+      "title": "남해화학 사업장소개",
+      "url": "https://www.nhchem.co.kr/sub/company/place.html",
+      "retrievedOn": "2026-11-21",
+      "sha256": "ed1db2526cfc788afbccc2dbf5c5468fd22a8531472c1416eae91757d4e1ca3e"
+    },
+    {
+      "title": "대한상공회의소 현장 채용상담관",
+      "url": "https://korcham-careerfair.com/offline",
+      "retrievedOn": "2026-11-21",
+      "sha256": "b3f37f8a2b2399a92772dcbf904a98cd1b87d794e067f822204722da0d919fdf"
+    },
+    {
+      "title": "메리츠금융지주 2025년 경영공시",
+      "url": "https://m.meritzgroup.com/FileDownload.do?orgFileName=CY2025%EB%85%84+%EA%B2%BD%EC%98%81%EA%B3%B5%EC%8B%9C_v1.0.pdf&path=%2Fhld%2Fattach%2F2026%2F20260331%2F202603311717578640001U.pdf",
+      "retrievedOn": "2026-11-21",
+      "sha256": "dbf58c26ad1ba00ce1f061613447b34b24cbb3e02425dae47b45e358bc8a1785"
+    },
+    {
+      "title": "메리츠캐피탈 지점안내",
+      "url": "https://www.meritzcapital.co.kr/cs/cs01010102V",
+      "retrievedOn": "2026-11-21",
+      "sha256": "c44038e6a7db5c5611ca7fefac2af852c76a19bce12dca7e30907bf5885851b2"
+    },
+    {
+      "title": "메리츠캐피탈 찾아오시는 길",
+      "url": "https://www.meritzcapital.co.kr/cy/cy01010107V",
+      "retrievedOn": "2026-11-21",
+      "sha256": "d43491ae4e677f4a06a0a09ccf8030abb13c8b14500fdbe28bf6494f0580d1f2"
+    },
+    {
+      "title": "미래컴퍼니 Contact Us",
+      "url": "https://www.meerecompany.com/ko/pages/contact-us/",
+      "retrievedOn": "2026-11-21",
+      "sha256": "d00bd39fb2a11d44ffa3a62d824544cd38e6c00929670eb6aab93bb9e001c497"
+    },
+    {
+      "title": "병무청 산업지원 병역일터 지정업체정보",
+      "url": "https://work.mma.go.kr/caisBYIS/search/byjjecgeomsaekView.do?byjjeopche_cd=220240069",
+      "retrievedOn": "2026-11-21",
+      "sha256": "15e3766ebd575d4cbe5403554b8a6bea1122f23f7f651eb1c2af28c0fa1b8a5d"
+    },
+    {
+      "title": "산업통상부 럭셔리비지니스그룹 외국인투자기업정보",
+      "url": "https://insc.kisc.org/motie/cor2/cor_view.jsp?corp_id=K0278759",
+      "retrievedOn": "2026-11-21",
+      "sha256": "81e93ece75bf23b825b212e6d31677fbeca8dc7e386ed247af98172227b92710"
+    },
+    {
+      "title": "산업통상부 세이가쿠샤코리아 외국인투자기업정보",
+      "url": "https://insc.kisc.org/motie/cor2/cor_view.jsp?corp_id=K0307343",
+      "retrievedOn": "2026-11-21",
+      "sha256": "ac71ac005bd5ab1a61aa9b15f629e3c40bdc978d4780f35ebee8259032afc8a8"
+    },
+    {
+      "title": "산업통상부 어드밴텍케이알 외국인투자기업정보",
+      "url": "https://insc.kisc.org/motie/cor2/cor_view.jsp?corp_id=K0282121",
+      "retrievedOn": "2026-11-21",
+      "sha256": "19f43e878b12d50b72342b8f6bea6338d11d651d1adb054c912d8f84991f6f9d"
+    },
+    {
+      "title": "세이가쿠샤코리아 문의",
+      "url": "https://gangnamjapan.com/contact-us/",
+      "retrievedOn": "2026-11-21",
+      "sha256": "c97eecc23e8787f743970c964c0510e1011c92d7d3b67b941ad3dece70bd48d2"
+    },
+    {
+      "title": "세이가쿠샤코리아 회사 소개",
+      "url": "https://gangnamjapan.com/about-us/",
+      "retrievedOn": "2026-11-21",
+      "sha256": "88854c2d2334dc8e182327745de2d406f3e43cd1752f9d04eb4e60db375c7fd8"
+    },
+    {
+      "title": "쌍용건설 글로벌 네트워크",
+      "url": "https://www.ssyenc.com/kr/company/global-network",
+      "retrievedOn": "2026-11-21",
+      "sha256": "164dfad5667098e34bb1f1baa63eb0ef1739019ee506895c77776f1b3f73f8c7"
+    },
+    {
+      "title": "쌍용건설 연혁",
+      "url": "https://www.ssyenc.com/kr/company/history",
+      "retrievedOn": "2026-11-21",
+      "sha256": "24989487c9a9b021d37b9cfbf98838bd8ac70b8edb8aa1034a3c272eb26e3276"
+    },
+    {
+      "title": "쌍용건설 찾아오시는 길",
+      "url": "https://www.ssyenc.com/kr/footer/locate",
+      "retrievedOn": "2026-11-21",
+      "sha256": "2b4c0ff287ec53f250e631cab3b354764596423f6e1dc70a47f5e9e5b704a32c"
+    },
+    {
+      "title": "쎄트렉아이 사업장 위치",
+      "url": "https://www.satreci.com/kr/page/14",
+      "retrievedOn": "2026-11-21",
+      "sha256": "da0358b4cac4f1680bd0ece0f8f8fb4025810bd233ef60459b994ac2942f3182"
+    },
+    {
+      "title": "어드밴텍 한국법인 엔지니어 채용 안내",
+      "url": "https://www.advantech.com/ko-kr/careers/job-search/4707eb5c-abe2-486d-b1f0-5c85d0827cd9",
+      "retrievedOn": "2026-11-21",
+      "sha256": "ac316356534d6e500c7af894aad7ae05769929bdefb639e615708deeaec891ff"
+    },
+    {
+      "title": "오토닉스 공식 채용 홈페이지",
+      "url": "https://autonics.career.greetinghr.com/ko/autonics",
+      "retrievedOn": "2026-11-21",
+      "sha256": "9ff4ad8fb47cdda83659325c0fb7b91cfb3fec157c4fc984648d582746aa47b8"
+    },
+    {
+      "title": "오토닉스 회사소개",
+      "url": "https://www.autonics.com/kr/company/information/overview",
+      "retrievedOn": "2026-11-21",
+      "sha256": "7d13d48cde1abe2ae714b30cad70b0d36ec6dbf8388c2a6a10803f24c823b20e"
+    },
+    {
+      "title": "유니테크쓰리디피 회사 홈페이지",
+      "url": "https://www.unitech3dp.com/",
+      "retrievedOn": "2026-11-21",
+      "sha256": "71f3ae39ef7525214f549cacca967013b27206fcbe1fd4befbe08aa2ccd687bc"
+    },
+    {
+      "title": "재단 경영공시",
+      "url": "https://www.kmedihub.re.kr/index.do?menu_id=00000069",
+      "retrievedOn": "2026-11-21",
+      "sha256": "4dca6202cca8f87f2cce89f35c90366c62dcc64759fb6ca95db9e9ef5ee6214d"
+    },
+    {
+      "title": "제뉴원사이언스 회사위치",
+      "url": "https://www.genuonesciences.com/contact/location/",
+      "retrievedOn": "2026-11-21",
+      "sha256": "e4faa6f8a362b9bbc8fff7dfff17a769aff8c08396191130f0e0d341c247d60a"
+    },
+    {
+      "title": "제뉴파마 사업장",
+      "url": "https://www.genupharma.com/about/location.php",
+      "retrievedOn": "2026-11-21",
+      "sha256": "125c5d280a1f6cd7573c01b1937b5002087841152344f407bddd0f8f2a3ea4d6"
+    },
+    {
+      "title": "지란지교소프트 공식 홈페이지",
+      "url": "https://www.jiransoft.co.kr/",
+      "retrievedOn": "2026-11-21",
+      "sha256": "be3e020b71518fdfe67a24cd2c306cd197c69ee5e72f22f8c16b0353c8972d59",
+      "hashOf": "렌더링된 회사 홈페이지 첫 footer의 innerText를 trim 후 LF 줄바꿈의 UTF-8로 저장한 바이트"
+    },
+    {
+      "title": "지란지교소프트 채용 홈페이지",
+      "url": "https://career.jiransoft.co.kr/",
+      "retrievedOn": "2026-11-21",
+      "sha256": "bf9111fbd67be78a1a76f3754f52f2124ab46c8cf2e0f157116e57db0d0ba862"
+    },
+    {
+      "title": "진천군 사업장 신고현황 원본 CSV",
+      "url": "https://www.data.go.kr/cmm/cmm/fileDownload.do?atchFileId=FILE_000000003596403&fileDetailSn=1",
+      "retrievedOn": "2026-11-21",
+      "sha256": "3d48c4406bd14d8ffb1b306785b28899de0be1309cb7cd2bd4d4f78e0e2f498d"
+    },
+    {
+      "title": "진천군 사업장폐기물 신고현황",
+      "url": "https://www.data.go.kr/data/15061975/fileData.do",
+      "retrievedOn": "2026-11-21",
+      "sha256": "ad85cb86bd2398434166bd70f9d507ee839c0cc99d133ccf9abfafc6887c2a1b"
+    },
+    {
+      "title": "케어마인더 공식 홈페이지",
+      "url": "https://careminder.biz/ko",
+      "retrievedOn": "2026-11-21",
+      "sha256": "ef82a32509780d46d4aad03f635f4476e5d15149c9865531bf78e3f62c3237a1"
+    },
+    {
+      "title": "케어마인더가 게시한 케어노트 앱 소개",
+      "url": "https://play.google.com/store/apps/details?id=com.careminder.carenote.app&hl=ko",
+      "retrievedOn": "2026-11-21",
+      "sha256": "932bb9e3b93692d481ff6a5fc9daa1b60b0a5c519f8d5df4e7e8eacd9aae6d5c"
+    },
+    {
+      "title": "트랜스코스모스코리아 센터소개",
+      "url": "https://www.trans-cosmos.co.kr/ko/company/location",
+      "retrievedOn": "2026-11-21",
+      "sha256": "4dc3635c5e9b7830a1bf9e154e1c249b2cba08b7c8ab5185c23f03de5737141d"
+    },
+    {
+      "title": "한국거래소 KIND 상장법인목록",
+      "url": "https://kind.krx.co.kr/corpgeneral/corpList.do?method=download",
+      "retrievedOn": "2026-11-21",
+      "sha256": "5d96ecfb237e7bac743bb410731750dd74f7dbce40acd74579b41e5c37018ba7"
+    },
+    {
+      "title": "한미사이언스 찾아오시는길",
+      "url": "https://hanmiscience.co.kr/science/handler/Company-Map",
+      "retrievedOn": "2026-11-21",
+      "sha256": "580129807c3efbdc3669a4b803549e262078a2e759149c69194b8cd1469e8d16"
+    },
+    {
+      "title": "한미약품 찾아오시는 길",
+      "url": "https://hanmi.co.kr/about/hanmi-pharm/location.hm",
+      "retrievedOn": "2026-11-21",
+      "sha256": "0b17934102d0e504228fad595f4812a95c5aad7c808f4d21b19094dd4f3737dd"
+    }
+  ]
+}

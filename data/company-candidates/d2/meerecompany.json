@@ -1,0 +1,86 @@
+{
+  "id": "meerecompany",
+  "name": "미래컴퍼니",
+  "aliases": [
+    "주식회사 미래컴퍼니"
+  ],
+  "lookalikes": [],
+  "type": "상장",
+  "fair": {
+    "booth": true,
+    "interview": false,
+    "online": true
+  },
+  "facts": [
+    {
+      "key": "hq_address",
+      "value": "경기도 화성시 만세구 양감면 정문송산로 69-12",
+      "level": "official",
+      "sourceName": "KIND 미래컴퍼니 제33기 사업보고서 · 표지 · 본점 소재지 (제출일 표기)",
+      "sourceUrl": "https://kind.krx.co.kr/external/2026/03/20/001562/20260320005568/11011.htm",
+      "asOf": "2026-03-20",
+      "checkedBy": "",
+      "checkedOn": ""
+    },
+    {
+      "key": "site_address",
+      "value": "서울특별시 송파구 송파대로 155 송파농협 3층",
+      "level": "official",
+      "sourceName": "미래컴퍼니 Contact Us · 서울사무소",
+      "sourceUrl": "https://www.meerecompany.com/ko/pages/contact-us/",
+      "asOf": "2026-11-21",
+      "checkedBy": "",
+      "checkedOn": ""
+    },
+    {
+      "key": "site_address",
+      "value": "충청남도 천안시 서북구 백석공단1로 10 천안미래에이스하이테크시티 A동 701호",
+      "level": "official",
+      "sourceName": "미래컴퍼니 Contact Us · 천안 Office",
+      "sourceUrl": "https://www.meerecompany.com/ko/pages/contact-us/",
+      "asOf": "2026-11-21",
+      "checkedBy": "",
+      "checkedOn": ""
+    },
+    {
+      "key": "founded_on",
+      "value": "1992-12-30 (법인전환)",
+      "level": "official",
+      "sourceName": "KIND 미래컴퍼니 제33기 사업보고서 · I. 회사의 개요 · 설립 일자 및 존속 기간",
+      "sourceUrl": "https://kind.krx.co.kr/external/2026/03/20/001562/20260320005568/11011.htm",
+      "asOf": "2025-12-31",
+      "checkedBy": "",
+      "checkedOn": ""
+    },
+    {
+      "key": "listed_market",
+      "value": "코스닥 (2005-01-04 상장)",
+      "level": "official",
+      "sourceName": "KIND 미래컴퍼니 제33기 사업보고서 · I. 주권상장 현황 및 일자",
+      "sourceUrl": "https://kind.krx.co.kr/external/2026/03/20/001562/20260320005568/11011.htm",
+      "asOf": "2025-12-31",
+      "checkedBy": "",
+      "checkedOn": ""
+    },
+    {
+      "key": "employees",
+      "value": "직원 364명 (기간의 정함이 없는 근로자 359명, 기간제 5명)",
+      "level": "official",
+      "sourceName": "KIND 미래컴퍼니 제33기 사업보고서 · VIII. 직원 등 현황 · 합계",
+      "sourceUrl": "https://kind.krx.co.kr/external/2026/03/20/001562/20260320005568/11011.htm",
+      "asOf": "2025-12-31",
+      "checkedBy": "",
+      "checkedOn": ""
+    },
+    {
+      "key": "avg_pay",
+      "value": "2025년 직원 1인 평균 급여액 63,000,000원 (63백만원)",
+      "level": "official",
+      "sourceName": "KIND 미래컴퍼니 제33기 사업보고서 · VIII. 직원 등 현황 · 1인평균 급여액 합계",
+      "sourceUrl": "https://kind.krx.co.kr/external/2026/03/20/001562/20260320005568/11011.htm",
+      "asOf": "2025-12-31",
+      "checkedBy": "",
+      "checkedOn": ""
+    }
+  ]
+}
