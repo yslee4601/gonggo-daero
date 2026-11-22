@@ -84,7 +84,7 @@ it.each(["202", "203"])("인덱스 교체 실패 후 %s로 이어 받으면 본�
 
 it("표시 문자는 보존하고 연락처는 인덱스·본문·진행 로그에서 뺀다", async () => {
   const page = html.replace("평가용 모집", "지원 &middot; 기획 &amp; 운영")
-    .replace("서울</td>", "서울&#xB7;경기<br>담당자: q1@example.invalid<br>01000000000</td>")
+    .replace("서울</td>", "서울&#xB7;경기<br>050700000000<br>담당자: q1@example.invalid<br>01000000000</td>")
     .replace("회사 내규", "회사 내규<br>급여 123456789원")
     .replace("관련 <strong>", "010-0000-0000<br>관련 <strong>");
   fetch.mockResolvedValue(new Response(page));
@@ -98,7 +98,7 @@ it("표시 문자는 보존하고 연락처는 인덱스·본문·진행 로그�
     expect(body).toContain("지원 · 기획 & 운영");
     expect(body).toContain("서울·경기");
     expect(body).toContain("급여 123456789원");
-    expect(body + JSON.stringify(row) + JSON.stringify(log.mock.calls)).not.toMatch(/010-?0000-?0000|example\.invalid|가상담당값/);
+    expect(body + JSON.stringify(row) + JSON.stringify(log.mock.calls)).not.toMatch(/050700000000|010-?0000-?0000|example\.invalid|가상담당값/);
     expect(row.removedLines).toBeGreaterThan(0);
   } finally {
     log.mockRestore();
@@ -129,8 +129,11 @@ it("메뉴 ‘문의’와 직무명 ‘담당자’가 있어도 안전한 기�
   expect(indexRows()[0]).toMatchObject({ org: "평가용 가상 기관", title: "시설관리 담당자(기간제) 채용" });
 });
 
-it.each(["평가용 가상 기관", "평가용 모집"])("기관명·제목에 연락처가 있으면 원문을 저장하지 않는다 (%s)", async (field) => {
-  fetch.mockResolvedValue(new Response(html.replace(field, field + " q1@example.invalid")));
+it.each([
+  ["평가용 가상 기관", "q1@example.invalid"], ["평가용 모집", "q1@example.invalid"],
+  ["평가용 가상 기관", "담당자 가나다"], ["평가용 모집", "담당자 가나다"],
+])("기관명·제목에 연락처가 있으면 원문을 저장하지 않는다 (%s, %s)", async (field, contact) => {
+  fetch.mockResolvedValue(new Response(html.replace(field, field + " " + contact)));
   await collect(1, "401");
   expect(fs.readdirSync(output)).toEqual([]);
 });

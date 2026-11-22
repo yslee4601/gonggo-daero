@@ -4,6 +4,7 @@
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { parse as parseHtml } from "parse5";
+import { maskContacts } from "../../src/lib/ai/mask.ts";
 
 const OUT = process.env.Q1_OUT;
 if (!OUT) throw new Error("환경변수 Q1_OUT에 받아 둘 폴더를 적어 주세요 (저장소 밖).");
@@ -15,6 +16,10 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const CONTACT_LABEL = /^(담당자|문의처|문의|연락처)\s*[:：]?$/;
 const CONTACT_VALUE = /(?<!\d)(?:01[016789]|02|0[3-6][1-5]|070)\d{7,8}(?!\d)|\d{2,4}[-.)\s]\d{3,4}[-.\s]\d{4}|[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/;
 const CONTACT_WORD = /담당자|문의처|문의\s*[:：]|연락처/;
+// 서비스와 같은 안심번호·이메일·담당자 이름 검사에, 수집기의 줄 분리 번호 검사도 적용한다.
+function hasContact(line) {
+  return maskContacts(line).text !== line || CONTACT_VALUE.test(line);
+}
 const seoulDate = new Intl.DateTimeFormat("sv-SE", {
   timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit",
 });
@@ -55,7 +60,7 @@ function parse(lines) {
   const titleAt = urlAt >= 0 && before.length - urlAt <= 3 ? urlAt - 1 : before.length - 1;
   if (titleAt < 1) return undefined;
   const [org, title] = before.slice(titleAt - 1, titleAt + 1);
-  if ([org, title].some((line) => CONTACT_VALUE.test(line) || CONTACT_LABEL.test(line)
+  if ([org, title].some((line) => hasContact(line) || CONTACT_LABEL.test(line)
     || /(?:담당자|문의처|문의|연락처)\s*[:：]/.test(line))) {
     return { skip: "기관명이나 제목에 연락처 표기가 있어 건너뜀" };
   }
@@ -72,7 +77,7 @@ function parse(lines) {
         awaitingValue = false;
         if (LABELS.includes(line) || sectionHeading(line)) continue;
       }
-    } else if (!CONTACT_VALUE.test(line) && !CONTACT_WORD.test(line)) continue;
+    } else if (!hasContact(line) && !CONTACT_WORD.test(line)) continue;
     privateLines.add(i);
   }
 
