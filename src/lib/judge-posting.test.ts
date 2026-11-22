@@ -1008,6 +1008,28 @@ describe("공고 판정 — 고용형태·전환", () => {
     const TABS = ["모집분야\t인원\t고용형태", "영업\t2명\t정규직", "개발\t1명\t계약직"];
     const PIPES = ["| 모집분야 | 고용형태 |", "| --- | --- |", "| 영업 | 정규직 |", "| 개발 | 계약직 |"];
 
+    it.each([
+      ["세로줄 표, 모집분야 칸이 빈 행", ["| 모집분야 | 근무내용 | 고용형태 |", "| 영업 | 내근 | 정규직 |", "|  | 외근 | 계약직 |", "| 개발 | 백엔드 | 정규직 (개발) |"],
+        [["| 영업 | 내근 | 정규직 |", "정규직"], ["|  | 외근 | 계약직 |", "계약직"], ["| 개발 | 백엔드 | 정규직 (개발) |", "정규직"]]],
+      ["탭 표, 맨 앞 칸이 비어 칸 수가 줄어든 행", ["모집분야\t근무내용\t고용형태", "영업\t내근\t정규직", "\t외근\t계약직", "개발\t백엔드\t정규직 (개발)"],
+        [["영업\t내근\t정규직", "정규직"], ["외근\t계약직", "계약직"], ["개발\t백엔드\t정규직 (개발)", "정규직"]]],
+    ] as [string, string[], [string, string][]][])("표 안의 행인데 모집분야 칸이 비었으면 모집단위 밖의 표기로 세지 않는다 (④ · #33 여섯 번째 검토): %s", async (_name, lines, quotes) => {
+      // 위 칸과 합친 행이다. 밖의 표기로 세면 '계약직이 모든 모집단위와 어긋난다'는 틀린 ②가 난다. 그 행만의 자리로 센다.
+      const verdict = await judgeTable(lines, quotes);
+
+      expect(verdict.code).toBe("NO_EVIDENCE");
+      expect(verdict.reason).toBe(UNITS_REASON);
+    });
+
+    it("모든 행이 같은 형태이면 모집분야 칸이 빈 행이 있어도 ①이다", async () => {
+      const verdict = await judgeTable(
+        ["| 모집분야 | 근무내용 | 고용형태 |", "| 영업 | 내근 | 정규직 |", "|  | 외근 | 정규직 (외근) |", "| 개발 | 백엔드 | 정규직 (개발) |"],
+        [["| 영업 | 내근 | 정규직 |", "정규직"], ["|  | 외근 | 정규직 (외근) |", "정규직"], ["| 개발 | 백엔드 | 정규직 (개발) |", "정규직"]],
+      );
+
+      expect(verdict.code).toBe("CONFIRMED");
+    });
+
     it("모집단위를 알리는 열이 둘이면(모집분야, 직무) 두 열의 값을 모두 모집단위의 열쇠에 넣는다 (④ · CodeRabbit)", async () => {
       // 모집분야 열만 보면 '영업 | 내근'과 '영업 | 외근'이 같은 자리가 되어 틀린 ②가 난다.
       const verdict = await judgeTable(
@@ -1612,6 +1634,54 @@ describe("공고 판정 — 고용형태·전환", () => {
       expect(verdict.reason).toBe(UNITS_REASON);
     });
 
+    it.each([
+      [
+        ["[신입]", "모집분야: 영업", "고용형태: 인턴", "[경력]", "모집분야: 영업", "고용형태: 정규직"],
+        ["[경력]", "모집분야: 영업", "고용형태: 정규직", "[신입]", "모집분야: 영업", "고용형태: 인턴"],
+      ],
+      [
+        ["[신입]", "모집분야: 영업", "고용형태: 인턴", "[경력]", "고용형태: 정규직"],
+        ["[경력]", "모집분야: 영업", "고용형태: 정규직", "[신입]", "고용형태: 인턴"],
+      ],
+    ])("두 게시본이 같은 대괄호 모집단위를 다른 순서로 적어도, 서로 다른 자리의 형태를 견주지 않는다 (④ · CodeRabbit): %j", async (posting, comparison) => {
+      // 대괄호 이름을 글의 첫 '모집분야:' 줄에서 늘 지우면, 게시본마다 첫 표제가 달라 '신입의 인턴'과 '경력의 정규직'이
+      // 같은 자리(영업)로 묶여 틀린 ②가 난다. '모집분야:' 줄 뒤에도 대괄호 표제가 나오는 글에서는 지우지 않는다.
+      const { verdict } = await judgePosting(
+        { posting: ["직원 채용", ...posting].join("\n"), comparison: comparison.join("\n"), condition: "employment", asOf: AS_OF },
+        {
+          ask: fakeAsk([
+            candidate("고용형태", "고용형태: 인턴", "인턴"),
+            candidate("고용형태", "고용형태: 정규직", "정규직"),
+            { ...candidate("고용형태", "고용형태: 정규직", "정규직"), source: "comparison" },
+            { ...candidate("고용형태", "고용형태: 인턴", "인턴"), source: "comparison" },
+          ]),
+        },
+      );
+
+      expect(verdict.code).toBe("NO_EVIDENCE");
+      expect(verdict.reason).toBe(UNITS_REASON);
+    });
+
+    it("AI가 '모집분야' 줄과 '고용형태' 줄을 한 인용으로 옮겨도 그 줄들이 적힌 모집단위로 읽는다 (④ · CodeRabbit)", async () => {
+      // 여러 줄 인용을 한 줄에서만 찾으면 어느 모집단위에도 들지 않아, 엔진의 ②가 그대로 나온다.
+      const verdict = await judgeEmploymentOf(
+        ["2026년 하반기 직원 채용", "모집분야: 영업", "고용형태: 정규직", "모집분야: 개발", "고용형태: 계약직"],
+        [candidate("고용형태", "모집분야: 영업\n고용형태: 정규직", "정규직"), candidate("고용형태", "모집분야: 개발\n고용형태: 계약직", "계약직")],
+      );
+
+      expect(verdict.code).toBe("NO_EVIDENCE");
+      expect(verdict.reason).toBe(UNITS_REASON);
+    });
+
+    it("여러 줄 인용이 두 모집단위에 걸쳐 있으면 어느 한쪽의 표기로 세지 않는다 (틀린 ②를 내지 않는다)", async () => {
+      const verdict = await judgeEmploymentOf(
+        ["2026년 하반기 직원 채용", "모집분야: 영업", "고용형태: 정규직", "모집분야: 개발", "고용형태: 계약직"],
+        [candidate("고용형태", "고용형태: 정규직\n모집분야: 개발", "정규직"), candidate("고용형태", "고용형태: 계약직", "계약직")],
+      );
+
+      expect(verdict.code).toBe("NO_EVIDENCE");
+    });
+
     it("같은 줄이 서로 다른 자리에 되풀이돼도, 글에 없는 '모집분야와 대괄호의 짝'을 만들지 않는다 (④ · CodeRabbit)", async () => {
       // '고용형태: 정규직'은 (영업, 신입)과 (개발, 경력)에 적혀 있다. 모집분야 목록과 대괄호 목록을 따로 모아 곱하면
       // (개발, 신입)에도 정규직이 적힌 것으로 세어, 그 자리의 계약직과 어긋난다는 틀린 ②가 났다.
@@ -1904,6 +1974,25 @@ describe("공고 판정 — 같은 시·도의 여러 구를 적은 문장을 AI
 
     expect(verdict.code).toBe("NO_EVIDENCE");
     expect(verdict.reason).toContain(`시·군·구 이름이 여러 개 적혀 있습니다(${written})`);
+  });
+
+  it.each([
+    ["근무지: 서울 강남구와 송파구", "강남구, 송파구"],
+    ["근무지: 서울 강남구와 서울 송파구에서 근무", "강남구, 송파구"],
+    ["근무지: 서울 강남구 그리고 송파구", "강남구, 송파구"],
+  ])("'와'·'그리고'로 이은 구 이름도 읽는다: '%s' (④ · CodeRabbit)", async (text, written) => {
+    const verdict = await judgeWith(text, "강남구");
+
+    expect(verdict.code).toBe("NO_EVIDENCE");
+    expect(verdict.reason).toContain(`시·군·구 이름이 여러 개 적혀 있습니다(${written})`);
+  });
+
+  it.each([
+    "근무지: 서울 강남구 (사내 야구와 축구 동호회 운영)",
+    "근무지: 서울 강남구, 고객과 친구처럼 지내는 매장",
+    "근무지: 서울 강남구 (성과와 연구 실적에 따라 배치)",
+  ])("'와'·'과' 뒤의 다른 말은 구 이름이 아니다: '%s' (①)", async (text) => {
+    expect((await judgeWith(text, "강남구")).code).toBe("CONFIRMED");
   });
 
   it.each([
