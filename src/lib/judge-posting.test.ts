@@ -4019,6 +4019,28 @@ describe("공고 판정 — 신입 조건의 모집단위 (11-22에 정함. 기�
     expect(verdict.questions).toEqual([UNITS_QUESTION]);
   });
 
+  it.each(["채용 프로세스", "사업 소개", "이런 분과 일하고 싶어요"])("안내 표제 [%s]만으로 경력 표기가 빈 모집단위를 만들지 않는다", async (section) => {
+    const title = "신입사원 공개채용";
+    const require = "지원자격: 경력 3년 이상";
+    const verdict = await judgeEntryOf(
+      [title, "[연구개발]", require, `[${section}]`, "서류전형 후 면접 진행"],
+      [entry("제목", title, "신입가능"), entry("지원자격", require, "경력만")],
+    );
+    expect(verdict.code).toBe("CONFLICT");
+  });
+
+  it.each([
+    [["[모집분야] 영업", "지원자격: 학력 무관", "[모집분야] 연구", "지원자격: 경력 3년 이상"]],
+    [["모집분야 | 지원자격", "영업 | 학력 무관", "연구 | 경력 3년 이상"]],
+    [["[영업]", "지원자격: 학력 무관", "[연구]", "지원자격: 경력 3년 이상"]],
+  ])("자리나 자격 칸을 명시한 모집단위는 경력 표기가 없어도 센다 (%j)", async (rows) => {
+    const title = "신입사원 공개채용";
+    const verdict = await judgeEntryOf([title, ...rows], [
+      entry("제목", title, "신입가능"), entry("지원자격", "경력 3년 이상", "경력만"),
+    ]);
+    expect(verdict.code).toBe("NO_EVIDENCE");
+  });
+
   it("경력 요건이 빈 자리가 있어도 다른 한 자리 안의 두 요건이 충돌하면 그 두 줄로 ②다", async () => {
     const allow = "지원자격: 신입 지원 가능";
     const require = "지원자격: 관련 경력 3년 이상";

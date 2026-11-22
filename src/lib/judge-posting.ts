@@ -449,9 +449,16 @@ function bracketUnitLookup(
   const standalone = new Set<string>();
   const children = new Map<string, Set<string>>();
   const tableParents = new Set<string>();
+  const explicitEntryUnits = new Set<string>();
   for (const row of rows) {
     const key = keyOf(row);
     if (!key || row.preamble || (row.cells && !row.unit)) continue;
+    // 단순 안내 표제는 경력 요건을 생략한 자리가 아니다. 표의 행이나 그 표제에 딸린 자격 칸은 센다.
+    if (valueColumn === ENTRY_COLUMN) {
+      const field = /^(?:\[([^\]]+)\]|([^:：]+)[:：])/.exec(row.line);
+      const label = field && withoutNote((field[1] ?? field[2]).replace(/\s/g, ""));
+      if (row.cells || (label && ENTRY_COLUMN.test(label))) explicitEntryUnits.add(key);
+    }
     if (!row.parent) {
       standalone.add(key);
       continue;
@@ -466,11 +473,12 @@ function bracketUnitLookup(
   // 일부 고용형태가 세부 표제 아래에 있으면 같은 직무의 형제 표제도 센다. 직무 자체에만
   // 형태가 적혀 있으면 그 아래의 안내 표제 때문에 별도 자리가 생기지 않는다.
   function declaredKeys(marked: ReadonlySet<string>): Set<string> {
-    const units = new Set(standalone);
+    const counts = (key: string) => valueColumn !== ENTRY_COLUMN || explicitEntryUnits.has(key) || marked.has(key);
+    const units = new Set([...standalone].filter(counts));
     for (const [parent, siblings] of children) {
       if (tableParents.has(parent) || [...siblings].some((key) => marked.has(key))) {
         units.delete(parent);
-        for (const unit of siblings) units.add(unit);
+        for (const unit of siblings) if (counts(unit)) units.add(unit);
       } else {
         units.add(parent);
       }
