@@ -7,7 +7,7 @@
  */
 import type { CompanyFact, Evidence, Verdict } from "@/types";
 import { STAGE_HEADLINE, judgeEmployment, type EmploymentMark } from "@/engine/employment";
-import { judgeEntry } from "@/engine/entry";
+import { judgeEntry, type EntryMark } from "@/engine/entry";
 import { withDirection, withTopic } from "@/engine/korean";
 import { judgeLocation } from "@/engine/location";
 import type { LocationMark } from "@/engine/location";
@@ -103,7 +103,8 @@ function judge(
 ): { verdict: Verdict; dropped: Dropped[] } {
   if (input.condition === "entry") {
     const { marks, dropped } = verifyEntry(candidates, texts, input.asOf);
-    return { verdict: judgeEntry(marks), dropped };
+    const verdict = judgeEntry(marks);
+    return { verdict: verdict.code === "CONFLICT" ? entryWithinUnits(marks, texts, verdict) : verdict, dropped };
   }
   if (input.condition === "employment") {
     const { marks, dropped } = verifyEmployment(candidates, texts, input.asOf);
@@ -214,7 +215,10 @@ function judge(
 }
 
 /** 줄 맨 앞의 대괄호 표제. 앞에 글머리표나 번호가 붙어 있어도 된다 ('■ [영업]', '1. [개발] 계약직', '【영업】'). */
-const BRACKET_HEADING = /^(?:[-*•·ㆍ■□▶▷◆◇○●※]\s*|\d+[.)]\s*)?[[【［]([^\]】］]+)[\]】］]\s*(.*)$/;
+const HEADING_BULLET = /^(?:[-*•·ㆍ■□▶▷◆◇○●※]\s*|\d+[.)]\s*)/;
+function bracketHeading(line: string) {
+  return /^[[【［]([^\]】］]+)[\]】］]\s*(.*)$/.exec(line.replace(HEADING_BULLET, ""));
+}
 
 /** 제목 줄임을 알리는 말 ('[회사명] 2026년 하반기 채용', '[회사명] 청년인턴 모집 공고') */
 const TITLE_WORD = /채용|모집|공고|공채|선발|초빙/;
@@ -241,6 +245,9 @@ const SECTION_WORDS: readonly string[] = [
   "고용형태", "채용형태", "계약형태", "급여조건", "급여", "보수", "임금", "연봉", "복리후생", "복지", "혜택", "처우",
   // 자격
   "지원자격", "자격요건", "응시자격", "자격조건", "필수자격", "필수요건", "필수사항", "우대사항", "우대조건", "우대요건",
+  "학력", "학력사항", "학력조건", "전공", "연령", "나이", "성별", "병역", "자격증", "인원",
+  // 기준 문서 4-2 A가 지원자격으로 보는 칸들. '경력'만은 넣지 않는다('[신입]'·'[경력]'은 자리를 나누는 이름이다).
+  "경력사항", "경력조건", "경력요건", "자격사항", "응시요건", "채용구분", "모집구분",
   // 업무와 소개
   "담당업무", "주요업무", "수행업무", "직무내용", "업무내용", "직무소개", "업무소개", "모집요강", "채용개요", "모집개요",
   "회사소개", "기업소개", "조직소개", "팀소개", "인재상", "이런분을찾아요", "면접안내", "모집인원", "채용인원",
@@ -276,6 +283,7 @@ function isSectionLabel(name: string): boolean {
 
 /** 표의 머리 칸 가운데 고용형태 열을 알리는 이름 ('고용형태', '채용형태', '근무형태', '채용구분'). 띄어쓰기를 뺀 글자로 견준다. */
 const FORM_COLUMN = /형태$|^(?:채용|고용)구분$/;
+const COMMON_ENTRY_SCOPE = "공통 지원자격";
 /** 줄 자체에서 전체 직무에 적용되는 고용형태라고 명시한 단일 항목. */
 const COMMON_FORM = /^(?:\[(?:공통|공통사항)\]\s*)?(?:모든|전체|전)\s*(?:모집\s*(?:단위|분야)|직무|직종|부문)(?:의|에)?\s*(?:공통(?:으로)?\s*)?(?:고용|채용|근로|근무)\s*형태(?:\s*[:：]|는|가)/;
 
@@ -284,6 +292,8 @@ const COMMON_FORM = /^(?:\[(?:공통|공통사항)\]\s*)?(?:모든|전체|전)\s
  * 표는 머리 줄에 모집분야 열과 고용형태 열이 함께 있을 때만 읽는다 ('모집분야 | 인원 | 고용형태'). 그 아래 행마다
  * 모집분야 칸의 값이 그 행의 모집단위다. 칸은 탭이나 세로줄로 나눈다. 칸 수가 머리 줄과 다른 행은 읽지 않는다.
  * ('모집분야 | 영업', '고용형태 | 정규직'처럼 칸 이름과 값을 한 줄씩 적은 것은 표의 행이 아니다.)
+ * 칸이 둘뿐인 줄은 값이 열 이름처럼 생긴 칸 이름·값 줄일 수도 있다('모집분야 | 경력', '직무 | 신입/경력').
+ * 바로 아래 줄이 '지원자격 | …'처럼 칸 이름으로 시작하면 머리 줄로 읽지 않는다.
  * - '[영업]' 줄부터 다음 모집단위 표제 전까지가 그 모집단위다. 표제와 같은 줄에 적힌 글('[영업] 정규직')도 그 모집단위다.
  * - '[모집분야] 영업'은 '모집분야: 영업'과 같다. 대괄호 뒤(없으면 다음 줄)의 '영업'이 모집단위 이름이다.
  * - 글의 첫 줄(제목)의 '[회사명] … 채용'은 모집단위가 아니다.
@@ -300,13 +310,13 @@ function bracketUnitLookup(
   sourceName: keyof SourceTexts,
   titles: readonly string[] = [],
   rowRoles: readonly string[] = [],
-  valueColumn: RegExp = FORM_COLUMN,
+  valueColumn: { test(name: string): boolean } = FORM_COLUMN,
 ) {
   const lines = source.split(/\r?\n/).map((raw) => ({ raw, line: collapseSpace(raw) }));
 
   // 먼저 대괄호 표제를 모두 읽는다.
   const headings = lines.map(({ line }) => {
-    const heading = BRACKET_HEADING.exec(line);
+    const heading = bracketHeading(line);
     if (!heading) return undefined;
     const name = heading[1].replace(/\s/g, "");
     return { line, name, shown: collapseSpace(heading[1]), rest: heading[2].trim(), role: ROLE_LABEL.test(name) };
@@ -350,6 +360,23 @@ function bracketUnitLookup(
     (heading, at) => heading !== undefined && at > firstRoleLine && isCandidate(heading),
   );
   let table: { roleColumns: number[]; columns: number } | undefined; // 읽고 있는 표
+  // 칸 이름에 붙은 괄호 설명을 뗀다 ('지원자격(필수)' → '지원자격')
+  const withoutNote = (name: string) => name.replace(/[(（][^()（）]*[)）]/g, "");
+  // 칸이 둘인 줄 바로 아래가 칸 이름·값 줄인가 ('지원자격 | 신입 지원 가능'). 줄 긋는 행('| --- | --- |')은 건너뛴다.
+  // 첫 칸이 잘 알려진 칸 이름일 때만 그렇게 본다. '경력'·'신입'은 표에서 자리를 나누는 이름이기도 해서 넣지 않는다.
+  const fieldLineBelow = (index: number) => {
+    for (let at = index + 1; at < lines.length; at++) {
+      const { line, raw } = lines[at];
+      if (/^[|:\s-]+$/.test(line)) continue;
+      const cells = raw.trim().replace(/^\||\|$/g, "").split(/\||\t/);
+      if (cells.length !== 2) return false;
+      const name = withoutNote(cells[0].replace(/\s/g, ""));
+      // '경력'은 자리 이름일 수도 있다. 뒤에 명시적인 자격 칸이 이어지는지 본다.
+      if (valueColumn === ENTRY_COLUMN && name === "경력") continue;
+      return isSectionLabel(name);
+    }
+    return false;
+  };
   const unitNow = () => {
     // '[모집분야] 영업' 안을 다시 '[신입]', '[경력]'으로 나눈 글도 있다. 걸려 있는 이름을 모두 열쇠에 넣는다.
     const names = [declaredUnit, once, repeated].filter((name) => name !== "");
@@ -357,18 +384,20 @@ function bracketUnitLookup(
     // 기준 공고는 '모집분야: 영업', 두 번째 게시본은 '[영업]'으로 적어도 같은 자리로 센다.
     return names.length === 0 ? "" : JSON.stringify(names.length === 1 ? names[0] : names);
   };
-  const rows = lines.map(({ raw, line }, index): { line: string; unit: string; role: string; cells?: string[]; preamble?: boolean; parent?: string } => {
+  const rows = lines.map(({ raw, line }, index): { line: string; unit: string; role: string; cells?: string[]; firstCell?: string; preamble?: boolean; parent?: string } => {
     // 근무지 읽기(location-role.ts)가 이 줄에서 읽은 모집단위 ('모집분야: 영업' 아래의 줄, 근무지 열이 있는 표의 행)
     const role = rowRoles[index]?.startsWith("role:") ? rowRoles[index] : "";
     // 빈 줄은 표의 끝이다. 빈 줄 뒤에 이어지는 다른 표의 행을 앞 표의 모집단위로 읽지 않는다.
     if (line === "") table = undefined;
     const cells = raw.trim().replace(/^\||\|$/g, "").split(/\||\t/).map(collapseSpace);
     if (line !== "" && cells.length > 1) {
-      const names = cells.map((cell) => cell.replace(/\s/g, ""));
+      // 머리 칸에 붙은 괄호 설명은 떼고 본다 ('지원자격(필수)', '고용형태 (계약기간)', '모집분야(직무)').
+      const names = cells.map((cell) => withoutNote(cell.replace(/\s/g, "")));
       // 모집단위를 알리는 열이 둘 이상이면('모집분야 | 직무 | 고용형태') 그 값을 모두 열쇠에 넣는다.
       // 첫 열만 보면 '영업 | 내근'과 '영업 | 외근'이 한 자리가 되어 틀린 ②가 난다 (CodeRabbit).
       const roleColumns = names.flatMap((name, at) => (ROLE_LABEL.test(name) ? [at] : []));
-      if (roleColumns.length > 0 && names.some((name) => valueColumn.test(name))) {
+      const header = roleColumns.length > 0 && names.some((name) => valueColumn.test(name));
+      if (header && !(cells.length === 2 && fieldLineBelow(index))) {
         table = { roleColumns, columns: cells.length };
         return { line, unit: "", role, cells };
       }
@@ -434,7 +463,7 @@ function bracketUnitLookup(
     }
     const preamble = index < firstRoleLine && !declaredUnit && !role;
     const parent = role || (declaredUnit ? `role:${JSON.stringify(declaredUnit)}` : "");
-    return { line, unit: unitNow(), role, preamble, parent };
+    return { line, unit: unitNow(), role, preamble, parent, firstCell: cells[0] };
   });
   function keyOf(row: (typeof rows)[number]): string {
     const unit = row.unit ? `role:${row.unit}` : "";
@@ -443,8 +472,34 @@ function bracketUnitLookup(
   const standalone = new Set<string>();
   const children = new Map<string, Set<string>>();
   const tableParents = new Set<string>();
-  for (const row of rows) {
+  const explicitEntryUnits = new Set<string>();
+  const commonEntryRows = new Set<(typeof rows)[number]>();
+  const entryOverviews = new Set<(typeof rows)[number]>();
+  let inCommonEntry = false;
+  for (const [index, row] of rows.entries()) {
     const key = keyOf(row);
+    if (valueColumn === ENTRY_COLUMN) {
+      // 칸 이름과 값을 세로줄·탭으로 나눈 줄은 원문에서 읽은 첫 칸을 쓴다.
+      const first = row.firstCell ?? row.line;
+      const heading = bracketHeading(first);
+      const content = heading?.[2] ?? first.replace(HEADING_BULLET, "");
+      const [label, field] = [heading?.[1] ?? "", content.split(/[:：]/, 1)[0]]
+        .map((name) => withoutNote(name.replace(/\s/g, "")));
+      if (heading && /^(?:공통|공통사항|공통지원자격|공통자격요건)$/.test(label)) inCommonEntry = true;
+      else if (row.cells || ROLE_LABEL.test(field) || (heading && (!ENTRY_COLUMN.test(label) || label === "경력"))) inCommonEntry = false;
+      // 공통 표제 아래에서도 자격 값 전체가 신입·경력 조건 한 가지일 때만 모든 직무에 적용한다.
+      // '연구원은 관련 경력 3년 이상'처럼 대상을 따로 쓴 조건은 모집분야와 호칭이 달라도 남겨 둔다.
+      const scope = sharedEntryScope(lines[index].raw.trim(), inCommonEntry);
+      if (scope) {
+        (scope === "overview" ? entryOverviews : commonEntryRows).add(row);
+        continue;
+      }
+      // 안내 표제와 달리 직무별 업무나 자격 칸, 표의 행은 모집단위가 있다는 근거다.
+      const education = /^(?:학력|전공)\s*(?:무관|불문)[.!]?$/.test(content.trim());
+      if (row.cells || education || [label, field].some((name) => ENTRY_COLUMN.test(name) || /^(?:담당업무|직무내용|주요업무|수행업무|(?:최종)?학력(?:사항|조건|요건)?|전공(?:분야|사항|요건)?|자격증)$/.test(name))) {
+        explicitEntryUnits.add(key);
+      }
+    }
     if (!key || row.preamble || (row.cells && !row.unit)) continue;
     if (!row.parent) {
       standalone.add(key);
@@ -460,11 +515,12 @@ function bracketUnitLookup(
   // 일부 고용형태가 세부 표제 아래에 있으면 같은 직무의 형제 표제도 센다. 직무 자체에만
   // 형태가 적혀 있으면 그 아래의 안내 표제 때문에 별도 자리가 생기지 않는다.
   function declaredKeys(marked: ReadonlySet<string>): Set<string> {
-    const units = new Set(standalone);
+    const counts = (key: string) => valueColumn !== ENTRY_COLUMN || explicitEntryUnits.has(key) || marked.has(key);
+    const units = new Set([...standalone].filter(counts));
     for (const [parent, siblings] of children) {
       if (tableParents.has(parent) || [...siblings].some((key) => marked.has(key))) {
         units.delete(parent);
-        for (const unit of siblings) units.add(unit);
+        for (const unit of siblings) if (counts(unit)) units.add(unit);
       } else {
         units.add(parent);
       }
@@ -473,7 +529,8 @@ function bracketUnitLookup(
   }
   const keysOf = (quote: string) => {
     const matching = linesQuoting(rows, quote);
-    const keys = new Set(matching.map(keyOf).filter(Boolean));
+    if (matching.some((row) => commonEntryRows.has(row))) return [COMMON_ENTRY_SCOPE];
+    const keys = new Set(matching.filter((row) => !entryOverviews.has(row)).map(keyOf).filter(Boolean));
     if (valueColumn === FORM_COLUMN) {
       for (const row of matching) {
         // 예외나 다른 문장이 섞인 한 줄은 전체에 적용한다고 단정하지 않는다.
@@ -487,10 +544,11 @@ function bracketUnitLookup(
     }
     return [...keys].sort();
   };
-  function unitsFor(rawQuote: string): string[] {
+  function unitsFor(rawQuote: string, markValue?: string): string[] {
     // AI가 옮긴 글의 띄어쓰기가 원문과 달라도 같은 줄을 찾는다 (줄은 띄어쓰기를 하나로 줄여 둔다).
     // AI가 여러 줄을 한 인용으로 옮기기도 한다('모집분야: 영업' 줄과 '고용형태: 정규직' 줄). 줄마다 찾는다.
-    const found = rawQuote
+    const quote = valueColumn === ENTRY_COLUMN ? entryFieldLines(rawQuote) : rawQuote;
+    const found = quote
       .split(/\r?\n/)
       .map(collapseSpace)
       .filter((part) => part !== "")
@@ -499,7 +557,10 @@ function bracketUnitLookup(
     if (found.length === 0) return [];
     // 줄마다 읽은 자리가 다르면 인용이 두 모집단위에 걸친 것이다. 어느 한쪽의 표기로 세지 않고 이 인용만의 자리로 둔다.
     const sameUnits = found.every((keys) => keys.join("\n") === found[0].join("\n"));
-    return sameUnits ? found[0] : [`role:${JSON.stringify(["여러 줄", collapseSpace(rawQuote)])}`];
+    if (sameUnits) return found[0];
+    const ambiguous = ["여러 줄", collapseSpace(rawQuote)];
+    if (valueColumn === ENTRY_COLUMN && markValue) ambiguous.push(sourceName, markValue);
+    return [`role:${JSON.stringify(ambiguous)}`];
   }
   return { unitsFor, declaredKeys };
 }
@@ -527,7 +588,7 @@ function payBracketRows(source: string) {
   let nameOnNextLine = false; // '[모집분야]'만 적힌 줄 다음 줄이 모집단위 이름이다
   return source.split(/\r?\n/).map((raw) => {
     const line = collapseSpace(raw);
-    const heading = BRACKET_HEADING.exec(line);
+    const heading = bracketHeading(line);
     if (heading) {
       const name = heading[1].replace(/\s/g, "");
       const rest = heading[2].trim();
@@ -629,48 +690,148 @@ const EMPLOYMENT_UNITS_QUESTION = "제가 지원하는 모집단위의 고용형
  * '정규직이 나머지 모든 모집단위와 어긋난다'는 틀린 ②가 나온다 (실제 AI 호출에서 찾음. 11-22).
  */
 /**
- * 표기(stated)를 그것이 적힌 모집단위마다 묶는다.
+ * 표기(stated)를 그것이 적힌 모집단위마다 묶는다. 고용형태와 신입 조건이 함께 쓴다.
  * - byUnit: 모집단위마다 그 안에 적힌 표기. 같은 줄이 여러 모집단위에 똑같이 적혀 있으면 그 모두에 들어간다.
  * - outside: 제목과 모집단위 밖의 문장.
  * all은 AI가 옮긴 표기 전부다(값이 '표기없음'인 것도). 제목 줄을 알아보는 데 쓴다. valueColumn은 표에서 값이 적힌 열의 이름이다.
  */
-function marksByUnit<Mark extends PostingMark>(
+function marksByUnit<Mark extends EntryMark | EmploymentMark>(
   stated: readonly Mark[],
   all: readonly PostingMark[],
   texts: SourceTexts,
-  valueColumn: RegExp,
+  valueColumn: { test(name: string): boolean },
 ) {
-  const lookups = new Map([
-    [SOURCE_NAMES.posting, locationRoleLookup(texts.posting, new Set())],
-    [SOURCE_NAMES.comparison, locationRoleLookup(texts.comparison ?? "", new Set())],
-  ]);
-  const titlesOf = (sourceName: string) =>
-    all.filter((mark) => mark.sourceName === sourceName && mark.where.endsWith("제목")).map((mark) => mark.text);
-  const unitLookup = (source: keyof SourceTexts) =>
-    bracketUnitLookup(
-      texts[source] ?? "",
-      source,
-      titlesOf(SOURCE_NAMES[source]),
-      lookups.get(SOURCE_NAMES[source])?.rowRoles,
-      valueColumn,
-    );
+  const unitLookup = (source: keyof SourceTexts) => {
+    const original = texts[source] ?? "";
+    const rows = valueColumn === ENTRY_COLUMN ? entryFieldLines(original) : original;
+    const titles = all.filter((mark) => mark.sourceName === SOURCE_NAMES[source] && mark.where.endsWith("제목"));
+    return bracketUnitLookup(rows, source, titles.map((mark) => mark.text), locationRoleLookup(rows, new Set()).rowRoles, valueColumn);
+  };
   const units = new Map([
     [SOURCE_NAMES.posting, unitLookup("posting")],
     [SOURCE_NAMES.comparison, unitLookup("comparison")],
   ]);
   /** 이 표기가 적힌 모집단위들. 제목과 모집단위 밖의 문장은 빈 목록이다. */
   const unitsOf = (mark: Mark): string[] =>
-    mark.where.endsWith("제목") ? [] : (units.get(mark.sourceName)?.unitsFor(mark.text) ?? []);
+    mark.where.endsWith("제목") ? [] : (units.get(mark.sourceName)?.unitsFor(mark.text, mark.value) ?? []);
   const byUnit = new Map<string, Mark[]>();
   const outside: Mark[] = [];
+  const common: Mark[] = [];
   for (const mark of stated) {
     const units = unitsOf(mark);
+    if (units.includes(COMMON_ENTRY_SCOPE)) {
+      common.push(mark);
+      outside.push(mark);
+      continue;
+    }
     if (units.length === 0) outside.push(mark);
     for (const unit of units) byUnit.set(unit, [...(byUnit.get(unit) ?? []), mark]);
   }
   const marked = new Set(byUnit.keys());
   const declaredKeys = new Set([...units.values()].flatMap((lookup) => [...lookup.declaredKeys(marked)]));
-  return { byUnit, outside, unitsOf, declaredKeys };
+  return { byUnit, outside, common, unitsOf, declaredKeys };
+}
+
+const ENTRY_UNITS_REASON =
+  "신입이 지원할 수 있는지가 모집단위마다 다르게 적혀 있습니다. 지원할 모집단위의 지원자격을 확인해 주세요.";
+const ENTRY_UNITS_QUESTION = "제가 지원하는 모집단위는 신입도 지원할 수 있나요?";
+/**
+ * 칸 이름처럼 생긴 짧은 이름.
+ * - 신입·경력을 나누는 열: '경력', '경력구분', '경력여부', '신입/경력', '신입·경력 구분', '경력 및 신입'
+ * - '자격'·'요건'으로 끝나는 말: '지원자격', '참가자격', '채용요건'
+ */
+const ENTRY_HEADER =
+  /^(?:경력(?:구분|여부)?|(?:신입(?:[/·ㆍ,]|및)?경력|경력(?:[/·ㆍ,]|및)?신입)(?:구분|여부)?)$|^[가-힣]{0,4}(?:자격|요건)$/;
+
+/**
+ * 표의 머리 칸 가운데 지원자격·경력 열을 알리는 이름인가. 띄어쓰기를 뺀 글자로 견준다.
+ * 칸 이름처럼 생긴 것만 받는다.
+ * - '경력', '지원자격', '응시자격', '자격요건' 같은 짧은 이름
+ * - 잘 알려진 칸 이름(SECTION_WORDS)으로 이루어지고 '자격'·'요건'·'구분'·'경력'이 든 이름
+ *   ('채용구분', '모집구분', '경력사항', 두 칸을 합친 '자격요건 및 우대사항')
+ * 값이 든 칸('요양보호사 (자격증 소지자)', '경력직 회계')을 받으면, 칸 이름과 값을 한 줄씩 적은 공고가 표로 읽혀
+ * 아래 줄의 '지원자격', '경력'이 서로 다른 모집단위가 된다 (#34 검토).
+ */
+const ENTRY_COLUMN = {
+  test: (name: string): boolean => ENTRY_HEADER.test(name) || (isSectionLabel(name) && /자격|요건|구분|경력/.test(name)),
+};
+
+/** 쉼표 다음에 칸 이름과 콜론이 있을 때만 새 줄로 읽는다. 인용과 화면에 보여 주는 원문은 그대로 둔다. */
+function entryFieldLines(text: string): string {
+  return text.split(/\r?\n/).map((line) => {
+    if (/[|\t]/.test(line)) return line;
+    return line.replace(/[,，] *(?=(?:모집\s*(?:분야|단위|직무)|채용\s*분야|직무|지원\s*자격|자격\s*요건|필수\s*요건|경력(?:사항|요건)?|채용구분|모집구분)\s*[:：])/g, "\n");
+  }).join("\n");
+}
+
+const ALL_ENTRY_ROLES = /^(?:모든|전체|전)(?:모집)?(?:직무|직종|분야|부문|단위|지원자)(?:의|에)?(?:공통)?/;
+
+/** 공고에 명시된 공통 자격과, 여러 채용구분을 함께 적은 안내를 가른다. */
+function sharedEntryScope(line: string, inCommon: boolean): "requirement" | "overview" | undefined {
+  const heading = bracketHeading(line);
+  const content = (heading?.[2] ?? line.replace(HEADING_BULLET, "")).trim().replace(/^\||\|$/g, "");
+  const cells = content.split(/[:：|\t]/).map((cell) => cell.replace(/\s/g, ""));
+  if (cells.length > 2) return;
+  const label = (cells.length === 2 ? cells[0] : heading?.[1]?.replace(/\s/g, "") ?? "").replace(/[(（]필수[)）]$/, "");
+  const explicitScope = ALL_ENTRY_ROLES.exec(label);
+  if (!inCommon && !explicitScope) return;
+  const field = label.slice(explicitScope?.[0].length ?? 0);
+  if (field && !ENTRY_COLUMN.test(field) && !(heading && inCommon && /^(?:공통|공통사항)$/.test(field))) return;
+  // 칸 이름 다음의 값만 본다. '(필수)'는 받아도 '(개발자 대상)'처럼 대상을 지정한 괄호는 받지 않는다.
+  const value = cells.at(-1)!
+    .replace(ALL_ENTRY_ROLES, "")
+    .replace(/(?:[(（]필수[)）]|(?:이어야|여야)합니다|입니다)?[.!]?$/, "");
+  if (/^(?:신입(?:사원)?(?:[·ㆍ／/+,，&]|또는|및|과)?경력(?:직|사원)?|경력(?:직|사원)?(?:[·ㆍ／/+,，&]|또는|및|과)?신입(?:사원)?)(?:채용|모집)?$/.test(value)) return "overview";
+  if (!/신입|경력/.test(value) || /[()（）]|(?:신입|경력직|경력자)(?:은|는|의경우)/.test(value)) return;
+  // 직무나 적용 대상을 새로 읽지 않는다. 경력 기간·자격·지원 표현만 남은 문장은
+  // '경력 3년 이상인 분'과 '3년 이상 경력자'처럼 순서나 말투가 달라도 같은 범위다.
+  const condition = /(?:신입사원|신입|경력직|경력자|경력|관련|유관|해당|동종|분야|실무|직무|근무|업무|최소|최대|이상|이하|이내|미만|초과|[0-9]+(?:[.,][0-9]+)?|개월|년|총|연차|무관|불문|필수|필요|보유|소지|지원|가능|불가|경험|없어도|부터|까지|또는|및|[·/]|(?<=\d|년|개월)[~～∼–—-](?=\d))/g;
+  const wording = /(?:가진|가지신|가지고|지닌|지니신|소유한|갖고|이어야합니다|여야합니다|이신분|이신|있는|있으신|있어야|갖추신|갖춘|하신|하는|한분|인분|인자|입니다|합니다|됩니다|은|는|이|가|을|를|의|자|분|만)/g;
+  return value.replace(condition, " ").split(/\s+/).every((part) => part.replace(wording, "") === "") ? "requirement" : undefined;
+}
+
+/**
+ * 신입 조건의 표기도 같은 모집단위의 것끼리만 견준다 (모집단위 원칙. 근무지·고용형태와 같다).
+ * 엔진이 표기끼리 견주어 ②를 냈을 때 부른다.
+ * - '모집분야: 영업' 아래의 '신입 지원 가능'과 '모집분야: 물류' 아래의 '경력 2년 이상'은 자리마다 요건이 다른 것이지
+ *   공고가 말을 바꾼 것이 아니다. ④로 두고 지원할 모집단위의 요건을 묻는다.
+ * - 한 모집단위 안의 표기끼리 어긋나면 그 표기들만 근거로 ②를 낸다.
+ * - 제목이나 '채용구분: 신입'처럼 모집단위 밖에 적힌 표기가 모든 모집단위와 어긋나면 엔진의 ②를 그대로 낸다.
+ * - 이름이 붙은 모집단위가 없거나 하나뿐이면 엔진의 ②를 그대로 둔다
+ *   (직급마다 경력을 요구하는 줄을 모집단위 표제 없이 적은 공고는 전과 같다).
+ */
+function entryWithinUnits(marks: EntryMark[], texts: SourceTexts, verdict: Verdict): Verdict {
+  const stated = marks.filter((mark) => mark.value !== "표기없음");
+  const { byUnit, outside, common, declaredKeys } = marksByUnit(stated, marks, texts, ENTRY_COLUMN);
+  // 원문이 공통이라고 밝힌 자격은 같은 게시본의 어느 직무에도 적용된다.
+  // 공통 제목만 있는 경우에는 아래에서 모든 직무와 어긋나는지 따로 확인한다.
+  for (const shared of common) {
+    for (const mark of stated) {
+      if (mark === shared || mark.sourceName !== shared.sourceName) continue;
+      const pair = judgeEntry([mark, shared]);
+      if (pair.code === "CONFLICT") return pair;
+    }
+  }
+  const named = new Set([...byUnit.keys(), ...declaredKeys]);
+  if (named.size < 2) return verdict;
+  for (const unit of named) {
+    const within = judgeEntry(byUnit.get(unit) ?? []);
+    if (within.code === "CONFLICT") return within;
+  }
+  if (outside.length > 0 && [...named].every((unit) => judgeEntry([...outside, ...(byUnit.get(unit) ?? [])]).code === "CONFLICT")) {
+    return verdict;
+  }
+  return {
+    condition: "entry",
+    code: "NO_EVIDENCE",
+    headline: "지원할 모집단위의 신입 지원 여부를 확인해야 해요",
+    reason: named.size > byUnit.size
+      ? "경력 요건이 적혀 있지 않은 모집단위가 있습니다. 지원할 자리에도 경력이 필요한지 확인해 주세요."
+      : ENTRY_UNITS_REASON,
+    evidence: stated.map(postingEvidence),
+    questions: [ENTRY_UNITS_QUESTION],
+    aiWritten: [],
+  };
 }
 
 /**
