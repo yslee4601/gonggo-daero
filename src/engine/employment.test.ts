@@ -477,7 +477,7 @@ describe("판정 규칙 C: 고용형태·전환 — 첫 줄", () => {
     ]);
 
     expect(verdict.code).toBe("NO_EVIDENCE");
-    expect(verdict.headline).toBe("정규직·계약직을 함께 모집 · 지원할 자리의 형태는 공고에 없어요");
+    expect(verdict.headline).toBe("정규직·계약직 · 지원할 모집단위의 고용형태를 확인해야 해요");
   });
 
   it("목록의 마지막이 받침 없는 말이면 '를'을 붙인다", () => {
@@ -487,7 +487,7 @@ describe("판정 규칙 C: 고용형태·전환 — 첫 줄", () => {
       mark("고용형태", "기타", text),
     ]);
 
-    expect(verdict.headline).toBe("정규직·그 밖의 형태를 함께 모집 · 지원할 자리의 형태는 공고에 없어요");
+    expect(verdict.headline).toBe("정규직·그 밖의 형태 · 지원할 모집단위의 고용형태를 확인해야 해요");
   });
 });
 
@@ -593,12 +593,20 @@ describe("판정 규칙 C: 고용형태·전환 — 첫 줄 ('비정규직')", (
     expect(verdict.headline).toBe("계약직·비정규직");
   });
 
-  it("한 문장의 '무기계약직,비정규직'은 '그 밖의 형태·비정규직을 함께 모집 …'이다", () => {
+  it("한 문장의 형태 목록은 후보가 온 순서와 관계없이 원문 순서대로 보여 준다", () => {
+    const text = "인턴, 정규직";
+    const marks = [mark("고용형태", "정규직", text), mark("고용형태", "인턴", text)];
+    const verdict = judgeEmployment(marks);
+    expect(verdict.headline).toContain("인턴·정규직");
+    expect(judgeEmployment(marks.reverse()).headline).toBe(verdict.headline);
+  });
+
+  it("한 문장의 '무기계약직,비정규직'은 첫 줄에도 두 형태를 그대로 보여 준다", () => {
     const verdict = judgeEmployment([
-      mark("고용형태", "기타", "무기계약직,비정규직"),
+      mark("고용형태", "무기계약직", "무기계약직,비정규직"),
       mark("고용형태", "비정규직", "무기계약직,비정규직"),
     ]);
 
-    expect(verdict.headline).toBe("그 밖의 형태·비정규직을 함께 모집 · 지원할 자리의 형태는 공고에 없어요");
+    expect(verdict.headline).toBe("무기계약직·비정규직 · 지원할 모집단위의 고용형태를 확인해야 해요");
   });
 });

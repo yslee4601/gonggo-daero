@@ -8,6 +8,9 @@ export type PayUnit = "시급" | "일급" | "월급" | "연봉";
 
 /** 공고에서 뽑은 보수 문장 하나. 금액과 시간은 코드가 문장에서 읽어 확인한 값만 들어 있다. */
 export interface PayMark extends PostingMark {
+  /** 원문에서 확인한 모집단위. 여러 단위에 걸쳐 어느 쪽인지 모르면 null이다. */
+  workRole?: string | null;
+  commonHours?: boolean;
   /** 원. 코드가 문장에서 읽어 확인한 금액. 금액이 없는 문장('회사 내규')은 없다 */
   amount?: number;
   /** amount가 있을 때만. 금액은 있는데 단위 말이 문장에 없으면('급여: 3,000만원') 비어 있다 */
@@ -151,12 +154,12 @@ const overlaps = (a: Paid, b: Paid): boolean => a.amount <= highOf(b) && b.amoun
 
 /**
  * 한 게시본에 적힌 서로 다른 급여 (적힌 순서). 같은 급여를 두 단위로 적었으면 견주기 쉬운 쪽을 남긴다
- * (시급 > 월급 > 연봉). weeklyHours는 공고에 적힌 주 근무시간이다 (시급의 월 금액을 셈할 때 쓴다).
+ * (시급 > 월급 > 연봉). 시급은 그 급여에 적용되는 주 근무시간으로 월 금액을 셈한다.
  */
-function distinctPays(marks: Paid[], weeklyHours: number | undefined): Paid[] {
-  const monthlyHours = monthlyHoursFor(weeklyHours);
+function distinctPays(marks: Paid[], allMarks: PayMark[]): Paid[] {
   const result: Paid[] = [];
   for (const mark of marks) {
+    const monthlyHours = monthlyHoursFor(weeklyHoursOf(hoursFor(mark, allMarks)).hours);
     const at = result.findIndex((other) => samePay(other, mark, monthlyHours));
     if (at === -1) result.push(mark);
     else result[at] = merged(result[at], mark);
@@ -174,6 +177,21 @@ function merged(kept: Paid, mark: Paid): Paid {
   const [chosen, other] = takeNew ? [mark, kept] : [kept, mark];
   if (chosen.includesFixedPay || !other.includesFixedPay) return chosen;
   return { ...chosen, includesFixedPay: true, fixedPayFrom: other.fixedPayFrom ?? other };
+}
+
+/** 같은 공고의 직무·공통 조건에서 확인한 시간만 사용한다. */
+function hoursFor(pay: Paid, marks: PayMark[]): PayMark[] {
+  return marks.filter((hour) => {
+    if (hour.weeklyHours === undefined) return false;
+    if (hour.commonHours) return true;
+    if (hour.workRole === null || pay.workRole === null) return false;
+    if (hour.sourceName === pay.sourceName && hour.text === pay.text) return true;
+    if (pay.workRole || hour.workRole) return Boolean(pay.workRole && pay.workRole === hour.workRole);
+    if (hour.sourceName === pay.sourceName) return true;
+    // 두 게시본이 같은 단위·겹치는 보통 급여를 명시했으면 그 급여를 비교할 때 시간을 함께 볼 수 있다.
+    return marks.some((other) => other.sourceName === hour.sourceName && other.workRole === undefined &&
+      hasAmount(other) && !other.probation && !pay.probation && other.unit === pay.unit && overlaps(pay, other));
+  });
 }
 
 /** 두 번째 게시본에서 뽑은 문장인지 (verify.ts가 where 앞에 '두 번째 게시본'을 붙인다) */
@@ -207,14 +225,16 @@ export function judgePay(marks: PayMark[], facts: CompanyFact[], asOf: string): 
 
   // 게시본마다 서로 다른 급여를 수습 금액과 보통 금액으로 나눠 모은다. 기준 공고가 먼저다.
   // 문장마다 주 근무시간이 다르면 hours는 비어 있고, 시급의 월 금액은 월 209시간으로 셈한다.
-  const weeklyHours = weeklyHoursOf(marks).hours;
   const sources = [amounts.filter((mark) => !fromSecond(mark)), amounts.filter(fromSecond)]
     .filter((group) => group.length > 0)
-    .map((group) => ({
-      second: fromSecond(group[0]),
-      pays: distinctPays(group.filter((mark) => !mark.probation), weeklyHours),
-      probation: distinctPays(group.filter((mark) => mark.probation === true), weeklyHours),
-    }));
+    .map((group) => {
+      const ordinary = group.filter((mark) => !mark.probation);
+      return {
+        second: fromSecond(group[0]), ordinary,
+        pays: distinctPays(ordinary, marks),
+        probation: distinctPays(group.filter((mark) => mark.probation === true), marks),
+      };
+    });
 
   // 한 게시본 안에 서로 다른 보통 금액이 둘 이상: 목록
   const listing = sources.find((source) => source.pays.length >= 2);
@@ -233,8 +253,13 @@ export function judgePay(marks: PayMark[], facts: CompanyFact[], asOf: string): 
   }
 
   // 두 게시본이 같은 단위로 겹치지 않는 보통 금액을 적었으면 불일치
-  const [a, b] = sources.length === 2 ? sources.map((source) => source.pays[0]) : [];
-  if (a && b && a.unit === b.unit && !overlaps(a, b)) {
+  const [base, comparison] = sources;
+  const shared = base.ordinary.flatMap((a) => (comparison?.ordinary ?? [])
+    .filter((b) => a.unit === b.unit && !(a.workRole && b.workRole && a.workRole !== b.workRole))
+    .map((b) => ({ a, b })));
+  const conflict = shared.find(({ a, b }) => !overlaps(a, b));
+  if (conflict) {
+    const { a, b } = conflict;
     const pair = `${withTopic(a.where)} ${moneyOf(a)}, ${withTopic(b.where)} ${moneyOf(b)}`;
     return {
       condition: "pay",
@@ -252,10 +277,18 @@ export function judgePay(marks: PayMark[], facts: CompanyFact[], asOf: string): 
   // 견줄 보통 금액. 기준 공고에 없으면 두 번째 게시본의 것
   const main = sources.find((source) => source.pays.length > 0);
   const probation = main?.probation[0] ?? sources.find((source) => source.probation.length > 0)?.probation[0];
-  if (!main) return probationOnly(probation as Paid, amounts);
+  if (!main) {
+    const ordinary = marks.filter(hasAmountOnly).filter((mark) => !mark.probation);
+    if (ordinary.length) return withoutUnit(ordinary);
+    return probationOnly(probation as Paid, amounts);
+  }
   // 같은 단위로 겹치는 두 게시본의 금액은 두 게시본 가운데 가장 낮은 금액으로 견준다 (4-2 D 첫째 줄).
-  if (a && b && a.unit === b.unit && b.amount < a.amount) {
-    return compareWithMinimumWage(b, probation, marks, asOf, a);
+  const lower = shared.find(({ a, b }) => b.amount < a.amount);
+  if (lower) {
+    const preferred = comparison.pays[0];
+    const amount = preferred.includesFixedPay && !lower.b.includesFixedPay
+      ? { ...lower.b, includesFixedPay: true, fixedPayFrom: preferred.fixedPayFrom ?? preferred } : lower.b;
+    return compareWithMinimumWage(amount, probation, marks, asOf, lower.a);
   }
   return compareWithMinimumWage(main.pays[0], probation, marks, asOf);
 }
@@ -275,7 +308,8 @@ function probationOnly(probation: Paid, amounts: Paid[]): Verdict {
 
 /** 금액은 문장에서 확인했지만 시급·월급·연봉 가운데 어느 것인지 적혀 있지 않을 때 */
 function withoutUnit(marks: (PayMark & { amount: number })[]): Verdict {
-  const amounts = [...new Set(marks.map((mark) => `${won(mark.amount)}원`))];
+  const amounts = [...new Set(marks.map((mark) => mark.amountMax !== undefined && mark.amountMax !== mark.amount
+    ? `${won(mark.amount)}~${won(mark.amountMax)}원` : `${won(mark.amount)}원`))];
   return {
     condition: "pay",
     code: "NOT_COMPARABLE",
@@ -388,8 +422,8 @@ function compareWithMinimumWage(
   asOf: string,
   higherBase?: Paid,
 ): Verdict {
-  const { hours, differ } = weeklyHoursOf(marks);
-  const hourMarks = marks.filter((other) => other.weeklyHours !== undefined);
+  const hourMarks = hoursFor(mark, marks);
+  const { hours, differ } = weeklyHoursOf(hourMarks);
   const posting = postingEvidenceOf([
     ...(higherBase ? [higherBase] : []),
     mark,
@@ -411,7 +445,7 @@ function compareWithMinimumWage(
     if (!probation) return verdict;
     let note = ` 수습 기간의 급여는 ${moneyOf(probation)}으로 따로 적혀 있습니다.`;
     const questions = [...verdict.questions];
-    const value = comparableValue(probation, hours);
+    const value = probation.includesFixedPay ? undefined : comparableValue(probation, weeklyHoursOf(hoursFor(probation, marks)).hours);
     if (current && value !== undefined && value < thresholdOf(current, probation.unit)) {
       note += " 수습 기간의 금액은 최저임금보다 적게 계산됩니다. 수습 기간에는 최저임금을 달리 적용하는 경우가 있어 이 금액은 견주지 않았습니다.";
       questions.push(PROBATION_BASIS_QUESTION);
@@ -455,7 +489,8 @@ function compareWithMinimumWage(
 
   if (mark.unit !== "시급") {
     if (hours === undefined) {
-      const why = differ ? "주 근무시간이 문장마다 다르게 적혀 있어" : "주 근무시간이 공고에 적혀 있지 않아";
+      const why = differ ? "주 근무시간이 문장마다 다르게 적혀 있어" : marks.some((item) => item.weeklyHours !== undefined)
+        ? "이 급여에 적용되는 주 근무시간을 확인할 수 없어" : "주 근무시간이 공고에 적혀 있지 않아";
       return notComparable(
         `${opening(stated)} ${why} 최저임금 월 환산액과 견주지 못했습니다.`,
         [HOURS_QUESTION],

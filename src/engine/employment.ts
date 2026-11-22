@@ -1,5 +1,5 @@
 import type { Verdict } from "@/types";
-import { withAnd, withDirection, withObject, withSubject, withTopic } from "./korean";
+import { withAnd, withDirection, withSubject, withTopic } from "./korean";
 import { postingEvidence, type PostingMark } from "./marks";
 
 /**
@@ -13,6 +13,8 @@ export type EmploymentValue = "정규직" | "계약직" | "인턴" | "비정규�
 /** 공고에서 뽑은 고용형태 문장 하나. where 예: "제목", "고용형태", "본문", "두 번째 게시본 고용형태" */
 export interface EmploymentMark extends PostingMark {
   value: EmploymentValue;
+  /** 원문 줄이 입사 형태 하나를 명시할 때만 남긴 기타 표기 */
+  otherForm?: string;
   /**
    * 이 문장이 정규직 전환을 말할 때만.
    * - "기준있음" / "기준없음": 전환할 수 있다고 적었고, 전환 기준(조건·시기·심사 방법)이 문장에 적혀 있는지
@@ -20,6 +22,34 @@ export interface EmploymentMark extends PostingMark {
    */
   conversion?: "기준있음" | "기준없음" | "없음";
 }
+
+export const EMPLOYMENT_WORDS: Partial<Record<EmploymentValue, readonly string[]>> = {
+  정규직: ["정규직", "정직원"],
+  계약직: ["계약직", "기간제"],
+  인턴: ["인턴"],
+  // 실제 공공기관 공고의 고용형태 칸에 '비정규직'이라고만 적힌 것이 많다 (30건 가운데 16건).
+  비정규직: ["비정규직"],
+  // '무기계약직', '무기 계약직', '무기계약 근로자'. 화면에는 '무기계약직'이라고 보여 주므로 이 말이 문장에 있어야 한다.
+  무기계약직: ["무기계약"],
+  // '기타'도 아무 문장에나 붙일 수 없다. 그 밖의 형태를 가리키는 말이 문장에 있어야 한다.
+  // (실제 호출에서 AI가 고용형태 말이 없는 제목을 '기타'라고 답한 일이 있었다.)
+  기타: [
+    "무기계약",
+    "공무직",
+    "파견",
+    "도급",
+    "용역",
+    "프리랜서",
+    "위촉",
+    "촉탁",
+    "아르바이트",
+    "알바",
+    "파트타임",
+    "시간제",
+    "단시간",
+    "일용",
+  ],
+};
 
 /** 이유와 질문 문장에 쓰는 말 */
 const LABELS: Record<EmploymentValue, string> = {
@@ -59,7 +89,17 @@ const NON_REGULAR: readonly EmploymentValue[] = ["인턴", "계약직", "비정�
  * - '그 밖의 형태'는 '비정규직'과도 '무기계약직'과도 어긋난다고 보지 않는다. '그 밖의 형태'에는 파견·단시간처럼
  *   비정규직에 드는 형태와, 무기계약직을 달리 부르는 말(공무직)이 섞여 있어, 어긋난다고 단정하면 틀린 경보가 된다.
  */
-function agree(a: EmploymentValue, b: EmploymentValue): boolean {
+const OTHER_ALIASES: Record<string, string> = {
+  파견직: "파견", 도급직: "도급", 용역직: "용역", 촉탁직: "촉탁", 위촉직: "위촉", 일용직: "일용",
+  알바: "아르바이트", 단시간: "시간제", 파트타임: "시간제",
+};
+
+function agree(first: EmploymentMark, second: EmploymentMark): boolean {
+  const a = first.value;
+  const b = second.value;
+  if (a === "기타" && b === "기타" && first.sourceName !== second.sourceName && first.otherForm && second.otherForm) {
+    return (OTHER_ALIASES[first.otherForm] ?? first.otherForm) === (OTHER_ALIASES[second.otherForm] ?? second.otherForm);
+  }
   if (a === b) return true;
   if (NON_REGULAR.includes(a) && NON_REGULAR.includes(b)) return true;
   const withOther = a === "기타" ? b : b === "기타" ? a : undefined;
@@ -75,15 +115,24 @@ const SHOWN_ORDER: readonly EmploymentValue[] = ["정규직", "무기계약직",
  * AI는 '정규직, 계약직'처럼 여러 형태를 적은 문장 하나를 형태마다 나눠 답한다 (실제 호출에서 확인).
  */
 function formsListedInOneSentence(marks: EmploymentMark[]): string[] | undefined {
-  const sentences = new Map<string, EmploymentValue[]>();
+  const sentences = new Map<string, { text: string; values: EmploymentValue[] }>();
   for (const mark of marks) {
     const key = JSON.stringify([mark.sourceName, mark.text]);
-    const values = sentences.get(key) ?? [];
-    if (!values.includes(mark.value)) values.push(mark.value);
-    sentences.set(key, values);
+    const sentence = sentences.get(key) ?? { text: mark.text, values: [] };
+    if (!sentence.values.includes(mark.value)) sentence.values.push(mark.value);
+    sentences.set(key, sentence);
   }
-  for (const values of sentences.values()) {
-    if (values.length > 1) return values.map((value) => LABELS[value]);
+  for (const { text, values } of sentences.values()) {
+    if (values.length < 2) continue;
+    const words = text.replace(/\s/g, "");
+    function position(value: EmploymentValue) {
+      // '비정규직' 안의 '정규직'이나 '무기계약직' 안의 '계약직'은 독립된 표기가 아니다.
+      const source = value === "정규직" ? words.replaceAll("비정규직", "____") :
+        value === "계약직" ? words.replaceAll("무기계약직", "_____") : words;
+      const starts = (EMPLOYMENT_WORDS[value] ?? []).map((word) => source.indexOf(word)).filter((at) => at >= 0);
+      return Math.min(...starts);
+    }
+    return values.sort((a, b) => position(a) - position(b)).map((value) => LABELS[value]);
   }
   return undefined;
 }
@@ -156,24 +205,25 @@ export function judgeEmployment(marks: EmploymentMark[]): Verdict {
       evidence,
       questions: [`고용형태가 ${forms} 적혀 있는데, 제가 지원하는 자리는 어느 쪽인가요?`],
       aiWritten: [],
-      headline: `${withObject(listed.join("·"))} 함께 모집 · 지원할 자리의 형태는 공고에 없어요`,
+      headline: `${listed.join("·")} · 지원할 모집단위의 고용형태를 확인해야 해요`,
     };
   }
 
-  const summary = stated
-    .map((mark) => `${withTopic(mark.where)} '${LABELS[mark.value]}'`)
-    .join(", ");
   // 서로 맞지 않는 첫 두 표기를 찾는다. ('비정규직'은 '계약직'과도 '그 밖의 형태'와도 맞지만
   // '계약직'과 '그 밖의 형태'는 맞지 않고, '그 밖의 형태'는 '비정규직'과도 '무기계약직'과도 맞지만
   // '비정규직'과 '무기계약직'은 맞지 않으므로, 맨 앞 표기하고만 견주지 않고 둘씩 모두 견준다.)
   let clash: [EmploymentMark, EmploymentMark] | undefined;
   for (let i = 0; i < stated.length && !clash; i += 1) {
     for (let j = i + 1; j < stated.length && !clash; j += 1) {
-      if (!agree(stated[i].value, stated[j].value)) clash = [stated[i], stated[j]];
+      if (!agree(stated[i], stated[j])) clash = [stated[i], stated[j]];
     }
   }
   const first = clash ? clash[0] : stated[0];
   const second = clash?.[1];
+  const concrete = first.value === "기타" && second?.value === "기타";
+  const labelOf = (mark: EmploymentMark) => (concrete && mark.otherForm) || LABELS[mark.value];
+  const summary = stated.map((mark) => `${withTopic(mark.where)} '${labelOf(mark)}'`).join(", ");
+
 
   if (second) {
     return {
@@ -182,7 +232,7 @@ export function judgeEmployment(marks: EmploymentMark[]): Verdict {
       reason: `${summary}입니다. 공고 안에서 고용형태가 서로 다르게 적혀 있습니다.`,
       evidence,
       questions: [
-        `${withTopic(first.where)} ${LABELS[first.value]}, ${withTopic(second.where)} ${withDirection(LABELS[second.value])} 되어 있는데, 실제 고용형태는 무엇인가요?`,
+        `${withTopic(first.where)} ${labelOf(first)}, ${withTopic(second.where)} ${withDirection(labelOf(second))} 되어 있는데, 실제 고용형태는 무엇인가요?`,
       ],
       aiWritten: [],
       headline: "고용형태가 다르게 적혀 있어요",
