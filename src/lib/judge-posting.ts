@@ -342,7 +342,7 @@ function bracketUnitLookup(
     // 기준 공고는 '모집분야: 영업', 두 번째 게시본은 '[영업]'으로 적어도 같은 자리로 센다.
     return names.length === 0 ? "" : JSON.stringify(names.length === 1 ? names[0] : names);
   };
-  const rows = lines.map(({ raw, line }, index): { line: string; unit: string; role: string; cells?: string[] } => {
+  const rows = lines.map(({ raw, line }, index): { line: string; unit: string; role: string; cells?: string[]; preamble?: boolean } => {
     // 근무지 읽기(location-role.ts)가 이 줄에서 읽은 모집단위 ('모집분야: 영업' 아래의 줄, 근무지 열이 있는 표의 행)
     const role = rowRoles[index]?.startsWith("role:") ? rowRoles[index] : "";
     // 빈 줄은 표의 끝이다. 빈 줄 뒤에 이어지는 다른 표의 행을 앞 표의 모집단위로 읽지 않는다.
@@ -412,7 +412,8 @@ function bracketUnitLookup(
       declaredUnit = line;
       nameOnNextLine = false;
     }
-    return { line, unit: unitNow(), role };
+    const preamble = index < firstRoleLine && !bracketsAfterRoleLine && !declaredUnit && !role;
+    return { line, unit: unitNow(), role, preamble };
   });
   function keyOf(row: (typeof rows)[number]): string {
     const unit = row.unit ? `role:${row.unit}` : "";
@@ -426,7 +427,7 @@ function bracketUnitLookup(
       parents.add(`role:${unit}`);
     }
   }
-  const declaredKeys = new Set(rows.map(keyOf).filter((key) => key && !parents.has(key)));
+  const declaredKeys = new Set(rows.filter((row) => !row.preamble).map(keyOf).filter((key) => key && !parents.has(key)));
   const keysOf = (quote: string) => [...new Set(linesQuoting(rows, quote).map(keyOf).filter(Boolean))].sort();
   function unitsFor(rawQuote: string): string[] {
     // AI가 옮긴 글의 띄어쓰기가 원문과 달라도 같은 줄을 찾는다 (줄은 띄어쓰기를 하나로 줄여 둔다).

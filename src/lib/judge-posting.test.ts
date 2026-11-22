@@ -3817,6 +3817,13 @@ describe("공고 판정 — '무기계약직'과 '계약직'·'인턴'이 따로
     expect(verdict.code).toBe("NO_EVIDENCE");
   });
 
+  it("첫 모집분야 앞의 인재상은 무기계약직 표기가 빠진 다른 자리가 아니다", async () => {
+    const lines = ["정규직 직원 채용", "[인재상]", "도전하는 사람", "모집분야: 시설관리", "고용형태: 무기계약직"];
+    const verdict = await judgeForms(lines, [form("제목", lines[0], "정규직"), form("고용형태", lines[4], "무기계약직")]);
+    expect(verdict.code).toBe("CONFIRMED");
+    expect(verdict.headline).toBe("무기계약직");
+  });
+
   it("공통 제목과 모든 모집단위가 어긋나면 각 단위의 단계 질문에 앞서 ②를 낸다", async () => {
     const lines = ["정규직 채용", "모집분야: 시설", "고용형태: 무기계약직", "입사 시 인턴", "모집분야: 연구", "고용형태: 무기계약직", "입사 시 인턴"];
     const verdict = await judgeForms(lines, [form("제목", lines[0], "정규직"), form("고용형태", lines[2], "무기계약직"), form("본문", lines[3], "인턴")]);
