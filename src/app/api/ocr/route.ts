@@ -1,4 +1,4 @@
-import { clovaConfigured, recognizeClova } from "@/lib/clova-ocr";
+import { clovaConfigured, recognizeClova } from "@/lib/ai/client";
 import { createRateLimiter } from "@/lib/rate-limit";
 
 const maxBytes = 4 * 1024 * 1024;
@@ -11,7 +11,8 @@ export async function POST(request: Request) {
   const origin = request.headers.get("origin");
   // Next 개발 서버는 요청 URL의 127.0.0.1을 localhost로 바꿀 수 있다. 브라우저가 실제로 부른 Host와 비교한다.
   const host = request.headers.get("host") ?? new URL(request.url).host;
-  if ((origin && (!URL.canParse(origin) || new URL(origin).host !== host))
+  if (!origin || !URL.canParse(origin) || new URL(origin).host !== host
+    || !["localhost", "127.0.0.1", "[::1]"].includes(new URL(origin).hostname)
     || request.headers.get("sec-fetch-site") === "cross-site"
     || request.headers.get("x-ocr-source") !== "posting-image") {
     return json({ error: "공고 입력칸에 이미지를 첨부해 주세요." }, 403);

@@ -77,9 +77,10 @@ function ExamplePicker({ canLoad, onLoad }: { canLoad: boolean; onLoad: (example
 }
 
 function PostingField({
-  name, value, onChange, onScan, issue,
+  name, value, onChange, onScan, issue, imageInput,
 }: {
   name: TextField;
+  imageInput: boolean;
   value: string;
   onChange: (field: TextField, value: string, append?: boolean) => void;
   onScan: () => void;
@@ -87,9 +88,8 @@ function PostingField({
 }) {
   const primary = name === "posting";
   const id = primary ? "posting" : "comparison-posting";
-  const placeholder = primary
-    ? "공고 제목과 모집요강을 붙여넣거나 +로 이미지를 첨부해 주세요"
-    : "다른 사이트의 같은 공고를 붙여넣거나 +로 이미지를 첨부해 주세요";
+  const prompt = primary ? "공고 제목과 모집요강을" : "다른 사이트의 같은 공고를";
+  const placeholder = prompt + (imageInput ? " 붙여넣거나 +로 이미지를 첨부해 주세요" : " 붙여넣어 주세요");
   const description = issue ? "privacy-hint posting-error" : "privacy-hint";
 
   return (
@@ -98,7 +98,7 @@ function PostingField({
         {primary ? "기준 공고" : "비교 공고"}
         {!primary && <span>선택</span>}
       </label>
-      <PostingImageInput label={primary ? "기준 공고" : "비교 공고"} fieldId={id} onScan={onScan}
+      <PostingImageInput enabled={imageInput} label={primary ? "기준 공고" : "비교 공고"} fieldId={id} onScan={onScan}
         onApply={(text) => onChange(name, text, true)}>
         <textarea
           id={id}
@@ -119,10 +119,11 @@ function PostingField({
 }
 
 function PostingEditor({
-  draft, expanded, canLoadExample, onToggle, onChange, onLoad, onScan, issue,
+  draft, expanded, canLoadExample, onToggle, onChange, onLoad, onScan, issue, imageInput,
 }: {
   draft: Draft;
   expanded: boolean;
+  imageInput: boolean;
   canLoadExample: boolean;
   onToggle: () => void;
   onChange: (field: TextField, value: string, append?: boolean) => void;
@@ -138,10 +139,10 @@ function PostingEditor({
         <ExamplePicker canLoad={canLoadExample} onLoad={onLoad} />
       </div>
       <p id="privacy-hint" className="privacy-note">
-        이름·연락처를 가린 공고를 넣어 주세요. 첨부한 이미지는 네이버 클로바 OCR로 보내고, 읽은 글을 입력칸에 바로 넣어요.
+        이름·연락처를 가린 공고를 넣어 주세요.{imageInput && " 첨부한 이미지는 네이버 클로바 OCR로 보내고, 읽은 글을 입력칸에 바로 넣어요."}
       </p>
       <div className="posting-fields">
-        <PostingField name="posting" value={draft.posting} issue={issue} onChange={onChange} onScan={onScan} />
+        <PostingField name="posting" value={draft.posting} issue={issue} onChange={onChange} onScan={onScan} imageInput={imageInput} />
         <button
           type="button"
           className="comparison-toggle"
@@ -153,7 +154,7 @@ function PostingEditor({
           {expanded ? "비교 공고 접기" : draft.comparison.trim() ? "비교 공고 입력됨 · 펼치기" : "다른 사이트의 같은 공고 추가"}
         </button>
         <div className="optional-posting" id="optional-posting" hidden={!expanded}>
-          <PostingField name="comparison" value={draft.comparison} onChange={onChange} onScan={onScan} />
+          <PostingField name="comparison" value={draft.comparison} onChange={onChange} onScan={onScan} imageInput={imageInput} />
         </div>
       </div>
       {sample && <p className="section-hint sample-source"><a href={sample.url} target="_blank" rel="noreferrer">{sample.title} 원문</a> · 부분 발췌 · 수집 {sample.collectedOn} · {sample.status}</p>}
@@ -223,7 +224,7 @@ function DraftStatus({ draft, conditionTitle }: { draft: Draft; conditionTitle?:
   );
 }
 
-export function PostingWorkspace() {
+export function PostingWorkspace({ imageInput = true }: { imageInput?: boolean } = {}) {
   const form = useRef<HTMLFormElement>(null);
   const [editorVersion, setEditorVersion] = useState(0);
   const [draft, setDraft] = useState<Draft>(emptyDraft);
@@ -433,7 +434,7 @@ export function PostingWorkspace() {
               tabIndex={showingResult ? -1 : undefined}>
               {showingResult ? "공고 한눈에" : "채용공고 확인"}
             </h1>
-            {!showingResult && <p>공고 글을 붙여넣거나 이미지를 첨부하고, 확인할 조건을 하나 골라 주세요</p>}
+            {!showingResult && <p>{imageInput ? "공고 글을 붙여넣거나 이미지를 첨부하고" : "공고 글을 붙여넣고"}, 확인할 조건을 하나 골라 주세요</p>}
           </div>
           {result && (
             <ResultConditions selected={result.condition} availableConditions={availableConditions}
@@ -462,6 +463,7 @@ export function PostingWorkspace() {
           ) : null}
           <form ref={form} className="posting-form" method="post" hidden={showingResult} noValidate onSubmit={submit}>
             <PostingEditor
+              imageInput={imageInput}
               key={editorVersion}
               draft={draft}
               expanded={comparisonOpen}

@@ -57,9 +57,16 @@ describe("공고 이미지 OCR 요청", () => {
   });
   it("다른 출처·입력 경로 누락·용량 초과·잘못된 형식은 외부로 보내지 않는다", async () => {
     expect((await POST(request({ origin: "http://other.example" }))).status).toBe(403);
+    expect((await POST(request({ origin: "" }))).status).toBe(403);
+    expect((await POST(request({ origin: "https://public.example", host: "public.example" }))).status).toBe(403);
     expect((await POST(request({ "x-ocr-source": "" }))).status).toBe(403);
     expect((await POST(request({}, new Uint8Array(4 * 1024 * 1024 + 1)))).status).toBe(413);
     expect((await POST(request({}, new Uint8Array([10])))).status).toBe(400);
+    expect(upstream).not.toHaveBeenCalled();
+  });
+  it("공개 배포에서는 키가 설정돼도 이미지나 비용을 외부로 넘기지 않는다", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    expect((await POST(request())).status).toBe(503);
     expect(upstream).not.toHaveBeenCalled();
   });
   it("서버 설정이 없거나 네이버 호출이 실패하면 입력이나 키를 응답에 담지 않는다", async () => {

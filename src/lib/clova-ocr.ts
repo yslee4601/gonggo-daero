@@ -64,32 +64,3 @@ export function readClovaPage(image: ClovaImage) {
       part.inferConfidence !== undefined && part.inferConfidence < 0.85),
   };
 }
-
-export function clovaConfigured() {
-  return Boolean(process.env.CLOVA_OCR_INVOKE_URL && process.env.CLOVA_OCR_SECRET);
-}
-
-export async function recognizeClova(bytes: Uint8Array<ArrayBuffer>, format: "png" | "jpg", signal: AbortSignal) {
-  const endpoint = new URL(process.env.CLOVA_OCR_INVOKE_URL!);
-  if (endpoint.protocol !== "https:" || !endpoint.hostname.endsWith(".apigw.ntruss.com") || endpoint.username || endpoint.password) {
-    throw new Error("invalid OCR endpoint");
-  }
-  if (!endpoint.pathname.endsWith("/general")) endpoint.pathname = endpoint.pathname.replace(/\/$/, "") + "/general";
-  const form = new FormData();
-  form.set("message", JSON.stringify({
-    version: "V2", requestId: crypto.randomUUID(), timestamp: Date.now(), lang: "ko",
-    enableTableDetection: true, images: [{ name: "posting", format }],
-  }));
-  form.set("file", new Blob([bytes], { type: format === "jpg" ? "image/jpeg" : "image/png" }), "posting." + format);
-  const response = await fetch(endpoint, {
-    method: "POST",
-    headers: { "X-OCR-SECRET": process.env.CLOVA_OCR_SECRET! },
-    body: form,
-    redirect: "error",
-    cache: "no-store",
-    signal: AbortSignal.any([signal, AbortSignal.timeout(45_000)]),
-  });
-  if (!response.ok) throw new Error("OCR request failed");
-  const result = await response.json();
-  return readClovaPage(result.images[0]);
-}

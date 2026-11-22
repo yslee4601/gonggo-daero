@@ -13,7 +13,8 @@ type Page = {
   notice?: string;
 };
 
-export function PostingImageInput({ label, fieldId, onScan, onApply, children }: {
+export function PostingImageInput({ enabled, label, fieldId, onScan, onApply, children }: {
+  enabled: boolean;
   label: string;
   fieldId: string;
   onScan: () => void;
@@ -27,7 +28,7 @@ export function PostingImageInput({ label, fieldId, onScan, onApply, children }:
   const liveUrls = useRef(new Set<string>());
   const [pages, setPages] = useState<Page[]>([]);
   const [error, setError] = useState("");
-  const next = pages.find((page) => page.status === "queued");
+  const next = enabled ? pages.find((page) => page.status === "queued") : undefined;
   const appendText = useEffectEvent(onApply);
 
   useEffect(() => {
@@ -103,6 +104,7 @@ export function PostingImageInput({ label, fieldId, onScan, onApply, children }:
     dialog.current?.querySelector(`[data-page-row="${page.id}"]`)?.scrollIntoView({ block: "nearest" });
   }
 
+  if (!enabled) return children;
   return (
     <>
       <div className="posting-image-composer" onPaste={paste}>

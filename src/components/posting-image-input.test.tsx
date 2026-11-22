@@ -153,4 +153,14 @@ describe("클로바 공고 이미지 입력", () => {
     expect(host.querySelector("#privacy-hint")?.textContent).toContain("네이버 클로바 OCR");
     expect(host.querySelectorAll('input[name="condition"]')).toHaveLength(4);
   });
+
+  it("이미지 입력이 꺼진 환경은 파일 선택이나 붙여넣기로 판독을 시작하지 않는다", async () => {
+    await act(() => root.render(<PostingWorkspace imageInput={false} />));
+    expect(host.querySelector('input[type="file"]')).toBeNull();
+    expect(host.querySelector("#privacy-hint")?.textContent).not.toContain("클로바");
+    expect((await paste(field(), [png])).defaultPrevented).toBe(false);
+    expect(requests).toHaveLength(0);
+    await input(field(), "직접 작성");
+    expect(field().value).toBe("직접 작성");
+  });
 });
