@@ -12,6 +12,7 @@ import { withDirection, withTopic } from "@/engine/korean";
 import { judgeLocation } from "@/engine/location";
 import type { LocationMark } from "@/engine/location";
 import { postingEvidence } from "@/engine/marks";
+import { judgePay } from "@/engine/pay";
 import {
   canReadRegion,
   compareRegions,
@@ -31,6 +32,7 @@ import {
   verifyEmployment,
   verifyEntry,
   verifyLocation,
+  verifyPay,
   type Dropped,
   type SourceTexts,
 } from "./ai/verify";
@@ -39,8 +41,8 @@ export interface JudgePostingInput {
   posting: string;
   /** 같은 공고의 두 번째 게시본 (있으면) */
   comparison?: string;
-  condition: "entry" | "location" | "employment";
-  /** 회사 사실 (근무지 판정에 쓴다) */
+  condition: "entry" | "location" | "employment" | "pay";
+  /** 회사 사실 (근무지·보수 판정에 쓴다) */
   facts?: CompanyFact[];
   /** 기준일 (YYYY-MM-DD). 공고를 받은 날 */
   asOf: string;
@@ -76,6 +78,9 @@ const TOO_LONG_REASON =
 const UNREAD_PLACE_REASON =
   "근무지 문장 가운데 AI가 지역을 읽어 내지 못한 것이 있어 판정하지 않았습니다. 아래 문장을 직접 확인해 주세요.";
 
+const UNREAD_AMOUNT_REASON =
+  "급여 문장 가운데 AI가 읽었다고 한 금액을 문장에서 확인하지 못한 것이 있어 판정하지 않았습니다. 아래 문장을 직접 확인해 주세요.";
+
 const AI_FAILED_REASON =
   "AI가 공고를 읽지 못했습니다. 잠시 뒤 다시 시도해 주세요. 공고 문장 없이는 판정할 수 없어 근거 부족으로 두었습니다.";
 
@@ -86,6 +91,7 @@ const FALLBACK_QUESTIONS: Record<JudgePostingInput["condition"], string> = {
   entry: "신입도 지원할 수 있나요?",
   location: "실제로 일하는 곳은 어디인가요?",
   employment: "고용형태는 정규직인가요, 계약직이나 인턴인가요?",
+  pay: "세전 기본급은 얼마이고, 시급·월급·연봉 가운데 어느 단위로 주나요?",
 };
 
 function judge(
@@ -103,6 +109,30 @@ function judge(
     // 엔진이 표기끼리 견준 판정(①·②)은 모집단위를 가려 다시 본다. 표기가 없거나 한 문장의 목록인 ④는 그대로 둔다.
     const compared = verdict.code === "CONFLICT" || verdict.code === "CONFIRMED";
     return { verdict: compared ? employmentWithinUnits(marks, texts, verdict) : verdict, dropped };
+  }
+  if (input.condition === "pay") {
+    const { marks, dropped } = verifyPay(candidates, texts, input.asOf);
+    // AI가 금액을 답했는데 코드가 문장에서 그 금액을 확인하지 못한 문장이 있으면 엔진을 부르지 않는다.
+    // 엔진은 그 문장을 금액 없는 문장으로 보므로 '금액이 적혀 있지 않다'거나,
+    // 남은 금액만으로 ①·②를 낼 수 있기 때문이다 (근무지의 '지역을 읽지 못함'과 같은 처리).
+    // 단위만 확인하지 못한 문장은 금액을 남겨 엔진에 넘긴다. 엔진이 어느 단위인지 묻는다.
+    const unreadAmount = dropped.some(
+      (item) => item.reason === "value-not-in-text" && item.field === "amount",
+    );
+    if (unreadAmount) {
+      return {
+        verdict: {
+          condition: "pay",
+          code: "NO_EVIDENCE",
+          reason: UNREAD_AMOUNT_REASON,
+          evidence: marks.map(postingEvidence),
+          questions: [FALLBACK_QUESTIONS.pay],
+          aiWritten: [],
+        },
+        dropped,
+      };
+    }
+    return { verdict: judgePay(marks, input.facts ?? [], input.asOf), dropped };
   }
   const { marks: verified, dropped } = verifyLocation(candidates, texts, input.asOf);
   // 제목에 적힌 채용설명회·박람회 장소는 근무지 표기가 아니다 (11-21 통화). 다른 문장과 견주지 않는다.
@@ -136,8 +166,13 @@ function judge(
       return region && describeRegion(region) === describeRegion(first);
     })) return judgeLocationGroup(marks, facts, dropped);
     for (const [role, group] of groups) {
-      if (!role.startsWith("role:") || group.length < 2) continue;
-      const result = judgeLocationGroup(group, facts, dropped, explicitSources);
+      if (!(role.startsWith("role:") || role.startsWith("tag:"))) continue;
+      // 근무지가 붙은 대괄호 표제로 나눈 직무 안에서도 명시된 두 근무지를 따로 견준다.
+      const tagged = role.startsWith("tag:");
+      const scoped = tagged ? group.filter((mark) => mark.explicitTag) : group;
+      if (scoped.length < 2) continue;
+      const sources = tagged ? new Set(scoped.map((mark) => mark.sourceName)) : explicitSources;
+      const result = judgeLocationGroup(scoped, facts, dropped, sources);
       if (result.verdict.code === "CONFLICT") return result;
     }
     // 제목이나 다른 게시본에 직무 표기가 빠진 경우, 원문에 직무가 하나면 함께 비교한다.
@@ -316,8 +351,11 @@ function judgeLocationGroup(
       return { verdict: unprovenConflict(others, othersVerdict) ?? othersVerdict, dropped };
     }
     // 제목의 지역이 근무지 목록의 어느 곳과도 다르면 ②다 (11-21 통화).
-    const apart = titleApartFromList(others, [...list.marks]);
-    if (apart) return { verdict: apart, dropped };
+    const bySource = groupBy([...list.marks], (mark) => mark.sourceName);
+    for (const [source, titles] of groupBy(others.filter(isTitleMark), (mark) => mark.sourceName)) {
+      const apart = titleApartFromList(titles, bySource.get(source) ?? [...list.marks]);
+      if (apart) return { verdict: apart, dropped };
+    }
 
     const listed = list.places;
     const places = [...listed.slice(0, -1), withDirection(listed[listed.length - 1])].join(", ");
@@ -521,8 +559,8 @@ function groupBy<T>(marks: T[], key: (mark: T) => string): Map<string, T[]> {
 function placesListed(
   marks: LocatedMark[],
   explicitSources: ReadonlySet<string>,
-): { places: string[]; marks: Set<LocationMark>; acrossLines: boolean } | undefined {
-  const listed = new Set<LocationMark>();
+): { places: string[]; marks: Set<LocatedMark>; acrossLines: boolean } | undefined {
+  const listed = new Set<LocatedMark>();
   for (const sentence of groupBy(marks, sentenceKey).values()) {
     if (pointApart(sentence)) sentence.forEach((mark) => listed.add(mark));
   }
@@ -718,9 +756,9 @@ const OPEN_LIST = /등(?=[\s,.)\]·]|$)|(?<![가-힣])외(?=[\s,.)\]·\d]|$)|기
  * - 목록 문장에 제목의 지역이 글자로 적혀 있다 (AI가 그 곳을 빠뜨렸을 수 있다).
  * - 제목이 시·도만 적었고 목록에 그 시·도 안의 곳이 있다 ('다르다'가 아니다).
  */
-function titleApartFromList(others: LocationMark[], listed: LocationMark[]): Verdict | undefined {
-  if (!listed.every((mark) => mark.where.endsWith("근무지") || STATES_WORKPLACE.test(mark.text))) return undefined;
-  if (listed.some((mark) => OPEN_LIST.test(mark.text))) return undefined;
+function titleApartFromList(others: LocationMark[], listed: LocatedMark[]): Verdict | undefined {
+  if (!listed.every((mark) => mark.where.endsWith("근무지") || STATES_WORKPLACE.test(mark.sourceLine))) return undefined;
+  if (listed.some((mark) => OPEN_LIST.test(mark.sourceLine))) return undefined;
   const places = listed.flatMap((mark) => {
     const region = readableRegion(mark);
     return region ? [{ mark, region }] : [];
@@ -731,7 +769,7 @@ function titleApartFromList(others: LocationMark[], listed: LocationMark[]): Ver
     const region = isTitleMark(title) ? readableRegion(title) : undefined;
     if (!region) continue;
     if (!places.every((place) => compareRegions(region, place.region).relation === "different")) continue;
-    if (places.some((place) => placeWrittenIn(place.mark.text, region, place.region) !== undefined)) continue;
+    if (places.some((place) => placeWrittenIn(place.mark.sourceLine, region, place.region) !== undefined)) continue;
 
     const label = describeRegion(region);
     const names: string[] = [];

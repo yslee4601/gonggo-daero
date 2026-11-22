@@ -6,6 +6,9 @@
 import type { EmploymentMark, EmploymentValue } from "@/engine/employment";
 import type { EntryMark, EntryValue } from "@/engine/entry";
 import type { LocationMark } from "@/engine/location";
+import { normalizeSido } from "@/engine/region";
+import type { PayMark, PayUnit } from "@/engine/pay";
+import { amountSpansIn, isProbationSpan, statesFixedPay, unitWrittenAt, weeklyHoursIn } from "./money";
 
 export type CandidateSource = "posting" | "comparison";
 
@@ -26,6 +29,18 @@ export interface LocationCandidate {
   sido?: string;
   sigungu?: string;
   vague?: "본사" | "협의";
+}
+
+/** AI가 돌려준 보수 후보 하나 (검사 전). 빈 값은 ""(단위)와 0(금액·시간)으로 온다. */
+export interface PayCandidate {
+  source: CandidateSource;
+  where: "제목" | "급여" | "근무시간" | "본문";
+  text: string;
+  unit: PayUnit | "";
+  /** 원. 없으면 0 */
+  amount: number;
+  /** 없으면 0. 판정에는 쓰지 않는다 (코드가 문장에서 읽는다) */
+  weeklyHours: number;
 }
 
 /** AI가 돌려준 고용형태·전환 후보 하나 (검사 전) */
@@ -56,7 +71,7 @@ export interface Dropped {
   text: string;
   reason: DropReason;
   /** value-not-in-text일 때 문장에 없던 값 이름 */
-  field?: "sido" | "sigungu" | "vague" | "value" | "conversion";
+  field?: "sido" | "sigungu" | "vague" | "value" | "conversion" | "amount" | "unit" | "weeklyHours";
 }
 
 export interface SourceTexts {
@@ -85,6 +100,8 @@ const EMPLOYMENT_WHERE: readonly string[] = ["제목", "고용형태", "본문"]
 const EMPLOYMENT_VALUES: readonly string[] = ["정규직", "계약직", "인턴", "비정규직", "무기계약직", "기타", "표기없음"];
 /** AI가 답할 수 있는 전환 값. '없음'(전환이 없다고 적힌 문장)은 AI의 답이 아니라 코드가 문장에서 읽는다. */
 const CONVERSIONS: readonly string[] = ["기준있음", "기준없음"];
+const PAY_WHERE: readonly string[] = ["제목", "급여", "근무시간", "본문"];
+const PAY_UNITS: readonly string[] = ["시급", "일급", "월급", "연봉"];
 
 /** '전환' 바로 뒤에 오는, 전환이 없다는 말. '~하는 경우'처럼 조건을 다는 말은 넣지 않았다. */
 const NO_CONVERSION_AFTER = new RegExp(
@@ -113,9 +130,11 @@ const NO_CONVERSION_AFTER = new RegExp(
  */
 const CONDITION_WORDS = new RegExp(
   [
-    // '이 사람은' 꼴: '불량자는', '부적합자는', '미달자', '충족하지 못한 자는', '해당자는'
-    "[가-힣]자(?:는|은|에게는)(?=[\\s,()]|$)",
-    "(?:미달|미만|이하|미흡|저조|부적격|탈락|불합격)\\s*(?:인\\s*)?자(?:의)?(?=[\\s,()]|$)",
+    // '이 사람은' 꼴: '불량자는', '부적합자는', '미달자', '충족하지 못한 자는', '해당자는'.
+    // 뽑힌 사람 모두를 가리키는 말('합격자는', '근로자는', '참여자는')은 조건이 아니다.
+    // 다만 그 말 앞에 '미'·'불'·'비'·'무'가 붙으면('불합격자는', '미응시자는', '미참여자는') 조건이다.
+    "[가-힣](?<!(?<![미불비무])(?:합격|선발|참여|근로|채용|입사|지원|응시))자(?:는|은|에게는)(?=[\\s,()]|$)",
+    "(?:미달|미만|이하|미흡|저조|부적격|탈락|불합격|미응시|미참여|불참)\\s*(?:인\\s*)?자(?:는|은|의|에게는)?(?=[\\s,()]|$)",
     "(?:한|인|된)\\s+자(?:는|은|의|에게는)?(?=[\\s,()]|$)",
     // '이 범위는' 꼴: 'C등급 이하는', '하위 10%는'
     "(?:이하|이상|미만|초과|%|퍼센트)\\s*(?:는|은)(?=[\\s,()]|$)",
@@ -132,9 +151,9 @@ const EXCEPTION_WORDS = /단\s*,|다만|제외|예외/;
 
 /** 낱말에 붙여 쓴 '시' ('미달시', '불량시', '판정시', '미이수시'). 뒤에 '에'·'에는'·'는'이 붙을 수 있다. */
 const ATTACHED_TIME = /[가-힣]{2,}시(?:에는|에|는)?(?=[\s,()]|$)/g;
-/** 바로 뒤의 '○○시'를 도시 이름으로 읽게 하는 말: 근무지를 알리는 말이나 시·도 이름 */
+/** 바로 뒤의 '○○시'를 도시 이름으로 읽게 하는 근무지 표기 */
 const PLACE_BEFORE =
-  /(?:근무지|근무\s*장소|근무처|근무\s*지역|소재지|주소|위치|서울|부산|대구|인천|광주|대전|울산|세종|경기|강원|충북|충남|전북|전남|경북|경남|제주|[가-힣]{2}도)\s*[:：]?\s*$/;
+  /(?:근무지|근무\s*장소|근무처|근무\s*지역|소재지|주소|위치)\s*[:：]?\s*$/;
 /** '○○시' 바로 뒤에 구·군·읍·면·동 이름이 오면 도시 이름이다 ('성남시 분당구') */
 const PLACE_AFTER = /^\s+[가-힣]{1,5}(?:구|군|읍|면|동)(?=[\s,()]|$)/;
 /** '시'로 끝나지만 '~할 때'라는 뜻이 아닌 낱말 */
@@ -156,7 +175,10 @@ function hasCondition(text: string): boolean {
     const at = match.index ?? 0;
     // 근무지 뒤에 오는 행동은 지명이 아니다 (예: 근무지 이탈시).
     if (/^(?:이탈|변경|이동)시$/.test(bare)) return true;
-    if (PLACE_BEFORE.test(text.slice(0, at)) || PLACE_AFTER.test(text.slice(at + match[0].length))) continue;
+    const before = text.slice(0, at);
+    const province = /([가-힣]+)\s*[:：]?\s*$/.exec(before)?.[1];
+    if (PLACE_BEFORE.test(before) || (province && normalizeSido(province)) ||
+        PLACE_AFTER.test(text.slice(at + match[0].length))) continue;
     return true;
   }
   return false;
@@ -538,4 +560,67 @@ export function verifyEmployment(
     marks.push(asWrittenIndefinite(mark));
   }
   return { marks: withoutRepeatedMarks(withoutInternDescriptions(marks, dropped)), dropped };
+}
+
+/** 0 이상의 수인지 (금액은 정수만) */
+function isCount(value: unknown, integer: boolean): value is number {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 && (!integer || Number.isInteger(value));
+}
+
+/**
+ * 보수 후보를 검사해 판정 재료로 바꾼다 (판정 규칙 D).
+ * - 금액은 코드가 문장에서 읽은 금액 조각(amountSpansIn)의 금액이거나, 범위의 높은 금액이어야 한다.
+ *   아니면 금액과 단위를 버린다 (field "amount"). 범위면 amount는 늘 낮은 금액이고 amountMax에 높은 금액을 넣는다.
+ * - 수습 기간의 금액인지(probation)와 고정 수당이 들어 있다고 적었는지(includesFixedPay)는 코드가 문장에서 읽는다.
+ * - 단위는 그 단위를 가리키는 말이 그 금액 조각 바로 앞 토막이나 바로 뒤('원/월')에 있어야 한다 (unitWrittenAt).
+ *   문장의 다른 금액 앞에 적힌 단위 말은 받지 않는다. 없으면 단위만 버리고 (field "unit"), 문장에서 확인한 금액은 남긴다.
+ *   엔진은 단위 없는 금액을 최저임금과 견주지 않고, 어느 단위인지 묻는다 ('급여: 3,000만원').
+ * - 주 근무시간은 AI의 답을 쓰지 않고 코드가 문장에서 읽는다(weeklyHoursIn). AI가 시간을 답했는데
+ *   코드가 다른 값을 읽거나 읽지 못하면 dropped에 적는다 (field "weeklyHours").
+ * - 금액도 시간도 없는 급여 문장('급여: 회사 내규에 따름')은 그대로 남긴다.
+ */
+export function verifyPay(candidates: readonly unknown[], texts: SourceTexts, asOf: string): Verified<PayMark> {
+  const marks: PayMark[] = [];
+  const dropped: Dropped[] = [];
+  for (const raw of candidates) {
+    const checked = checkCommon(raw, PAY_WHERE, texts, dropped);
+    if (!checked) continue;
+    const { unit, amount, weeklyHours } = checked.item;
+    if (
+      typeof unit !== "string" ||
+      (unit !== "" && !PAY_UNITS.includes(unit)) ||
+      !isCount(amount, true) ||
+      !isCount(weeklyHours, false)
+    ) {
+      dropped.push({ text: checked.text, reason: "bad-value" });
+      continue;
+    }
+
+    const mark: PayMark = markBase(checked, asOf);
+    const removed = (field: "amount" | "unit" | "weeklyHours") =>
+      dropped.push({ text: checked.text, reason: "value-not-in-text", field });
+
+    if (amount > 0) {
+      const spans = amountSpansIn(checked.text);
+      const index = spans.findIndex((span) => span.amount === amount || span.max === amount);
+      if (index === -1) removed("amount");
+      else {
+        // 범위는 낮은 금액으로 견준다. AI가 높은 금액을 답해도 낮은 금액을 쓴다.
+        const span = spans[index];
+        mark.amount = span.amount;
+        if (span.max !== undefined) mark.amountMax = span.max;
+        if (unit !== "" && unitWrittenAt(unit as PayUnit, checked.text, spans, index)) mark.unit = unit as PayUnit;
+        else if (unit !== "") removed("unit");
+        if (isProbationSpan(checked.text, spans, index)) mark.probation = true;
+        if (statesFixedPay(checked.text)) mark.includesFixedPay = true;
+      }
+    }
+
+    const hours = weeklyHoursIn(checked.text);
+    if (hours !== undefined) mark.weeklyHours = hours;
+    if (weeklyHours > 0 && weeklyHours !== hours) removed("weeklyHours");
+
+    marks.push(mark);
+  }
+  return { marks, dropped };
 }

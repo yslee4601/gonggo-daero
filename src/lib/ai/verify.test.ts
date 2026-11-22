@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { verifyEmployment, verifyEntry, verifyLocation } from "./verify";
+import { verifyEmployment, verifyEntry, verifyLocation, verifyPay } from "./verify";
 
 // 공고 글은 모두 지어낸 것이고, 연락처는 이미 가려진 상태다.
 const POSTING = [
@@ -806,6 +806,8 @@ describe("원문 일치 검사 — 전환이 없다고 적힌 문장 (실제 공
     // 도시 이름의 '시'는 조건이 아니다 (다섯 번째 검토에서 찾음).
     "체험형 인턴 (근무지 나주시, 정규직 전환 해당없음)",
     "계약직: 경기 화성시, 정규직 전환 없음",
+    "계약직: 전라남도 나주시, 정규직 전환 없음",
+    "계약직(만 60세 이하 지원 가능, 정규직 전환 없음)",
     "인턴: 근무지: 성남시 분당구, 정규직 전환 없음",
     // 조건이 아닌 괄호는 전환 없음을 막지 않는다.
     "청년인턴(체험형) 정규직 전환 없음",
@@ -838,6 +840,7 @@ describe("원문 일치 검사 — 전환이 없다고 적힌 문장 (실제 공
     ["인턴: 근무성적 불량시 정규직 전환 불가", "기준있음"],
     ["계약직: 부적격 판정시 정규직 전환 불가", "기준있음"],
     ["인턴 (필수 교육 미이수시 정규직 전환 불가)", "기준있음"],
+    ["계약직: 재교육 후에도 미이수시 정규직 전환 불가", "기준없음"],
     // 조건과 '전환' 사이에 괄호가 끼어도 조건이 붙은 문장이다 (CodeRabbit).
     ["계약직: 평가 미달 시(70점 미만) 정규직 전환 불가", "기준있음"],
     ["인턴: 근무평가 부적격자(하위 10%)는 정규직 전환 불가", "기준있음"],
@@ -863,6 +866,14 @@ describe("원문 일치 검사 — 전환이 없다고 적힌 문장 (실제 공
     ["계약직: 평가 C등급 이하는 정규직 전환 불가", "기준없음"],
     ["인턴: 징계 해당자는 정규직 전환 불가", "기준없음"],
     ["계약직: 평가 하위 10%는 정규직 전환 불가", "기준없음"],
+    // '합격자는'은 조건이 아니지만 '불합격자는'·'미달자는'은 조건이다 (열한 번째 검토에서 찾음)
+    ["인턴: 최종평가 불합격자는 정규직 전환 불가", "기준없음"],
+    ["계약직: 평가 미달자는 정규직 전환 불가", "기준없음"],
+    // '응시자는'은 조건이 아니지만 앞에 '미'·'불'이 붙으면 조건이다 (열두 번째 검토에서 찾음)
+    ["인턴: 최종평가 미응시자는 정규직 전환 불가", "기준없음"],
+    ["계약직: 직무교육 미참여자는 정규직 전환 불가", "기준없음"],
+    ["인턴: 교육 불참자는 정규직 전환 불가", "기준없음"],
+    ["계약직: 2차 평가 미선발자는 정규직 전환 불가", "기준없음"],
     // 가능성만 말한 문장은 전환이 없다고 적은 것이 아니다
     ["인턴: 평가 결과에 따라 정규직 전환이 불가할 수 있습니다", "기준없음"],
     ["계약직 (정규직 전환이 불가능할 수 있음)", "기준없음"],
@@ -887,6 +898,15 @@ describe("원문 일치 검사 — 전환이 없다고 적힌 문장 (실제 공
     expect(conversionOf(text, "계약직", "기준있음")).toBe("기준있음");
     // AI도 기준이 없다고 읽었을 때만 전환 없음이다.
     expect(conversionOf(text, "계약직", "기준없음")).toBe("없음");
+  });
+
+  it.each([
+    "체험형 인턴 합격자는 정규직 전환되지 않습니다",
+    "인턴 참여자는 정규직 전환과 무관합니다",
+    "기간제 근로자는 정규직 전환 대상 아님",
+    "인턴: 최종 선발자는 정규직 전환 없음",
+  ])("'%s'처럼 뽑힌 사람 모두를 주어로 한 문장은 그대로 전환 없음이다 (열 번째 검토에서 찾음)", (text) => {
+    expect(conversionOf(text, text.includes("인턴") ? "인턴" : "계약직", "기준없음")).toBe("없음");
   });
 
   it.each(["계약직은 정규직 전환 없음", "체험형 인턴은 정규직 전환 대상이 아닙니다", "본 직무는 계약직으로 정규직 전환 없음"])(
@@ -991,5 +1011,309 @@ describe("원문 일치 검사 — 인턴 문장을 AI가 계약직이라고만 
 
     expect(marks.map((mark) => mark.value)).toEqual(["인턴"]);
     expect(dropped).toEqual([]);
+  });
+});
+
+describe("원문 일치 검사 — 보수", () => {
+  // 지어낸 공고 글
+  const JOB = [
+    "[판교] 회계 담당자 연봉 3,000만원",
+    "급여: 월 2,250,000원",
+    "근무시간: 주 40시간 (1일 8시간, 주 5일)",
+    "급여: 회사 내규에 따름",
+    "급여: 3,000만원",
+    "시급 11,000원, 09:00~18:00 근무",
+    "식대 월 20만원 별도",
+  ].join("\n");
+  const JOB_TEXTS = { posting: JOB };
+  const candidate = (where: string, text: string, unit: unknown, amount: unknown, weeklyHours: unknown = 0) => ({
+    source: "posting",
+    where,
+    text,
+    unit,
+    amount,
+    weeklyHours,
+  });
+
+  it("문장에 적힌 금액과 단위 말이 있으면 금액·단위를 받는다", () => {
+    const { marks, dropped } = verifyPay([candidate("급여", "급여: 월 2,250,000원", "월급", 2_250_000)], JOB_TEXTS, AS_OF);
+
+    expect(marks).toEqual([
+      {
+        where: "급여",
+        text: "급여: 월 2,250,000원",
+        sourceName: "공고 본문(붙여넣은 글)",
+        asOf: AS_OF,
+        amount: 2_250_000,
+        unit: "월급",
+      },
+    ]);
+    expect(dropped).toEqual([]);
+  });
+
+  it("'3,000만원'처럼 줄여 적은 금액도 코드가 읽어 AI의 답과 맞춰 본다", () => {
+    const { marks } = verifyPay(
+      [candidate("제목", "[판교] 회계 담당자 연봉 3,000만원", "연봉", 30_000_000)],
+      JOB_TEXTS,
+      AS_OF,
+    );
+
+    expect(marks[0]).toMatchObject({ amount: 30_000_000, unit: "연봉" });
+  });
+
+  it("AI가 답한 금액이 문장에 없으면 금액과 단위를 버리고 문장은 남긴다", () => {
+    const { marks, dropped } = verifyPay(
+      [candidate("급여", "급여: 월 2,250,000원", "월급", 2_500_000)],
+      JOB_TEXTS,
+      AS_OF,
+    );
+
+    expect(marks).toHaveLength(1);
+    expect(marks[0].amount).toBeUndefined();
+    expect(marks[0].unit).toBeUndefined();
+    expect(dropped).toEqual([{ text: "급여: 월 2,250,000원", reason: "value-not-in-text", field: "amount" }]);
+  });
+
+  it("단위를 가리키는 말이 문장에 없으면 단위만 버리고, 문장에서 확인한 금액은 남긴다", () => {
+    const { marks, dropped } = verifyPay([candidate("급여", "급여: 3,000만원", "연봉", 30_000_000)], JOB_TEXTS, AS_OF);
+
+    expect(marks).toHaveLength(1);
+    expect(marks[0].amount).toBe(30_000_000);
+    expect(marks[0].unit).toBeUndefined();
+    expect(dropped).toEqual([{ text: "급여: 3,000만원", reason: "value-not-in-text", field: "unit" }]);
+  });
+
+  it("단위 말이 다른 금액 앞에만 있으면 그 단위를 받지 않는다 ('연봉 2,400만원 (월 200만원)'의 2,400만원을 월급이라고 답한 경우)", () => {
+    const text = "급여: 연봉 2,400만원 (월 200만원)";
+    const { marks, dropped } = verifyPay([candidate("급여", text, "월급", 24_000_000)], { posting: text }, AS_OF);
+
+    expect(marks).toHaveLength(1);
+    expect(marks[0].amount).toBe(24_000_000);
+    expect(marks[0].unit).toBeUndefined();
+    expect(dropped).toEqual([{ text, reason: "value-not-in-text", field: "unit" }]);
+  });
+
+  it("근무기간 6개월 뒤의 금액을 AI가 월급이라고 답하면 단위를 버린다", () => {
+    const text = "근무기간 6개월 급여 1,200만원";
+    const { marks, dropped } = verifyPay([candidate("급여", text, "월급", 12_000_000)], { posting: text }, AS_OF);
+
+    expect(marks[0].amount).toBe(12_000_000);
+    expect(marks[0].unit).toBeUndefined();
+    expect(dropped).toEqual([{ text, reason: "value-not-in-text", field: "unit" }]);
+  });
+
+  it("연봉과 월 금액을 금액마다 맞는 단위로 답하면 둘 다 받는다", () => {
+    const text = "급여: 연봉 3,000만원 (월 250만원)";
+    const { marks, dropped } = verifyPay(
+      [candidate("급여", text, "연봉", 30_000_000), candidate("급여", text, "월급", 2_500_000)],
+      { posting: text },
+      AS_OF,
+    );
+
+    expect(marks.map((mark) => [mark.amount, mark.unit])).toEqual([
+      [30_000_000, "연봉"],
+      [2_500_000, "월급"],
+    ]);
+    expect(dropped).toEqual([]);
+  });
+
+  it("금액이 있는데 AI가 단위를 비워 두면, 금액만 남긴다 (버린 값은 없다)", () => {
+    const { marks, dropped } = verifyPay([candidate("급여", "급여: 3,000만원", "", 30_000_000)], JOB_TEXTS, AS_OF);
+
+    expect(marks[0].amount).toBe(30_000_000);
+    expect(marks[0].unit).toBeUndefined();
+    expect(dropped).toEqual([]);
+  });
+
+  it("금액이 0인 문장('회사 내규에 따름')은 금액 없는 문장으로 남긴다", () => {
+    const { marks, dropped } = verifyPay([candidate("급여", "급여: 회사 내규에 따름", "", 0)], JOB_TEXTS, AS_OF);
+
+    expect(marks).toEqual([
+      { where: "급여", text: "급여: 회사 내규에 따름", sourceName: "공고 본문(붙여넣은 글)", asOf: AS_OF },
+    ]);
+    expect(dropped).toEqual([]);
+  });
+
+  it("주 근무시간은 코드가 문장에서 읽는다 (1일 8시간 × 주 5일도)", () => {
+    const { marks } = verifyPay(
+      [candidate("근무시간", "근무시간: 주 40시간 (1일 8시간, 주 5일)", "", 0, 40)],
+      JOB_TEXTS,
+      AS_OF,
+    );
+
+    expect(marks[0].weeklyHours).toBe(40);
+  });
+
+  it("코드가 읽지 못한 주 근무시간은 AI가 뭐라고 답했든 쓰지 않는다", () => {
+    const { marks, dropped } = verifyPay(
+      [candidate("급여", "시급 11,000원, 09:00~18:00 근무", "시급", 11_000, 40)],
+      JOB_TEXTS,
+      AS_OF,
+    );
+
+    expect(marks[0].weeklyHours).toBeUndefined();
+    expect(marks[0].amount).toBe(11_000);
+    expect(dropped).toEqual([
+      { text: "시급 11,000원, 09:00~18:00 근무", reason: "value-not-in-text", field: "weeklyHours" },
+    ]);
+  });
+
+  it("AI가 답한 시간과 코드가 읽은 시간이 다르면 코드가 읽은 값을 쓴다", () => {
+    const { marks } = verifyPay(
+      [candidate("근무시간", "근무시간: 주 40시간 (1일 8시간, 주 5일)", "", 0, 45)],
+      JOB_TEXTS,
+      AS_OF,
+    );
+
+    expect(marks[0].weeklyHours).toBe(40);
+  });
+
+  it("원문에 없는 문장과 허용 목록 밖의 위치·단위는 버린다", () => {
+    const { marks, dropped } = verifyPay(
+      [
+        candidate("급여", "급여: 월 3,000,000원", "월급", 3_000_000),
+        candidate("복리후생", "급여: 월 2,250,000원", "월급", 2_250_000),
+        candidate("급여", "급여: 월 2,250,000원", "주급", 2_250_000),
+        candidate("급여", "급여: 월 2,250,000원", "월급", "2,250,000"),
+      ],
+      JOB_TEXTS,
+      AS_OF,
+    );
+
+    expect(marks).toEqual([]);
+    expect(dropped.map((item) => item.reason)).toEqual(["not-in-posting", "bad-value", "bad-value", "bad-value"]);
+  });
+
+  it("두 번째 게시본의 문장은 위치 앞에 '두 번째 게시본'을 붙인다", () => {
+    const { marks } = verifyPay(
+      [{ source: "comparison", where: "급여", text: "급여: 월 230만원", unit: "월급", amount: 2_300_000, weeklyHours: 0 }],
+      { posting: JOB, comparison: "급여: 월 230만원" },
+      AS_OF,
+    );
+
+    expect(marks[0]).toMatchObject({ where: "두 번째 게시본 급여", sourceName: "두 번째 게시본(붙여넣은 글)", amount: 2_300_000 });
+  });
+});
+
+describe("원문 일치 검사 — 보수의 범위·수습·고정 수당", () => {
+  // 지어낸 공고 문장
+  const pay = (text: string, unit: string, amount: number) => ({
+    source: "posting",
+    where: "급여",
+    text,
+    unit,
+    amount,
+    weeklyHours: 0,
+  });
+  /** 문장 하나를 공고 글로 삼아 후보들을 검사한다 */
+  const verifyIn = (text: string, ...candidates: ReturnType<typeof pay>[]) =>
+    verifyPay(candidates, { posting: text }, AS_OF);
+
+  it("범위의 낮은 금액을 답하면 낮은 금액과 높은 금액(amountMax)을 함께 받는다", () => {
+    const text = "급여: 월 250~300만원";
+    const { marks, dropped } = verifyIn(text, pay(text, "월급", 2_500_000));
+
+    expect(marks[0]).toMatchObject({ amount: 2_500_000, amountMax: 3_000_000, unit: "월급" });
+    expect(dropped).toEqual([]);
+  });
+
+  it("AI가 범위의 높은 금액을 답해도 판정 재료의 금액은 낮은 금액이다", () => {
+    const text = "급여: 월 250만원~300만원";
+    const { marks, dropped } = verifyIn(text, pay(text, "월급", 3_000_000));
+
+    expect(marks[0]).toMatchObject({ amount: 2_500_000, amountMax: 3_000_000, unit: "월급" });
+    expect(dropped).toEqual([]);
+  });
+
+  it("띄어 적은 범위('월 250만 ~ 300만 원')도 한 조각으로 받는다", () => {
+    const text = "급여: 월 250만 ~ 300만 원";
+    const { marks } = verifyIn(text, pay(text, "월급", 3_000_000));
+
+    expect(marks[0]).toMatchObject({ amount: 2_500_000, amountMax: 3_000_000 });
+  });
+
+  it("범위가 아닌 금액에는 amountMax가 없다", () => {
+    const text = "급여: 월 250만원";
+    const { marks } = verifyIn(text, pay(text, "월급", 2_500_000));
+
+    expect(marks[0].amountMax).toBeUndefined();
+  });
+
+  it("어느 조각에도 없는 금액(범위 사이의 값)은 지금처럼 버린다", () => {
+    const text = "급여: 월 250~300만원";
+    const { marks, dropped } = verifyIn(text, pay(text, "월급", 2_800_000));
+
+    expect(marks[0].amount).toBeUndefined();
+    expect(dropped).toEqual([{ text, reason: "value-not-in-text", field: "amount" }]);
+  });
+
+  it.each([
+    ["급여: 수습 3개월간 월 220만원, 이후 월 250만원", 2_200_000],
+    ["수습기간 월 230만 원", 2_300_000],
+    ["수습 월 230만 원", 2_300_000],
+    ["급여: 월 250만원 (수습 3개월간 월 220만원)", 2_200_000],
+  ])("'%s'의 %d원은 수습 기간의 금액이다", (text, amount) => {
+    const { marks } = verifyIn(text, pay(text, "월급", amount));
+
+    expect(marks[0].probation).toBe(true);
+  });
+
+  it.each([
+    ["급여: 수습 3개월간 월 220만원, 이후 월 250만원"],
+    ["수습 종료 후 월 250만 원"],
+    ["수습 3개월 후 월 250만원"],
+    ["수습 이후 월 250만원"],
+    ["수습이 끝나면 월 250만원"],
+    ["이후 월 250만원"],
+    ["급여: 수습 월 230만 원, 수습 종료 후 월 250만 원"],
+    ["급여: 월 250만원 (수습 3개월간 월 220만원)"],
+  ])("'%s'의 250만원은 수습 기간의 금액이 아니다", (text) => {
+    const { marks } = verifyIn(text, pay(text, "월급", 2_500_000));
+
+    expect(marks[0].amount).toBe(2_500_000);
+    expect(marks[0].probation).toBeUndefined();
+  });
+
+  it("한 문장의 두 금액을 각각 답하면, 수습 금액과 그 뒤 금액을 나눠 표시한다", () => {
+    const text = "급여: 수습 3개월간 월 220만원, 수습 종료 후 월 250만원";
+    const { marks } = verifyIn(text, pay(text, "월급", 2_200_000), pay(text, "월급", 2_500_000));
+
+    expect(marks.map((mark) => [mark.amount, mark.probation])).toEqual([
+      [2_200_000, true],
+      [2_500_000, undefined],
+    ]);
+  });
+
+  it.each([
+    "포괄임금제 월 250만원",
+    "월 250만원 (고정 연장수당 포함)",
+    "월 250만원 (고정OT 포함)",
+    "월 250만원 (고정 초과근무수당 포함)",
+    "월 250만원 연장수당 포함",
+    "월 250만원 (시간외수당 포함)",
+    "월 250만원 (야간수당 포함)",
+    "월 250만원 (휴일수당 포함)",
+    "월 250만원 (제수당 포함)",
+    "월 250만원 (각종 수당 포함)",
+  ])("'%s'는 고정 수당이 들어 있는 금액이다", (text) => {
+    const { marks } = verifyIn(text, pay(text, "월급", 2_500_000));
+
+    expect(marks[0].includesFixedPay).toBe(true);
+  });
+
+  it.each([
+    "월 250만원 (식대 별도)",
+    "월 250만원 (상여금 별도)",
+    "월 250만원 (퇴직금 별도)",
+    "월 250만원 (연장수당 별도 지급)",
+    "월 250만원 (고정 연장수당 포함하지 않음)",
+    "월 250만원 (고정 연장수당 포함 안 됨)",
+    "월 250만원 (연장수당 포함되지 않습니다)",
+    "월 250만원 (연장수당 포함되어 있지 않음)",
+    "월 250만원",
+  ])("'%s'는 고정 수당이 들어 있다고 적은 것이 아니다", (text) => {
+    const { marks } = verifyIn(text, pay(text, "월급", 2_500_000));
+
+    expect(marks[0].includesFixedPay).toBeUndefined();
   });
 });

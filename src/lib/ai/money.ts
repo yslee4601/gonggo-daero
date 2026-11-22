@@ -1,0 +1,280 @@
+/**
+ * 보수 문장에서 금액·주 근무시간·급여 단위를 코드로 읽는다 (판정 규칙 D의 재료 검사).
+ * AI가 답한 숫자를 그대로 믿지 않고, 여기서 문장에서 직접 읽은 값과 맞을 때만 쓴다.
+ * AI를 부르지 않는 순수 함수만 둔다.
+ */
+import type { PayUnit } from "@/engine/pay";
+
+/** 숫자 하나: '2,250,000'처럼 쉼표로 묶은 것, 또는 '250', '2.5' */
+const NUM = String.raw`\d{1,3}(?:,\d{3})+(?!\d)|\d+(?:\.\d+)?`;
+/** 숫자에 붙는 한자어 단위 ('3천5백만'의 천·백·만) */
+const PART = String.raw`(?:${NUM})[억만천백십]{0,2}`;
+/**
+ * 이어 적은 조각들: '1억 2천만', '1만1천', '3천 5백만'.
+ * 띄어쓰기는 억·만·천 같은 단위 글자 바로 뒤에서만 잇는다.
+ * 그냥 숫자 뒤의 띄어쓰기까지 이으면 '2026 3,000만원'을 한 금액으로 읽는다.
+ */
+const PARTS = String.raw`${PART}(?:(?<=[억만천백십])\s?${PART})*`;
+/**
+ * 금액 표현. '원'으로 끝나는 것만 금액이다. 앞에 범위('250~')가 붙을 수 있다.
+ * '원격', '원서'처럼 '원'으로 시작하는 다른 말은 뺀다.
+ */
+const MONEY = new RegExp(
+  String.raw`(?<![\d,.])(?:(${PARTS})\s?[~∼～〜]\s?)?(${PARTS})\s?원(?!격|서|본|활|칙|래|룸|하[는고여])`,
+  "g",
+);
+const TOKEN = new RegExp(String.raw`(${NUM})|([억만천백십])`, "g");
+
+const SMALL: Record<string, number> = { 십: 10, 백: 100, 천: 1000 };
+const BIG: Record<string, number> = { 만: 10_000, 억: 100_000_000 };
+
+/** '3천5백만', '1억 2천만', '2,250,000' 같은 표현 하나를 원 단위 수로 바꾼다. */
+function parseKorean(expression: string): number {
+  let total = 0;
+  let group = 0; // 만·억 아래의 값
+  let pending: number | undefined;
+  for (const match of expression.matchAll(TOKEN)) {
+    const [, num, unit] = match;
+    if (num !== undefined) {
+      if (pending !== undefined) group += pending;
+      pending = Number(num.replaceAll(",", ""));
+      continue;
+    }
+    if (unit in SMALL) {
+      group += (pending ?? 1) * SMALL[unit];
+    } else {
+      group += pending ?? 0;
+      total += (group === 0 ? 1 : group) * BIG[unit];
+      group = 0;
+    }
+    pending = undefined;
+  }
+  return Math.round(total + group + (pending ?? 0));
+}
+
+/** 표현이 끝나는 큰 단위(만·억). 없으면 "" */
+function trailingBigUnit(expression: string): string {
+  const match = /[만억]$/.exec(expression.trim());
+  return match ? match[0] : "";
+}
+
+/**
+ * 문장에 적힌 금액(원)을 적힌 순서대로 모두 돌려준다.
+ * - '원'으로 끝나는 표현만 금액이다. '40시간', '6개월', '2026년', '122명', '80점', '5%'는 아니다.
+ * - 범위 '250~300만원'은 두 금액(2,500,000, 3,000,000)을 모두 돌려준다.
+ *   앞 금액에 만·억이 없으면 뒤 금액의 끝 단위를 빌려 쓴다.
+ */
+export function amountsIn(text: string): number[] {
+  const amounts: number[] = [];
+  for (const match of text.matchAll(MONEY)) {
+    const [, from, to] = match;
+    if (from !== undefined) {
+      const borrowed = /[만억]/.test(from) ? from : from + trailingBigUnit(to);
+      amounts.push(parseKorean(borrowed));
+    }
+    amounts.push(parseKorean(to));
+  }
+  return amounts;
+}
+
+/** 문장 안의 금액 조각 하나. 범위('250~300만원')면 낮은 값이 amount, 높은 값이 max다. */
+export interface AmountSpan {
+  amount: number;
+  max?: number;
+  /** 금액 표현이 시작하는 글자 자리 */
+  start: number;
+  /** 금액 표현이 끝나는 글자 자리 (그 글자는 들지 않는다) */
+  end: number;
+}
+
+/** 두 금액 조각 사이에 이것만 있으면 범위다 ('250만원~300만원') */
+const RANGE_GAP = /^\s*[~∼～〜]\s*$/;
+
+/** 두 금액으로 범위 조각을 만든다. 같은 금액이면 범위가 아니다. */
+function spanOf(low: number, high: number, start: number, end: number): AmountSpan {
+  const [amount, max] = [Math.min(low, high), Math.max(low, high)];
+  return amount === max ? { amount, start, end } : { amount, max, start, end };
+}
+
+/**
+ * 문장에 적힌 금액을 자리와 함께 조각으로 돌려준다 (적힌 순서).
+ * - 물결표로 이은 두 금액('250~300만원', '250만원~300만원', '250만 ~ 300만 원')은 한 조각이다.
+ * - 그 밖의 금액은 금액마다 조각 하나다.
+ * 금액을 읽는 방법은 amountsIn과 같다.
+ */
+export function amountSpansIn(text: string): AmountSpan[] {
+  const spans: AmountSpan[] = [];
+  for (const match of text.matchAll(MONEY)) {
+    const [whole, from, to] = match;
+    const start = match.index;
+    const end = start + whole.length;
+    const high = parseKorean(to);
+    if (from !== undefined) {
+      const borrowed = /[만억]/.test(from) ? from : from + trailingBigUnit(to);
+      spans.push(spanOf(parseKorean(borrowed), high, start, end));
+      continue;
+    }
+    // 바로 앞 조각과 물결표로만 떨어져 있으면 ('250만원~300만원') 두 조각을 하나의 범위로 묶는다.
+    const previous = spans[spans.length - 1];
+    if (previous && previous.max === undefined && RANGE_GAP.test(text.slice(previous.end, start))) {
+      spans[spans.length - 1] = spanOf(previous.amount, high, previous.start, end);
+      continue;
+    }
+    spans.push({ amount: high, start, end });
+  }
+  return spans;
+}
+
+/**
+ * 수습이 끝난 뒤를 말하는 말. '수습' 뒤에 오면 그 금액은 수습 기간의 금액이 아니다.
+ * '후'는 '후생', '후원', '후보'의 후가 아닐 때만 본다.
+ */
+const AFTER_PROBATION = /종료|만료|완료|끝나|끝난|마치|마친|지나|지난|이후|뒤|후(?![생원보배])/;
+
+/**
+ * 금액 조각이 수습 기간의 금액인지. 조각 바로 앞 토막(앞 조각의 끝, 없으면 문장 처음부터 이 조각의 시작까지)에
+ * '수습'이 있고, 그 '수습' 뒤에 수습이 끝난 뒤를 말하는 말('종료 후', '3개월 후', '이후', '끝나면')이 없을 때다.
+ * 예: '수습 3개월간 월 220만원' → 수습 금액. '수습 종료 후 월 250만 원', '이후 월 250만원' → 아님.
+ */
+export function isProbationSpan(text: string, spans: readonly AmountSpan[], index: number): boolean {
+  const from = index === 0 ? 0 : spans[index - 1].end;
+  const before = text.slice(from, spans[index].start);
+  const at = before.lastIndexOf("수습");
+  if (at === -1) return false;
+  return !AFTER_PROBATION.test(before.slice(at + "수습".length));
+}
+
+/** 시간 외 일에 주는 수당 이름 */
+const EXTRA_WORK = String.raw`(?:연장|시간외|야간|휴일|초과\s*근무|초과\s*근로)(?:\s*근로|\s*근무)?`;
+/**
+ * 금액에 고정 연장수당 같은 수당이 들어 있다고 적은 말.
+ * '포괄임금', '고정 연장수당 포함', '고정OT 포함', '고정 초과근무수당 포함', '연장·야간수당 포함',
+ * '시간외수당 포함', '제수당 포함', '각종 수당 포함'. '포함' 앞에 괄호 설명이 붙어도 된다 ('연장수당(월 20시간) 포함').
+ * '식대 별도', '상여금 별도', '연장수당 미포함'은 아니다.
+ */
+const FIXED_PAY = new RegExp(
+  String.raw`포괄\s*임금|(?:(?:고정\s*)?(?:${EXTRA_WORK}(?:\s*[·ㆍ,/및]\s*${EXTRA_WORK})*\s*수당|OT|오티)|(?<![가-힣])제\s*수당|각종\s*수당)\s*(?:\([^)]*\)\s*)?포함(?!\s*(?:하지\s*(?:않|아니)|하지는\s*않|되(?:어\s*있)?지\s*(?:않|아니)|하지\s*못|안\s*(?:됨|되|함|한)|아님))`,
+  "i",
+);
+
+/** 문장이 급여에 고정 연장수당 같은 수당이 들어 있다고 적었는지 */
+export function statesFixedPay(text: string): boolean {
+  return FIXED_PAY.test(text);
+}
+
+const HOURS = String.raw`(\d+(?:\.\d+)?)\s*시간`;
+/** 주 40시간, 주40시간, 주당 40시간 */
+const WEEKLY = new RegExp(String.raw`주\s*당?\s*${HOURS}`, "g");
+/** 40시간/주 */
+const PER_WEEK = new RegExp(String.raw`${HOURS}\s*\/\s*주`, "g");
+/** 1일 8시간, 일 8시간, 하루 8시간 ('11일', '5일'의 일은 아니다) */
+const DAILY = new RegExp(String.raw`(?:(?<!\d)1\s*일|하루|(?<![가-힣\d])일)\s*${HOURS}`, "g");
+/** 주 5일 */
+const DAYS = /주\s*(\d)\s*일/g;
+
+function numbersOf(text: string, pattern: RegExp): number[] {
+  return [...text.matchAll(pattern)].map((match) => Number(match[1]));
+}
+
+/** 바로 뒤에 오면 일하기로 한 시간이 아니라 한도를 적은 말 ('주 52시간 이내') */
+const LIMIT_AFTER = /^\s*(?:이내|이하|미만|한도|까지|[을를]\s*(?:넘지|초과하지))/;
+/** 바로 앞에 오면 연장·최대 시간을 적은 말 ('연장근로 주 12시간') */
+const LIMIT_BEFORE = /(?:연장근로|연장근무|초과근로|초과근무|연장|최대|최장)(?:는|은|시간은|시간)?\s*1?$/;
+
+/** 한도가 아닌, 일하기로 한 주 근무시간만 */
+function scheduledHours(text: string, pattern: RegExp): number[] {
+  const hours: number[] = [];
+  for (const match of text.matchAll(pattern)) {
+    const after = text.slice(match.index + match[0].length);
+    const before = text.slice(0, match.index);
+    if (LIMIT_AFTER.test(after) || LIMIT_BEFORE.test(before)) continue;
+    hours.push(Number(match[1]));
+  }
+  return hours;
+}
+
+/**
+ * 문장에 적힌 주 근무시간. 읽지 못하거나, 한 문장에 서로 다른 값이 적혀 있으면 undefined.
+ * 받는 모양: '주 40시간', '주40시간', '주당 40시간', '40시간/주', '1일(일, 하루) 8시간' × '주 5일'.
+ * '09:00~18:00' 같은 시각은 읽지 않는다 (쉬는 시간을 알 수 없다).
+ * '주 52시간 이내', '연장근로 주 12시간', '1일 8시간 이내'처럼 한도를 적은 말도 읽지 않는다.
+ */
+export function weeklyHoursIn(text: string): number | undefined {
+  const values = [...scheduledHours(text, WEEKLY), ...scheduledHours(text, PER_WEEK)];
+  // 하루 시간도 한도('1일 8시간 이내')는 읽지 않는다. 주 근무시간과 같은 검사(scheduledHours)를 쓴다.
+  const daily = [...new Set(scheduledHours(text, DAILY))];
+  const days = [...new Set(numbersOf(text, DAYS))];
+  if (daily.length === 1 && days.length === 1) values.push(daily[0] * days[0]);
+  const distinct = [...new Set(values)];
+  return distinct.length === 1 ? distinct[0] : undefined;
+}
+
+/** 단위마다 문장에 있어야 하는 말 */
+const UNIT_WORDS: Record<PayUnit, RegExp> = {
+  시급: /시급|시간급|시간당/,
+  일급: /일급|일당/,
+  // '12월 1일'의 월(숫자 바로 뒤의 월)과 '6개월'의 월은 아니다.
+  월급: /월급|매월|\/\s*월|(?<![\d개])월(?=\s|\d)/,
+  연봉: /연봉|연간|(?<![가-힣])연\s*\d/,
+};
+
+/** 문장에 그 급여 단위를 가리키는 말이 있는지 */
+export function unitWritten(unit: PayUnit, text: string): boolean {
+  return UNIT_WORDS[unit].test(text);
+}
+
+/**
+ * 금액 바로 뒤에 붙여 적은 단위 ('2,250,000원/월', '2,250,000원 (월급)', '3,000만원(연봉)').
+ * 단위 말 뒤에 숫자가 오면 뒤에 오는 다른 금액의 단위다 ('연봉 2,400만원 (월 200만원)'의 '(월 200').
+ */
+// 단위 말 바로 뒤는 낱말의 끝이어야 한다 (닫는 괄호, 쉼표, 빗금, 여는 괄호, 마침표, 가운뎃점, 쌍반점, 문장 끝, '기준'·'단위').
+// '(연장근로수당 별도)'의 '연', '(시간외수당 별도)'의 '시간', '(월요일 지급)'의 '월'은 단위 말이 아니다.
+const UNIT_END = "(?=\\s*(?:[),/(.·;]|$|기준|단위))";
+// 빗금 뒤에 적은 단위('원/월')는 뜻이 분명해서 띄어 쓴 다른 말이 와도 받는다 ('원/월 지급').
+// 숫자가 오면 다음 금액의 단위다 ('3,000만원/월 250만원'). 괄호 안에서는 받지 않는다 ('(시간 외 수당 별도)').
+const SLASH_END = `(?:${UNIT_END}|(?=\\s+[^\\s\\d]))`;
+const unitAfter = (words: string): RegExp =>
+  new RegExp(`^\\s*(?:/\\s*(?:${words})${SLASH_END}|\\(\\s*(?:${words})${UNIT_END})`);
+const UNIT_AFTER: Record<PayUnit, RegExp> = {
+  시급: unitAfter("시급|시간급|시간당|시간"),
+  일급: unitAfter("일급|일당|일"),
+  월급: unitAfter("월급|월"),
+  연봉: unitAfter("연봉|연간|연|년"),
+};
+
+const ALL_UNITS = Object.keys(UNIT_WORDS) as PayUnit[];
+
+/** index번째 조각 바로 앞 토막: 앞 조각의 끝(그 조각 뒤에 붙인 단위는 빼고), 없으면 문장 처음부터 이 조각의 첫 글자까지 */
+function stretchBefore(text: string, spans: readonly AmountSpan[], index: number): string {
+  let from = 0;
+  if (index > 0) {
+    const previousEnd = spans[index - 1].end;
+    const after = text.slice(previousEnd);
+    const attached = ALL_UNITS.map((unit) => UNIT_AFTER[unit].exec(after)?.[0].length ?? 0);
+    from = previousEnd + Math.max(...attached);
+  }
+  // 조각의 첫 글자(숫자)까지 넣는다. '월250만원', '연 3,000만원'의 단위 말은 바로 뒤에 숫자가 와야 읽힌다.
+  return text.slice(from, spans[index].start + 1);
+}
+
+/**
+ * index번째 금액 조각의 단위가 그 단위인지. 단위 말은 이 조각 바로 앞 토막(isProbationSpan과 같은 방법)이나
+ * 바로 뒤('원/월', '원(월급)')에서만 찾는다. 문장의 다른 금액 앞에 적힌 단위 말은 이 금액의 단위가 아니다
+ * ('연봉 2,400만원 (월 200만원)'의 2,400만원은 월급이 아니다).
+ * 앞 토막에 단위 말이 하나도 없으면 바로 앞 조각의 단위를 이어 쓴다 ('사원 월 230만원, 대리 250만원'의 250만원은 월급).
+ */
+export function unitWrittenAt(unit: PayUnit, text: string, spans: readonly AmountSpan[], index: number): boolean {
+  if (UNIT_AFTER[unit].test(text.slice(spans[index].end))) return true;
+  for (let at = index; at >= 0; at -= 1) {
+    const before = stretchBefore(text, spans, at);
+    if (UNIT_WORDS[unit].test(before)) return true;
+    if (ALL_UNITS.some((other) => UNIT_WORDS[other].test(before))) return false;
+    if (at > 0) {
+      // 앞 조각 뒤에 붙여 적은 단위('250만원/월, 300만원')도 이어 쓴다.
+      const attached = text.slice(spans[at - 1].end);
+      if (UNIT_AFTER[unit].test(attached)) return true;
+      if (ALL_UNITS.some((other) => UNIT_AFTER[other].test(attached))) return false;
+    }
+  }
+  return false;
+}

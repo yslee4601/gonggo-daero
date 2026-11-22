@@ -8,7 +8,7 @@
 import type { AskModel, AskRequest } from "./client";
 import type { SourceTexts } from "./verify";
 
-export type ExtractCondition = "entry" | "location" | "employment";
+export type ExtractCondition = "entry" | "location" | "employment" | "pay";
 
 const COMMON_RULES = `당신은 채용공고에서 문장을 찾아 옮기는 일만 합니다. 판정이나 평가는 하지 않습니다.
 
@@ -86,6 +86,29 @@ conversion은 다음 중 하나입니다.
 - "기준없음": 정규직 전환을 말하지만, '전환 가능', '우수자 전환'처럼 기준이 적혀 있지 않다.
 한 문장에 고용형태가 여러 가지 적혀 있으면(예: '정규직, 계약직'), 형태마다 후보를 하나씩 만들고 text에는 그 문장을 똑같이 적습니다. value 하나에 여러 형태를 함께 적지 않습니다.`;
 
+const PAY_RULES = `${COMMON_RULES}
+
+찾을 것: 급여 문장과 주 근무시간 문장.
+- 뽑는 문장은 세 가지입니다.
+  (가) 급여 금액을 적은 문장. 예: '월 2,250,000원', '연봉 3,000만원', '시급 11,000원'.
+  (나) 금액 없이 '회사 내규에 따름', '면접 후 협의', '추후 협의'처럼만 적은 급여 문장.
+  (다) 주 근무시간을 적은 문장. 예: '주 40시간', '1일 8시간, 주 5일'.
+- 급여(급여수준, 급여조건, 연봉, 보수, 임금) 칸의 문장 → where "급여".
+- 근무시간(근무일시, 근무요일) 칸의 문장 → where "근무시간".
+- 제목에 급여 금액이 있으면 → where "제목". 제목은 공고 이름이 적힌 줄입니다(보통 맨 위쪽에 있습니다). 회사 이름이나 사이트 이름만 있는 줄은 제목이 아닙니다. 급여 금액이 없는 제목은 옮기지 않습니다.
+- 그 밖의 본문에서 급여 금액이나 주 근무시간을 적은 문장 → where "본문".
+- 칸 이름만 있는 줄(예: '급여', '근무시간')은 옮기지 않습니다. 그 칸에 적힌 내용을 옮깁니다.
+- 뽑지 않는 것: 식대·교통비·상여금·성과급·복지포인트만 적은 문장, 채용 인원, 채용 기간·접수 기간, 수습 기간.
+두 번째 게시본이 있으면 같은 항목을 거기서도 찾습니다.
+
+각 문장에 대해:
+- unit: 급여 단위. "시급", "일급", "월급", "연봉" 가운데 하나. 문장에 단위를 가리키는 말(시급·시간당, 일급·일당, 월·월급·매월, 연봉·연간)이 없거나 금액이 없으면 빈 글자로 둡니다.
+- amount: 원 단위 정수. 예: '250만원' → 2500000, '3천만원' → 30000000. 범위('250~300만원')는 가장 낮은 금액을 적습니다. 금액이 없으면 0.
+- weeklyHours: 이 문장에 적힌 주 근무시간. 없으면 0. 다른 문장의 시간을 가져오지 않습니다.
+- 한 문장에 급여가 여러 가지 적혀 있으면(예: '사원 월 250만원, 주임 월 280만원'), 금액마다 후보를 하나씩 만들고 text에는 그 문장을 똑같이 적습니다.
+  수습 기간의 금액과 그 뒤의 금액이 함께 적혀 있어도(예: '수습 3개월간 월 220만원, 이후 월 250만원') 금액마다 후보를 하나씩 만듭니다.
+값은 문장에 적힌 것만 씁니다. 연봉을 월급으로 바꾸는 것처럼 계산하지 않습니다.`;
+
 const SOURCE_SCHEMA = { type: "string", enum: ["posting", "comparison"] };
 
 const ENTRY_SCHEMA = {
@@ -161,6 +184,30 @@ const EMPLOYMENT_SCHEMA = {
   additionalProperties: false,
 };
 
+const PAY_SCHEMA = {
+  type: "object",
+  properties: {
+    candidates: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          source: SOURCE_SCHEMA,
+          where: { type: "string", enum: ["제목", "급여", "근무시간", "본문"] },
+          text: { type: "string", description: "공고에 적힌 글자 그대로의 문장" },
+          unit: { type: "string", enum: ["시급", "일급", "월급", "연봉", ""] },
+          amount: { type: "integer", description: "원 단위 금액. 금액이 없으면 0" },
+          weeklyHours: { type: "number", description: "이 문장에 적힌 주 근무시간. 없으면 0" },
+        },
+        required: ["source", "where", "text", "unit", "amount", "weeklyHours"],
+        additionalProperties: false,
+      },
+    },
+  },
+  required: ["candidates"],
+  additionalProperties: false,
+};
+
 const SETTINGS: Record<
   ExtractCondition,
   { system: string; schema: Record<string, unknown>; ask: string }
@@ -179,6 +226,11 @@ const SETTINGS: Record<
     system: EMPLOYMENT_RULES,
     schema: EMPLOYMENT_SCHEMA,
     ask: "위 글에서 고용형태와 정규직 전환 문장을 찾아 주세요.",
+  },
+  pay: {
+    system: PAY_RULES,
+    schema: PAY_SCHEMA,
+    ask: "위 글에서 급여 문장과 주 근무시간 문장을 찾아 주세요.",
   },
 };
 

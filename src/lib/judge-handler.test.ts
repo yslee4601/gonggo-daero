@@ -3,7 +3,6 @@ import type { Company } from "@/types";
 import type { AskModel } from "./ai/client";
 import { exampleCompany } from "./company/fixtures";
 import { createJudgeLimiter, handleJudge, todayInSeoul } from "./judge-handler";
-import { NOT_READY_MESSAGE } from "./judge-request";
 
 // 공고 글은 지어낸 것이다.
 const POSTING = "[판교] 회계 담당자(신입)\n지원자격: 경력 3년 이상\n근무지: 경기 성남시 분당구";
@@ -102,6 +101,42 @@ describe("판정 주소 — 성공", () => {
   });
 });
 
+describe("판정 주소 — 보수", () => {
+  it("보수 요청이면 고른 회사의 공식 자료(평균 급여)를 넘겨 ③ 비교 곤란을 돌려준다", async () => {
+    const posting = "회계 담당자 채용\n급여: 회사 내규에 따름";
+    const ask: AskModel = async () => ({
+      candidates: [
+        { source: "posting", where: "급여", text: "급여: 회사 내규에 따름", unit: "", amount: 0, weeklyHours: 0 },
+      ],
+    });
+    // 지어낸 회사와 지어낸 값이다.
+    const company = exampleCompany() as Company;
+    company.facts = [
+      ...company.facts,
+      {
+        key: "avg_pay",
+        value: "1인 평균 급여 6,200만원",
+        level: "official",
+        sourceName: "사업보고서",
+        asOf: "2025-12-31",
+        checkedBy: "예소",
+        checkedOn: "2026-11-20",
+      },
+    ];
+
+    const response = await handleJudge(
+      post({ posting, condition: "pay", companyId: "example-co" }),
+      deps(ask, [company]),
+    );
+
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.verdict.condition).toBe("pay");
+    expect(body.verdict.code).toBe("NOT_COMPARABLE");
+    expect(body.verdict.reason).toContain("회사 전체 평균이고 신입 초봉이 아닙니다");
+  });
+});
+
 describe("판정 주소 — 거절", () => {
   it("JSON이 아닌 본문이면 400과 메시지를 돌려준다", async () => {
     const d = deps();
@@ -111,16 +146,6 @@ describe("판정 주소 — 거절", () => {
     expectJsonNoStore(response);
     const body = await response.json();
     expect(body).toEqual({ message: expect.stringMatching(/[가-힣]/) });
-  });
-
-  it("보수 조건이면 422와 준비 중 메시지를 돌려주고 AI를 부르지 않는다", async () => {
-    const ask = vi.fn(ENTRY_ASK);
-    const response = await handleJudge(post({ posting: POSTING, condition: "pay" }), deps(ask));
-
-    expect(response.status).toBe(422);
-    expectJsonNoStore(response);
-    expect(await response.json()).toEqual({ message: NOT_READY_MESSAGE });
-    expect(ask).not.toHaveBeenCalled();
   });
 
   it("공고 글이 없으면 400이다", async () => {
