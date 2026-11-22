@@ -638,8 +638,17 @@ function employmentWithinUnits(marks: EmploymentMark[], texts: SourceTexts, verd
     // 엔진의 ①: 모든 모집단위에 함께 적힌 형태가 하나라도 있으면 그대로 둔다 (한 모집단위에만 서로 맞는 줄이 더 있어도 된다.
     // 공고 끝의 공통 조건 줄은 마지막 모집단위에 붙어 읽힌다). 함께 적힌 형태가 없으면(영업은 인턴, 개발은 계약직) 같은 자리의 표기가 아니다.
     const formsOf = (unit: string) => new Set((byUnit.get(unit) ?? []).map((mark) => mark.value));
+    // 엔진이 '정규직'과 '무기계약직'을 한 자리의 표기로 보아 첫 줄을 '무기계약직'으로 낸 ①은, '무기계약직'이 모든 모집단위에
+    // (또는 제목처럼 모집단위 밖에) 적혀 있을 때만 그대로 둔다. 한 모집단위에만 적혀 있으면 다른 모집단위에 지원하는
+    // 사람에게 틀린 안내가 된다. 아래의 '모집단위마다 다르다'(④)로 보낸다 (#35 네 번째 검토).
+    const has = (value: string) => stated.some((mark) => mark.value === value);
+    const indefiniteInSomeUnitsOnly =
+      has("정규직") &&
+      has("무기계약직") &&
+      !outside.some((mark) => mark.value === "무기계약직") &&
+      !named.every((unit) => formsOf(unit).has("무기계약직"));
     const [firstForms, ...restForms] = named.map(formsOf);
-    if ([...firstForms].some((form) => restForms.every((forms) => forms.has(form)))) {
+    if (!indefiniteInSomeUnitsOnly && [...firstForms].some((form) => restForms.every((forms) => forms.has(form)))) {
       const conversions = marks.filter((mark) => mark.conversion !== undefined);
       const answers = named.map((unit) => conversions.filter((mark) => {
         // 제목처럼 모집단위 밖에 적힌 전환 안내는 모든 모집단위에 함께 걸린다.
