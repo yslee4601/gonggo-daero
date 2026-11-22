@@ -957,6 +957,8 @@ const NOT_A_DISTRICT = new Set([
   "지역구", "선거구", "출구", "입구", "연구", "기구", "지구", "가구", "인구", "요구", "문구", "도구", "항구", "영구", "친구", "복구", "누구",
   "출입구", "비상구", "창구", "완구", "침구", "공구", "용구", "야구", "축구", "농구", "배구", "탁구", "당구", "족구", "피구",
   "해군", "공군", "육군", "국군", "장군",
+  // 공고에 흔한 말 (11-22에 '근무지: 서울 강남구, 직군: 개발'이 '강남구, 직군'으로 읽히는 것을 찾았다)
+  "청구", "추구", "탐구", "촉구", "강구", "직군", "직무군", "직종군", "제품군", "상품군", "고객군", "사업군", "산업군", "후보군", "대상군",
 ]);
 
 /**
@@ -968,6 +970,23 @@ const NOT_A_DISTRICT = new Set([
 const DISTRICT_SEPARATOR = /또는|혹은|그리고|및|이나|(?<=[구군시](?:\s*\([^()]*\)|\s+(?:본사|지사|지점))?)(?:와|과)|[,/·ㆍ]/;
 const DISTRICT_AT_START = /^([가-힣]{1,5}(?:구|군|시))(?=청|(?:에서|에|으로|로|의|은|는|이|가|을|를|과|와|도)?(?:[^가-힣]|$))/;
 
+/** 같은 자리의 것을 잇는 말. 쉼표·빗금·가운뎃점은 칸과 칸을 나누기도 한다('본사: 서울 송파구 / 근무지: 서울 강남구'). */
+const JOINS_ALTERNATIVES = /^(?:또는|혹은|그리고|및|이나|와|과)$/;
+
+/**
+ * 나열의 첫 항목 끝에 적힌 지명. 첫 항목은 지명 앞에 다른 말이 붙어 있을 수 있다
+ * ('근무지는 송파구', '합격자는 서울 송파구', '입사 후에는 경기 성남시 분당구').
+ * 끝의 낱말 1~3개를 지명으로 읽어 보고, 읽힌 이름이 마지막 낱말일 때만 그 낱말들을 돌려준다.
+ */
+function districtAtEnd(head: string): string | undefined {
+  const words = head.split(/\s+/);
+  for (let take = Math.min(3, words.length); take >= 1; take -= 1) {
+    const tail = words.slice(-take).join(" ");
+    if (districtInItem(tail)?.name === words[words.length - 1]) return tail;
+  }
+  return undefined;
+}
+
 /** 항목의 처음부터 시·도와 시 이름만 건너뛴다. '수원시 영통구'는 한 곳이다. */
 function districtInItem(item: string) {
   let rest = item.trimStart();
@@ -975,7 +994,8 @@ function districtInItem(item: string) {
   let result: { name: string; upper: string[] } | undefined;
   for (let depth = 0; depth <= 2; depth++) {
     const name = DISTRICT_AT_START.exec(rest)?.[1];
-    if (name && !NOT_A_DISTRICT.has(name) && (!name.endsWith("시") || CITY_NAMES.has(name))) {
+    // '임상연구', '시장연구'처럼 '연구'로 끝나는 말도 지명이 아니다(그렇게 끝나는 구 이름은 없다).
+    if (name && !NOT_A_DISTRICT.has(name) && !name.endsWith("연구") && (!name.endsWith("시") || CITY_NAMES.has(name))) {
       result = { name, upper: [...upper] };
     }
     const prefix = /^([가-힣]+)\s+/.exec(rest);
@@ -993,9 +1013,12 @@ function districtInItem(item: string) {
  */
 /** 줄 맨 앞의 글머리표나 번호 ('- ', '· ', '■ ', 'ㅇ ', '① ', '1. ', '가. '). 'ㅇ'은 공공기관 공고에 흔하다. */
 const LINE_BULLET = /^\s*(?:[-–—*•·ㆍ○●◎■□▣▪◦▶▷◆◇※ㅇ]\s*|[①-⑳]\s*|(?:\d+|[가나다라마바사아자차카타파하])[.)]\s*)/;
-/** 문장 맨 앞의 근무지 칸 이름 ('근무지: ', '[근무지] ', '근무 위치 : ', '근무예정지: ', '【근무장소】') */
+/**
+ * 문장 맨 앞의 근무지 칸 이름 ('근무지: ', '[근무지] ', '근무 위치 : ', '근무예정지: ', '【근무장소】').
+ * 쌍점 대신 조사가 붙은 것도 지운다 ('근무지는 ', '근무 장소는 ', '근무 예정지가 ').
+ */
 const WORKPLACE_LABEL =
-  /^\s*(?:[[【［]\s*)?(?:근무\s*(?:예정\s*)?(?:지역|지|장소|처|위치)|배치\s*예정지|소재지)\s*(?:[\]】］]\s*[:：]?|[:：])\s*/;
+  /^\s*(?:[[【［]\s*)?(?:근무\s*(?:예정\s*)?(?:지역|지|장소|처|위치)|배치\s*예정지|소재지)\s*(?:[\]】］]\s*[:：]?|[:：]|(?:은|는|이|가)\s)\s*/;
 
 function severalDistrictsWritten(marks: LocationMark[]): string[] | undefined {
   for (const mark of marks) {
@@ -1005,11 +1028,18 @@ function severalDistrictsWritten(marks: LocationMark[]): string[] | undefined {
     const items = lineOf(mark).split(/(?<=[.!?])\s+/).flatMap((sentence) => {
       // 나누기 전에 문장 앞의 글머리표와 근무지 칸 이름을 지운다 ('- 근무지: ', '[근무지] ', '· 근무 위치: ').
       // 가운뎃점 글머리표는 나열하는 말이기도 해서, 먼저 지우지 않으면 칸 이름이 붙은 첫 지명을 읽지 못한다.
-      const [first, ...rest] = sentence.replace(LINE_BULLET, "").replace(WORKPLACE_LABEL, "").split(DISTRICT_SEPARATOR);
+      const listed = sentence.replace(LINE_BULLET, "").replace(WORKPLACE_LABEL, "");
+      const [first, ...rest] = listed.split(DISTRICT_SEPARATOR);
       if (!rest.length) return [];
       // 나열의 첫 지명도 후보가 된다. 지점 표기를 빼고 구·군·시 이름으로 끝나는 항목만 받는다.
       const head = first.trim().replace(/\s*(?:\([^()]*\)|\s(?:본사|지사|지점))$/, "").trim();
-      return /[구군시]$/.test(head) ? [head, ...rest] : rest;
+      if (!/[구군시]$/.test(head)) return rest;
+      // 처음부터 읽어 지명이 나오지 않으면 끝에서부터 읽는다 ('근무지는 송파구 또는 …', '합격자는 송파구와 …').
+      // '또는'·'와'처럼 같은 자리의 것을 잇는 말 앞에서만 그렇게 한다. 쉼표나 빗금 앞의 지명은 다른 칸의 것일 수 있다
+      // ('면접 장소는 서울 송파구, 근무지는 서울 강남구입니다').
+      const joined = JOINS_ALTERNATIVES.test(DISTRICT_SEPARATOR.exec(listed)?.[0] ?? "");
+      const atEnd = !districtInItem(head) && joined ? districtAtEnd(head) : undefined;
+      return [atEnd ?? head, ...rest];
     });
     for (const item of items) {
       const place = districtInItem(item);
