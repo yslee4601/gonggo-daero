@@ -26,6 +26,7 @@
 | React (`react`, `react-dom`) | 19.3.0 | MIT | https://github.com/react/react | 화면 | 2026-11-20 |
 | Tailwind CSS (`tailwindcss`, `@tailwindcss/turbopack`) | 4.3.3 | MIT | https://github.com/tailwindlabs/tailwindcss | 화면 꾸미기 | 2026-11-20 |
 | TypeScript (`typescript`) | 5.9.3 | Apache-2.0 | https://github.com/microsoft/TypeScript | 개발 도구 (타입 검사) | 2026-11-20 |
+| parse5 | 8.1.1 | MIT | https://github.com/inikulin/parse5 | 평가용 공고 HTML에서 칸과 글자 읽기 | 2026-11-22 |
 | Vitest (`vitest`) | 5.1.1 | MIT | https://github.com/vitest-dev/vitest | 개발 도구 (테스트) | 2026-11-20 |
 | ESLint (`eslint`) | 9.39.5 | MIT | https://github.com/eslint/eslint | 개발 도구 (코드 검사) | 2026-11-20 |
 | eslint-config-next | 16.4.6 | MIT | https://github.com/vercel/next.js/tree/canary/packages/eslint-config-next | 개발 도구 (코드 검사 규칙) | 2026-11-20 |
@@ -78,6 +79,13 @@ Linux 전용 sharp 패키지는 프로젝트 의존성을 바꾸지 않고 검�
 | lightningcss-linux-x64-gnu | 1.32.0 | MPL-2.0 | 개발 도구 | https://github.com/parcel-bundler/lightningcss |
 | lightningcss-linux-x64-gnu | 1.33.0 | MPL-2.0 | 개발 도구 | https://github.com/parcel-bundler/lightningcss |
 
+## 판정에 참고한 고시와 행정구역 자료
+
+| 이름 | 원문과 기준일 | 사용 범위와 확인 사항 |
+|---|---|---|
+| 고용노동부 최저임금 고시 | [2026년 적용](https://www.moel.go.kr/info/lawinfo/instruction/view.do?bbs_seq=20250800121), [2027년 적용](https://www.moel.go.kr/info/lawinfo/instruction/view.do?bbs_seq=20260800150) | 예소가 2026년 11월 21일 두 고시를 확인했다. 연도별 시급과 월 환산액, 적용 기간, 출처는 [상수 파일](../data/constants/minimum-wage.json)에 기록했다. |
+| 행정구역 현황 및 개편 근거 | [KOSIS](https://kosis.kr) 통계표 TX_315_2009_H1009(2025년), [전남광주통합특별시법 제7조](https://www.law.go.kr/lsLinkCommonInfo.do?chrClsCd=010202&lsJoLnkSeq=1033748503), [인천광역시 개편 안내](https://www.incheon.go.kr/IC01070101) | [근무지 주소를 비교하는 코드](../src/engine/region.ts)에서 2025년 행정구역 명칭과 2026년 개편 내용을 참고했다. 통계표 이용 조건과 2026년 개편 내용은 제출 전에 팀원이 다시 확인해야 한다. [작업 기록](TASKS.md) |
+
 ## 외부 데이터·API
 
 | 이름 | 제공 기관 | 허가 조건 | 기준일 | 쓰는 곳 |
@@ -87,24 +95,19 @@ Linux 전용 sharp 패키지는 프로젝트 의존성을 바꾸지 않고 검�
 | 상장사 2025년 사업보고서 3건 | 한국거래소 KIND에 제출된 파두·파인엠텍·피에이치에이 공시 | 공시 사실값과 출처만 수집. 재배포할 수 있다고 사람이 확인함(예소가 알려 옴, 2026-11-21). ☐ 근거가 되는 약관·조건의 이름과 주소는 사람이 이 칸에 적기. 보고서 전문 미포함 | 2025-12-31 | `data/companies`(앱의 근무지 판정에 쓰는 본사 주소 3개: 파두, 파인엠텍, 피에이치에이), `data/company-candidates`(나머지 사실, 확인 전), [원문 확인표](D1_COMPANY_REVIEW.md) |
 | 공공기관 일반현황·보수·직원 현황 | ALIO, 한국남부발전·한전원자력연료·한국로봇산업진흥원 공시 | 공개 열람 자료. 재배포할 수 있다고 사람이 확인함(예소가 알려 옴, 2026-11-21). ☐ 근거가 되는 약관·조건의 이름과 주소는 사람이 이 칸에 적기 (공공누리 유형 포함). 공시 전문·담당자 정보 미포함 | 보수 2025-12-31, 직원 2026-09-30, 일반현황 2026-11-20 관찰 | `data/companies`(앱의 근무지 판정에 쓰는 본사 주소 3개: 한국남부발전, 한전원자력연료, 한국로봇산업진흥원), D1 수집안(나머지 사실, 확인 전). [공시별 출처·제출일](research/d1-sources.json) |
 | 기업 공식 주소·채용공고의 기본 정보 일부 | 파두·파인엠텍 공식 사이트, PHC Group의 피에이치에이 공고, JOB-ALIO | 최소 사실값·부분 발췌. 전문·이미지 미포함. 재배포할 수 있다고 사람이 확인함(예소가 알려 옴, 2026-11-21). ☐ 근거가 되는 약관·조건의 이름과 주소는 사람이 이 칸에 적기 | 2026-11-20 관찰, 공고별 게시·마감일 별도 | `data/companies`(앱의 근무지 판정에 쓰는 파인엠텍 화성 사업장 주소 1개. 출처: 파인엠텍 공식 홈페이지), `data/company-candidates`, `data/sample-candidates`(앱에 미연결), [시연안](D1_DEMO.md) |
+| 공공기관 채용공고 30건의 기본 정보 | JOB-ALIO 공공기관 채용정보. 각 공고의 원문 링크는 평가 파일에 기록 | [잡알리오 저작권 정책](https://job.alio.go.kr/mobile2021/copyright.do)은 제공 공공데이터의 영리 목적 이용을 포함한 자유로운 활용을 안내한다. 비공개 정보와 정당한 허락이 없는 제3자 권리 자료는 제외한다. Q1은 기관·제목·채용 분류 등 다섯 칸·날짜·원문 주소와 자체 평가 결과를 공개한다. 결과에는 근거로 삼은 짧은 표기가 일부 있다. 기관이 작성한 본문 전체·첨부물·연락처는 배포 대상에서 뺐다. [공공데이터포털 채용정보 조회서비스](https://www.data.go.kr/data/15125273/openapi.do)도 해당 API의 이용허락범위를 ‘제한 없음’으로 표시한다. Q1의 수집처는 잡알리오 웹페이지다. ☐ 사람이 웹페이지 저작권 정책 원문을 열어 Q1 공개 항목과 짧은 인용의 재배포 조건을 확인한 뒤 확인자와 날짜를 적는다. | 2026-11-21 수집 (등록일 2026-08-25 ~ 11-20) | `eval/q1/postings.json`, [Q1 결과](../eval/q1/README.md). 앱에서는 쓰지 않음 |
 
-위 자료는 AI 수집안에서 시작했다. 주소 7개는 두 사람이 원문을 확인해 `data/companies`로 옮겼고(2026-11-21) 앱의 근무지 판정에 쓰인다. 이용·배포 조건은 사람이 확인했고 재배포할 수 있다고 예소가 알려 왔다(2026-11-21). 자료별 근거(약관·조건의 이름과 주소)는 위 표의 ☐에 사람이 적는다. 주소가 아닌 나머지 사실은 확인 전이고 앱에서 읽지 않는다.
+위 표에서 박람회 카드, 사업보고서, 공공기관 공시, 기업 공식 주소·공고 일부의 네 줄은 AI 수집안(D1)에서 시작했다. 주소 7개는 두 사람이 원문을 확인해 `data/companies`로 옮겼고(2026-11-21) 앱의 근무지 판정에 쓰인다. 이용·배포 조건은 사람이 확인했고 재배포할 수 있다고 예소가 알려 왔다(2026-11-21). 자료별 근거(약관·조건의 이름과 주소)는 위 표의 ☐에 사람이 적는다. 주소가 아닌 나머지 사실은 확인 전이고 앱에서 읽지 않는다. 공공기관 채용공고 30건(Q1)은 이 확인에 들어 있지 않다. 그 줄의 재배포 조건은 따로 확인할 일로 남아 있다.
 원문 URL·찾을 절·관찰일·제출일은 [D1 출처 목록](research/d1-sources.json)에 있다.
-
-### 판정에 참고한 고시와 행정구역 자료
-
-| 이름 | 원문과 기준일 | 사용 범위와 확인 사항 |
-|---|---|---|
-| 고용노동부 최저임금 고시 | [2026년 적용](https://www.moel.go.kr/info/lawinfo/instruction/view.do?bbs_seq=20250800121), [2027년 적용](https://www.moel.go.kr/info/lawinfo/instruction/view.do?bbs_seq=20260800150) | 예소가 2026년 11월 21일 두 고시를 확인했다. 연도별 시급과 월 환산액, 적용 기간, 출처는 [상수 파일](../data/constants/minimum-wage.json)에 기록했다. |
-| 행정구역 현황 및 개편 근거 | [KOSIS](https://kosis.kr) 통계표 TX_315_2009_H1009(2025년), [전남광주통합특별시법 제7조](https://www.law.go.kr/lsLinkCommonInfo.do?chrClsCd=010202&lsJoLnkSeq=1033748503), [인천광역시 개편 안내](https://www.incheon.go.kr/IC01070101) | [근무지 주소를 비교하는 코드](../src/engine/region.ts)에서 2025년 행정구역 명칭과 2026년 개편 내용을 참고했다. 통계표 이용 조건과 2026년 개편 내용은 제출 전에 팀원이 다시 확인해야 한다. [작업 기록](TASKS.md) |
 
 ## 이미지·글꼴·그 밖의 자원
 
 | 이름 | 만든 곳·출처 | 허가 조건 | 쓰는 곳 |
 |---|---|---|---|
-| (없음. 글꼴은 기기에 있는 기본 글꼴을 씁니다) | | | |
+| Pretendard | [웹 글꼴](#웹-글꼴) | SIL Open Font License 1.1 | 서비스 화면 |
+| 나눔고딕 | [Google Fonts](https://github.com/google/fonts/tree/main/ofl/nanumgothic) | SIL Open Font License 1.1 | 소개서 별첨 PDF |
 
-웹 화면에는 기기에 설치된 글꼴을 쓴다. [소개서 별첨](W3_APPENDIX.md)은 [주최 측 양식](https://drive.google.com/file/d/15gESCgdavnFcTF9xTV_3R2nZyhGbgC-P/view) 12쪽에 맞춰 작성했다. 별첨 PDF에는 [나눔고딕](https://github.com/google/fonts/tree/main/ofl/nanumgothic) 보통체와 굵은체를 사용했으며, 저작권 표시와 SIL OFL 1.1 전문을 파일에 첨부했다.
+[소개서 별첨](W3_APPENDIX.md)은 [주최 측 양식](https://drive.google.com/file/d/15gESCgdavnFcTF9xTV_3R2nZyhGbgC-P/view) 12쪽에 맞춰 작성했다. 별첨 PDF에는 [나눔고딕](https://github.com/google/fonts/tree/main/ofl/nanumgothic) 보통체와 굵은체를 사용했으며, 저작권 표시와 SIL OFL 1.1 전문을 파일에 첨부했다.
 
 ## Claude 자동 검토에 쓰는 도구
 
@@ -114,6 +117,10 @@ Linux 전용 sharp 패키지는 프로젝트 의존성을 바꾸지 않고 검�
 | actions/checkout | v5, `fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09` | MIT | https://github.com/actions/checkout | 검토할 코드 읽기 | 2026-11-20 |
 
 허가 조건은 각 공식 저장소의 LICENSE로 확인했다. 쓰는 법은 [CLAUDE_REVIEW.md](CLAUDE_REVIEW.md)에 있다.
+
+## 웹 글꼴
+
+[Pretendard 1.3.9](https://github.com/orioncactus/pretendard/releases/tag/v1.3.9)의 가변 WOFF2를 화면에 사용한다. SIL Open Font License 1.1이며, [저작권 표시와 허가 전문](../public/fonts/LICENSE-Pretendard.txt)을 함께 배포한다.
 
 ## AI 모델·개발 도구
 

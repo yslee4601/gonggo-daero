@@ -14,7 +14,7 @@ function itemProperties(request: AskRequest): Record<string, { enum?: string[] }
 }
 
 describe("AI 요청 만들기 — 공통 지시", () => {
-  it.each(["entry", "location"] as const)("%s 지시문은 원문 그대로 옮기고 지어내지 말라고 한다", (condition) => {
+  it.each(["entry", "location", "employment", "pay"] as const)("%s 지시문은 원문 그대로 옮기고 지어내지 말라고 한다", (condition) => {
     const { system } = buildExtractRequest(condition, { posting: POSTING });
 
     expect(system).toContain("글자 그대로");
@@ -172,5 +172,240 @@ describe("AI로 문장 뽑기", () => {
     const ask = async () => answer;
 
     await expect(extractCandidates(ask, "entry", { posting: POSTING })).rejects.toThrow();
+  });
+});
+
+describe("AI 요청 만들기 — 실제 AI 호출에서 찾은 것", () => {
+  const entry = () => buildExtractRequest("entry", { posting: "글" }).system;
+  const location = () => buildExtractRequest("location", { posting: "글" }).system;
+
+  it("신입 지원 가능 지시문은 '경력사항', '채용구분' 같은 칸의 표기를 지원자격으로 보라고 한다", () => {
+    expect(entry()).toContain("'경력사항'");
+    expect(entry()).toContain("'채용구분'");
+    expect(entry()).toContain('이런 칸에 적힌 신입·경력 표기는 모두 where "지원자격"입니다');
+  });
+
+  it("신입 지시문은 '응시자격' 칸도 지원자격으로 보고, 필요한 경력을 적은 줄이 여러 개면 줄마다 옮기라고 한다 (실제 공고 30건에서 찾음)", () => {
+    // 공공기관 채용정보는 이 칸을 '응시자격'이라고 부른다. 직급마다 '○년 이상 경력이 있는 자'를 나열한 공고에서
+    // AI가 그 줄들을 옮기지 않아, 채용구분 '신입+경력'만 보고 ①(신입 지원 가능)이 나왔다.
+    expect(entry()).toContain("지원자격(자격요건, 응시자격) 칸의 경력 문장");
+    expect(entry()).toContain("줄마다 후보를 하나씩 만듭니다. 한 줄만 고르거나 건너뛰지 않습니다.");
+  });
+
+  it("신입 지원 가능 지시문은 칸 이름만 있는 줄을 옮기지 말라고 한다", () => {
+    expect(entry()).toContain("칸 이름만 있는 줄");
+  });
+
+  it("제목은 '첫 줄'이 아니라 '공고 이름이 적힌 줄'이라고 한다 (첫 줄이 회사 이름인 공고가 있다)", () => {
+    for (const system of [entry(), location()]) {
+      expect(system).toContain("제목은 공고 이름이 적힌 줄입니다");
+      expect(system).not.toContain("첫 줄");
+    }
+  });
+
+  it("회사 이름이나 사이트 이름만 있는 줄은 제목이 아니라고 한다", () => {
+    for (const system of [entry(), location()]) {
+      expect(system).toContain("회사 이름이나 사이트 이름만 있는 줄은 제목이 아닙니다");
+    }
+  });
+
+  it("근무지 지시문도 칸 이름만 있는 줄을 옮기지 말라고 한다", () => {
+    expect(location()).toContain("칸 이름만 있는 줄(예: '근무지', '근무지역')은 옮기지 않습니다");
+  });
+
+  it("근무지 지시문은 지역 이름이 없는 제목을 옮기지 말라고 한다", () => {
+    expect(location()).toContain("지역 이름이 없는 제목은 옮기지 않습니다");
+  });
+
+  it("근무지 지시문은 근무지 칸의 문장은 지역 이름이 없어도 옮기라고 한다", () => {
+    expect(location()).toContain("이 칸의 문장은 지역 이름이 없어도 옮깁니다");
+  });
+
+  it("근무지 지시문은 회사 주소를 알리는 '본사' 칸을 근무지로 옮기지 말라고 한다", () => {
+    expect(location()).toContain("회사가 어디에 있는지를 알리는 칸이나 문장은 근무지 문장이 아닙니다");
+  });
+
+  it("근무지 지시문은 한 문장에 지역이 여러 곳이면 지역마다 후보를 내라고 한다", () => {
+    expect(location()).toContain("지역마다 후보를 하나씩 만들고");
+  });
+});
+
+describe("AI 요청 만들기 — 고용형태·전환", () => {
+  const employment = () => buildExtractRequest("employment", { posting: "글" });
+
+  it("고용형태 틀은 모든 값을 반드시 채우게 하고, 전환이 없으면 빈 글자로 두게 한다", () => {
+    expect(employment().schema).toEqual({
+      type: "object",
+      properties: {
+        candidates: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              source: { type: "string", enum: ["posting", "comparison"] },
+              where: { type: "string", enum: ["제목", "고용형태", "본문"] },
+              text: { type: "string", description: "공고에 적힌 글자 그대로의 문장" },
+              value: { type: "string", enum: ["정규직", "계약직", "인턴", "비정규직", "무기계약직", "기타", "표기없음"] },
+              conversion: { type: "string", enum: ["기준있음", "기준없음", ""] },
+            },
+            required: ["source", "where", "text", "value", "conversion"],
+            additionalProperties: false,
+          },
+        },
+      },
+      required: ["candidates"],
+      additionalProperties: false,
+    });
+  });
+
+  it("고용형태 요청은 고용형태와 정규직 전환 문장을 찾아 달라고 묻는다", () => {
+    expect(employment().user).toContain("위 글에서 고용형태와 정규직 전환 문장을 찾아 주세요.");
+  });
+
+  it("고용형태 지시문은 근무형태·채용형태·고용구분 칸을 고용형태로 보라고 한다", () => {
+    expect(employment().system).toContain('고용형태(근무형태, 채용형태, 고용구분) 칸의 문장 → where "고용형태"');
+  });
+
+  it("고용형태 지시문은 고용형태 말이 없는 제목과 칸 이름만 있는 줄을 옮기지 말라고 한다", () => {
+    const { system } = employment();
+
+    expect(system).toContain("고용형태 말이 없는 제목은 옮기지 않습니다");
+    expect(system).toContain("칸 이름만 있는 줄");
+    expect(system).toContain("제목은 공고 이름이 적힌 줄입니다");
+    expect(system).toContain("회사 이름이나 사이트 이름만 있는 줄은 제목이 아닙니다");
+    expect(system).not.toContain("첫 줄");
+  });
+
+  it("고용형태 지시문은 '정규직 전환'의 정규직을 지금의 고용형태로 보지 말라고 한다", () => {
+    const { system } = employment();
+
+    expect(system).toContain("'정규직 전환'의 '정규직'은 지금의 고용형태가 아닙니다");
+    expect(system).toContain("'계약직(정규직 전환 가능)' → value \"계약직\", conversion \"기준없음\"");
+    expect(system).toContain("value \"인턴\", conversion \"기준있음\"");
+  });
+
+  it("고용형태 지시문은 전환 조건·시기·심사 방법이 있을 때만 기준있음이라고 한다", () => {
+    const { system } = employment();
+
+    expect(system).toContain("전환 조건·시기·심사 방법 가운데 하나라도 구체적으로 적혀 있다");
+    expect(system).toContain("'전환 가능', '우수자 전환'처럼 기준이 적혀 있지 않다");
+  });
+
+  it("고용형태 지시문은 한 문장에 형태가 여러 가지면 형태마다 후보를 내라고 한다", () => {
+    expect(employment().system).toContain("형태마다 후보를 하나씩 만들고 text에는 그 문장을 똑같이 적습니다");
+  });
+
+  it("고용형태 지시문은 복리후생·회사 소개·급여 문장을 옮기지 말라고 한다", () => {
+    expect(employment().system).toContain("복리후생, 회사 소개, 급여 문장은 고용형태 문장이 아닙니다");
+  });
+
+  it("'비정규직'이라고만 적힌 칸은 비정규직으로 옮기라고 한다 (실제 공고 30건에서 찾음)", () => {
+    const { system } = employment();
+    expect(system).toContain(`- "비정규직": '비정규직'이라고 적혀 있을 때.`);
+    expect(system).toContain("'비정규직, 계약직'처럼 형태를 나열하면 각 형태를 별도 후보로 옮깁니다.");
+  });
+
+  it("'무기계약직'이라고 적힌 칸은 기타가 아니라 무기계약직으로 옮기라고 한다 (11-21 두 사람이 정함)", () => {
+    const { system } = employment();
+    expect(system).toContain(`- "무기계약직": '무기계약직'이라고 적혀 있을 때.`);
+    expect(system).toContain(`- "기타": 공무직, 파견, 프리랜서, 아르바이트처럼 그 밖의 형태.`);
+    expect(system).not.toContain("무기계약직, 파견, 프리랜서");
+  });
+});
+
+describe("AI 요청 만들기 — 고용형태 지시문 (실제 AI 호출에서 찾은 것)", () => {
+  const system = () => buildExtractRequest("employment", { posting: "글" }).system;
+
+  it("고용형태 칸에 적힌 형태는 다른 문장에 무엇이 있든 옮기라고 한다", () => {
+    expect(system()).toContain("고용형태 칸에 형태가 적혀 있으면 반드시 옮깁니다");
+  });
+
+  it("고용형태 말이 없는 문장을 '표기없음' 후보로 만들지 말라고 한다", () => {
+    expect(system()).toContain('고용형태 말이 없는 제목이나 문장을 "표기없음"으로 옮기지 않습니다');
+  });
+});
+
+describe("AI 요청 만들기 — 교육·면접 장소는 근무지가 아니다", () => {
+  it("근무지 지시문은 본문 문장 가운데 교육·연수·면접·시험을 하는 곳만 알리는 문장을 옮기지 말라고 한다", () => {
+    const { system } = buildExtractRequest("location", { posting: "공고" });
+
+    expect(system).toContain("교육·연수·면접·시험을 하는 곳만 알리는 문장");
+    // 이 말을 따로 한 줄로 두면 AI가 제목의 지역까지 옮기지 않았다(실제 호출에서 6번 중 0번).
+    // 그래서 '본문' 줄 안에 둔다.
+    expect(system).toMatch(/where "본문"\.[^\n]*교육·연수·면접·시험/);
+  });
+});
+
+describe("AI 요청 만들기 — 아니라고 적은 지역 (검토에서 찾음)", () => {
+  it("근무지 지시문은 '서울이 아니라 부산'의 서울을 후보로 만들지 말라고 한다", () => {
+    const { system } = buildExtractRequest("location", { posting: "글" });
+
+    expect(system).toContain("아니라고 한 지역은 후보로 만들지 않습니다");
+  });
+});
+
+describe("AI 요청 만들기 — 보수", () => {
+  const pay = () => buildExtractRequest("pay", { posting: "글" });
+
+  it("보수 틀은 모든 값을 반드시 채우게 하고, 없는 값은 빈 글자나 0으로 두게 한다", () => {
+    expect(pay().schema).toEqual({
+      type: "object",
+      properties: {
+        candidates: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              source: { type: "string", enum: ["posting", "comparison"] },
+              where: { type: "string", enum: ["제목", "급여", "근무시간", "본문"] },
+              text: { type: "string", description: "공고에 적힌 글자 그대로의 문장" },
+              unit: { type: "string", enum: ["시급", "일급", "월급", "연봉", ""] },
+              amount: { type: "integer", description: "원 단위 금액. 금액이 없으면 0" },
+              weeklyHours: { type: "number", description: "이 문장에 적힌 주 근무시간. 없으면 0" },
+            },
+            required: ["source", "where", "text", "unit", "amount", "weeklyHours"],
+            additionalProperties: false,
+          },
+        },
+      },
+      required: ["candidates"],
+      additionalProperties: false,
+    });
+  });
+
+  it("보수 요청은 급여와 근무시간 문장을 찾아 달라고 묻는다", () => {
+    expect(pay().user).toContain("위 글에서 급여 문장과 주 근무시간 문장을 찾아 주세요.");
+  });
+
+  it("보수 지시문은 금액 문장, 금액 없는 급여 문장, 주 근무시간 문장을 뽑으라고 한다", () => {
+    const { system } = pay();
+
+    expect(system).toContain("급여 금액을 적은 문장");
+    expect(system).toContain("'회사 내규에 따름', '면접 후 협의', '추후 협의'");
+    expect(system).toContain("주 근무시간을 적은 문장");
+  });
+
+  it("보수 지시문은 식대·상여금 같은 문장과 채용 인원·기간을 뽑지 말라고 한다", () => {
+    const { system } = pay();
+
+    for (const word of ["식대", "교통비", "상여금", "성과급", "복지포인트", "채용 인원"]) {
+      expect(system).toContain(word);
+    }
+  });
+
+  it("보수 지시문은 범위의 가장 낮은 금액을 amount로 적으라고 한다", () => {
+    expect(pay().system).toContain("'250~300만원'");
+    expect(pay().system).toContain("가장 낮은 금액");
+  });
+
+  it("보수 지시문은 수습 기간 금액과 그 뒤 금액이 함께 있으면 금액마다 후보를 만드는 예를 든다", () => {
+    expect(pay().system).toContain("'수습 3개월간 월 220만원, 이후 월 250만원'");
+  });
+
+  it("보수 지시문은 급여 칸으로 보는 이름을 알려 주고, 칸 이름만 있는 줄은 뽑지 말라고 한다", () => {
+    const { system } = pay();
+
+    expect(system).toContain('급여(급여수준, 급여조건, 연봉, 보수, 임금) 칸의 문장 → where "급여"');
+    expect(system).toContain("칸 이름만 있는 줄");
   });
 });

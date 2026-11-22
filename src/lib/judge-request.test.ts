@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MAX_INPUT_LENGTH, NOT_READY_MESSAGE, parseJudgeRequest } from "./judge-request";
+import { MAX_INPUT_LENGTH, parseJudgeRequest } from "./judge-request";
 
 // 공고 글은 지어낸 것이다.
 const POSTING = "[판교] 회계 담당자(신입)\n지원자격: 경력 3년 이상";
@@ -18,6 +18,20 @@ describe("판정 요청 읽기 — 받는 것", () => {
     ).toEqual({
       ok: true,
       value: { posting: POSTING, comparison: "지원자격: 신입 및 경력", condition: "location" },
+    });
+  });
+
+  it("고용형태·전환 조건도 받는다", () => {
+    expect(parseJudgeRequest({ posting: POSTING, condition: "employment" })).toEqual({
+      ok: true,
+      value: { posting: POSTING, condition: "employment" },
+    });
+  });
+
+  it("보수 조건도 받는다 (네 조건이 모두 준비됐다)", () => {
+    expect(parseJudgeRequest({ posting: POSTING, condition: "pay" })).toEqual({
+      ok: true,
+      value: { posting: POSTING, condition: "pay" },
     });
   });
 
@@ -122,17 +136,6 @@ describe("판정 요청 읽기 — 거절하는 것", () => {
     ["대문자면", "ENTRY"],
   ])("조건이 %s 400이다", (_name, condition) => {
     expect(parseJudgeRequest({ posting: POSTING, condition })).toMatchObject({ ok: false, status: 400 });
-  });
-
-  it.each(["employment", "pay"])("조건 %s은 아직 준비 중이라 422이고 볼 수 있는 조건을 알려 준다", (condition) => {
-    expect(parseJudgeRequest({ posting: POSTING, condition })).toEqual({
-      ok: false,
-      status: 422,
-      message: NOT_READY_MESSAGE,
-    });
-    expect(NOT_READY_MESSAGE).toBe(
-      "이 조건은 아직 준비 중입니다. 지금은 '신입 지원 가능'과 '실제 근무지'를 볼 수 있습니다.",
-    );
   });
 
   it.each([

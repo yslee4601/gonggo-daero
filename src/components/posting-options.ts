@@ -22,7 +22,7 @@ export const views = [
 ] as const;
 
 export const conditions = [
-  { id: "entry", title: "신입 지원 가능", description: "경력 요건과 신입 지원 여부" },
+  { id: "entry", title: "신입 지원 여부", description: "경력 요건과 신입 지원 여부" },
   { id: "location", title: "실제 근무지", description: "출근할 사업장 주소" },
   { id: "employment", title: "고용형태·전환", description: "계약 기간과 정규직 전환 조건" },
   { id: "pay", title: "보수", description: "급여와 근무시간" },
@@ -83,6 +83,30 @@ export const demoScenarios: readonly (Verdict & { exampleId: string })[] = [
       "신입 지원자에게 인정되는 프로젝트나 인턴 경험이 있나요?",
       "최신 지원자격을 확인할 수 있는 공고 링크를 알려주실 수 있나요?",
     ],
+  },
+  {
+    code: "NO_EVIDENCE",
+    condition: "location",
+    exampleId: "entry",
+    aiWritten: [],
+    reason: "두 공고 모두 서울 마포구를 안내하지만, 실제 배치를 대조할 사업장 자료는 이 예시에 없어요.",
+    evidence: [
+      { kind: "posting", sourceName: "기준 공고 · 근무지", text: "근무지: 서울 마포구", asOf: "2026-11-20" },
+      { kind: "posting", sourceName: "비교 공고 · 근무지", text: "근무지: 서울 마포구", asOf: "2026-11-20" },
+    ],
+    questions: ["입사 후 실제로 출근할 사업장의 주소를 알려 주실 수 있나요?"],
+  },
+  {
+    code: "CONFIRMED",
+    condition: "employment",
+    exampleId: "entry",
+    aiWritten: [],
+    reason: "두 공고 모두 고용형태를 정규직으로 안내해요.",
+    evidence: [
+      { kind: "posting", sourceName: "기준 공고 · 고용형태", text: "고용형태: 정규직", asOf: "2026-11-20" },
+      { kind: "posting", sourceName: "비교 공고 · 고용형태", text: "고용형태: 정규직", asOf: "2026-11-20" },
+    ],
+    questions: [],
   },
   {
     code: "CONFIRMED",

@@ -28,6 +28,8 @@ export interface Verdict {
   evidence: Evidence[];
   questions: string[]; // 부스 질문 (①이면 비어 있을 수 있음)
   aiWritten: string[]; // AI가 쓴 항목 이름 (화면 표시용)
+  /** 첫 줄: 사용자가 고른 조건에 대한 답을 한 줄로. 코드가 만든다 (AI가 쓰지 않는다). 없으면 화면은 이유부터 보여 준다. */
+  headline?: string;
 }
 
 // ---------------------------------------------------------------------------
