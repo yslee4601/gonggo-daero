@@ -5,7 +5,7 @@ export const views = [
     id: "quick",
     label: "빠른 입력",
     title: "채용공고 확인",
-    description: "채용공고를 붙여넣고 확인할 조건을 하나 골라 주세요",
+    description: "공고 글을 붙여넣거나 이미지를 첨부하고, 확인할 조건을 하나 골라 주세요",
   },
   {
     id: "compare",

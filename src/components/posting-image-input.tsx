@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type ClipboardEvent, type ReactNode } from "react";
+import "./posting-image-input.css";
 
 const imageTypes = ["image/png", "image/jpeg"];
 const maxBytes = 12 * 1024 * 1024;
@@ -76,13 +77,14 @@ function ImageAttachment({ file, label, onRemove, onApply }: {
     <>
       <div className="scan-attachment">
         <button type="button" className="scan-thumbnail" aria-label={label + " 이미지 확인"}
-          data-pending-scan={applied ? undefined : true} onClick={() => dialog.current?.showModal()}>
+          title="원본 이미지와 읽어낸 글 확인" data-pending-scan={applied ? undefined : true}
+          onClick={() => dialog.current?.showModal()}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img ref={thumbnail} alt="" />
+          <span className="scan-caption" role="status">{applied ? "추가됨" : busy ? "읽는 중…" : "글 확인"}</span>
         </button>
         <button type="button" className="scan-remove" aria-label={label + " 첨부 이미지 제거"}
           onClick={onRemove}>×</button>
-        <span role="status">{applied ? "공고에 추가됨" : busy ? "글자 읽는 중…" : "이미지를 눌러 글 확인"}</span>
       </div>
       <dialog className="clear-dialog scan-dialog" ref={dialog} aria-labelledby={id}>
         <header>
@@ -162,10 +164,16 @@ export function PostingImageInput({ label, fieldId, onScan, onApply, children }:
       <div className="scan-composer" onPaste={paste}>
         {file && <ImageAttachment file={file} label={label} onRemove={remove} onApply={onApply} />}
         {children}
-        <button type="button" className="scan-add" disabled={Boolean(file)}
-          aria-label={label + " 이미지 첨부"} title="이미지 첨부 (PNG, JPG)" onClick={() => picker.current?.click()}>
-          <span aria-hidden="true">+</span>
-        </button>
+        <div className="scan-toolbar">
+          <div className="scan-add-wrap">
+            <button type="button" className="scan-add" disabled={Boolean(file)}
+              aria-label={label + " 이미지 첨부"} aria-describedby={fieldId + "-image-tip"}
+              onClick={() => picker.current?.click()}>
+              <span className="scan-plus-icon" aria-hidden="true" />
+            </button>
+            <span className="scan-tooltip" role="tooltip" id={fieldId + "-image-tip"}>이미지 추가</span>
+          </div>
+        </div>
         <input ref={picker} type="file" hidden accept={imageTypes.join(",")} onChange={(event) => {
           const image = event.target.files?.[0];
           event.target.value = "";

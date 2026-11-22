@@ -112,8 +112,8 @@ function PostingField({
   const primary = name === "posting";
   const id = primary ? "posting" : "comparison-posting";
   const placeholder = primary
-    ? "공고 제목과 모집요강을 붙여넣어 주세요"
-    : "다른 사이트에 올라온 같은 공고 내용을 붙여넣어 주세요";
+    ? "공고 제목과 모집요강을 붙여넣거나 +로 이미지를 첨부해 주세요"
+    : "다른 사이트의 같은 공고를 붙여넣거나 +로 이미지를 첨부해 주세요";
   const description = issue ? "privacy-hint posting-error" : "privacy-hint";
 
   return (
