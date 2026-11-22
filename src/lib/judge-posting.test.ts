@@ -1018,6 +1018,19 @@ describe("공고 판정 — 고용형태·전환", () => {
       expect((await judgeTable(lines, [["정규직, 계약직", "정규직"]])).code).toBe("NO_EVIDENCE");
     });
 
+    it.each([
+      "모집분야 | 인원 | 고용형태(계약기간)",
+      "모집분야(직무) | 인원 | 고용형태",
+      "모집분야 (직무)\t인원\t고용형태 (기간)",
+    ])("머리 칸에 괄호 설명이 붙은 표도 읽는다. 행마다 형태가 다르면 ④다 (%s) (#34 검토, CodeRabbit)", async (header) => {
+      const cut = (row: string) => (header.includes("\t") ? row.replaceAll(" | ", "\t") : row);
+      const rows = [cut("영업 | 2명 | 정규직"), cut("물류 | 1명 | 계약직")];
+      const verdict = await judgeTable([header, ...rows], [[rows[0], "정규직"], [rows[1], "계약직"]]);
+
+      expect(verdict.code).toBe("NO_EVIDENCE");
+      expect(verdict.reason).toBe(UNITS_REASON);
+    });
+
     it.each(["모집분야 | 고용형태", "모집분야 | 근무지 | 고용형태"])("대괄호 아래 표의 같은 직무는 상위 모집단위까지 견준다 (%s)", async (header) => {
       const sales = header.includes("근무지") ? "영업 | 서울 | " : "영업 | ";
       const lines = ["[신입]", header, sales + "인턴", "", "[경력]", header, sales + "정규직"];
@@ -3927,6 +3940,33 @@ describe("공고 판정 — 신입 조건의 모집단위 (11-22에 정함. 기�
     const verdict = await judgeEntryOf(
       ["사무직 채용", ...lines],
       [entry("지원자격", quotes[0], "신입가능"), entry("지원자격", quotes[1], "경력만")],
+    );
+
+    expect(verdict.code).toBe("CONFLICT");
+  });
+
+  it.each([
+    [["모집분야 | 지원자격(필수) | 우대사항", "영업 | 신입 지원 가능 | 운전면허", "물류 | 관련 경력 2년 이상 | 지게차 자격"], ["신입 지원 가능", "관련 경력 2년 이상"]],
+    [["모집분야(직무)\t자격요건 (필수)", "영업\t신입 지원 가능", "물류\t관련 경력 2년 이상"], ["영업\t신입 지원 가능", "물류\t관련 경력 2년 이상"]],
+    [["채용분야 | 인원 | 신입/경력 (택1)", "영업 | 2명 | 신입", "물류 | 1명 | 경력 2년 이상"], ["2명 | 신입", "1명 | 경력 2년 이상"]],
+  ])("머리 칸에 괄호 설명이 붙어 있어도 지원자격 열로 읽는다 (④) (#34 검토, CodeRabbit): %j", async (lines, quotes) => {
+    const verdict = await judgeEntryOf(
+      ["2026년 하반기 직원 공개채용", ...lines],
+      [entry("지원자격", quotes[0], "신입가능"), entry("지원자격", quotes[1], "경력만")],
+    );
+
+    expect(verdict.code).toBe("NO_EVIDENCE");
+    expect(verdict.reason).toBe(UNITS_REASON);
+  });
+
+  it.each([
+    [["직무 | 신입/경력", "학력 | 대졸 이상", "지원자격 | 신입 지원 가능", "경력사항 | 관련 경력 1년 이상"]],
+    [["모집분야 | 경력", "연령 | 무관", "지원자격 | 신입 지원 가능", "경력사항 | 관련 경력 1년 이상"]],
+    [["직무 | 경력 (3년 이상)", "자격증 | 운전면허", "지원자격 | 신입 지원 가능", "경력사항 | 관련 경력 1년 이상"]],
+  ])("값이 열 이름 같은 칸 아래가 '학력'·'연령'·'자격증' 칸이어도 표가 아니다. 불일치는 ②다 (#34 검토, CodeRabbit): %j", async (lines) => {
+    const verdict = await judgeEntryOf(
+      ["사무직 채용", ...lines],
+      [entry("지원자격", "신입 지원 가능", "신입가능"), entry("지원자격", "관련 경력 1년 이상", "경력만")],
     );
 
     expect(verdict.code).toBe("CONFLICT");

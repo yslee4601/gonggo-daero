@@ -231,6 +231,7 @@ const SECTION_WORDS: readonly string[] = [
   "고용형태", "채용형태", "계약형태", "급여조건", "급여", "보수", "임금", "연봉", "복리후생", "복지", "혜택", "처우",
   // 자격
   "지원자격", "자격요건", "응시자격", "자격조건", "필수자격", "필수요건", "필수사항", "우대사항", "우대조건", "우대요건",
+  "학력", "학력사항", "학력조건", "연령", "병역", "자격증",
   // 기준 문서 4-2 A가 지원자격으로 보는 칸들. '경력'만은 넣지 않는다('[신입]'·'[경력]'은 자리를 나누는 이름이다).
   "경력사항", "경력조건", "경력요건", "자격사항", "응시요건", "채용구분", "모집구분",
   // 업무와 소개
@@ -365,7 +366,8 @@ function bracketUnitLookup(
     if (line === "") table = undefined;
     const cells = raw.trim().replace(/^\||\|$/g, "").split(/\||\t/).map(collapseSpace);
     if (line !== "" && cells.length > 1) {
-      const names = cells.map((cell) => cell.replace(/\s/g, ""));
+      // 머리 칸에 붙은 괄호 설명은 떼고 본다 ('지원자격(필수)', '고용형태 (계약기간)', '모집분야(직무)').
+      const names = cells.map((cell) => cell.replace(/\s/g, "").replace(/[(（][^()（）]*[)）]/g, ""));
       // 모집단위를 알리는 열이 둘 이상이면('모집분야 | 직무 | 고용형태') 그 값을 모두 열쇠에 넣는다.
       // 첫 열만 보면 '영업 | 내근'과 '영업 | 외근'이 한 자리가 되어 틀린 ②가 난다 (CodeRabbit).
       const roleColumns = names.flatMap((name, at) => (ROLE_LABEL.test(name) ? [at] : []));
