@@ -19,6 +19,7 @@ export function locationRoleLookup(source: string, quotedWorkplaces: ReadonlySet
   const unassignedWorkplaceTags = new Set<string>();
   let unit: Unit | undefined;
   let tag = "";
+  let standaloneTag = false;
   let roleColumns: { key: string; index: number }[] = [];
   let placeColumn = -1;
   function newUnit() {
@@ -38,6 +39,7 @@ export function locationRoleLookup(source: string, quotedWorkplaces: ReadonlySet
     const cells = raw.trim().replace(/^\||\|$/g, "").split(/\||\t/).map(collapseSpace);
     let rowUnit = unit;
     let rowTag = tag;
+    let explicitTag = standaloneTag;
     let workplaceCell = "";
     if (line && cells.length > 1) {
       const headers = cells.flatMap((cell, index) => ROLE_FIELD.test(cell) ? [{ key: cell.slice(-2), index }] : []);
@@ -65,14 +67,18 @@ export function locationRoleLookup(source: string, quotedWorkplaces: ReadonlySet
         unit.fields.set(key, field[2]);
         rowUnit = unit;
         rowTag = tag = "";
+        standaloneTag = false;
       } else if (bracket && !SECTION.test(bracket[1].trim()) && (!bracket[2] || WORKPLACE.test(bracket[2]))) {
         rowTag = tag = bracket[1].trim();
+        // 표제만 있는 줄은 다음 줄도 묶는다. 근무지까지 함께 적은 표기는 그 줄에만 명시적이다.
+        standaloneTag = !bracket[2];
+        explicitTag = true;
       }
     }
     const content = line.replace(/^\[[^\]]+\]\s*/, "").replace(/^[-*•·ㆍ]\s*/, "");
     const workplace = WORKPLACE.test(content) || workplaceLines.has(line) || workplaceLines.has(content);
     if (rowTag && workplace) (rowUnit?.workplaceTags ?? unassignedWorkplaceTags).add(rowTag);
-    return { line, content, unit: rowUnit, tag: rowTag, workplaceCell, workplace };
+    return { line, content, unit: rowUnit, tag: rowTag, explicitTag, workplaceCell, workplace };
   });
 
   const namedRoles = new Set<string>();
@@ -109,7 +115,11 @@ export function locationRoleLookup(source: string, quotedWorkplaces: ReadonlySet
     const row = matches.length === 1 ? matches[0] : undefined;
     return {
       role: roles.size > 1 ? "ambiguous" : roles.values().next().value ?? "",
+      // 같은 주소 줄이 여러 직무에 반복되어도 그 줄을 명시한 직무는 모두 남긴다.
+      coveredRoles: matches.filter((item) => roles.size === 1 || item.line === quote)
+        .flatMap((item) => item.unit ? [item.role, roleKey(item.unit)] : [item.role]),
       sourceLine: row?.line ?? quote,
+      explicitTag: matches.length > 0 && matches.every((item) => item.explicitTag),
       inWorkplaceCell: Boolean(row?.workplaceCell && (row.workplaceCell.includes(quote) || quote.includes(row.workplaceCell))),
     };
   }

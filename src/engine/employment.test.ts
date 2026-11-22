@@ -224,6 +224,7 @@ describe("판정 규칙 C: 고용형태·전환 — ④ 근거 부족", () => {
     ]);
 
     expect(verdict.code).toBe("NO_EVIDENCE");
+    expect(verdict.questions).toContain("정규직 전환은 어떤 기준으로 정해지나요?");
     expect(verdict.evidence).toEqual([
       {
         kind: "posting",

@@ -203,6 +203,7 @@ describe("판정 규칙 D: 보수 — 연봉", () => {
     const verdict = judgePay([paid("급여", "연봉", 30_000_000, "연봉 3,000만원")], [], AS_OF);
 
     expect(verdict.code).toBe("NOT_COMPARABLE");
+    expect(verdict.evidence.some((item) => item.kind === "calc")).toBe(false);
     expect(verdict.questions).toEqual(["주 근무시간은 몇 시간인가요?"]);
   });
 });
@@ -373,7 +374,7 @@ describe("판정 규칙 D: 보수 — 금액이 여러 개일 때", () => {
   });
 
   it("연봉을 12로 나눈 값과 월급이 다르면(연봉 3,000만원, 월 200만원) 여러 가지로 본다", () => {
-    const text = "급여: 연봉 3,000만원 (수습 기간 월 200만원)";
+    const text = "급여: 주임 연봉 3,000만원, 사원 월 200만원";
     const verdict = judgePay(
       [paid("급여", "연봉", 30_000_000, text), paid("급여", "월급", 2_000_000, text), HOURS_40],
       [],
@@ -543,6 +544,14 @@ describe("판정 규칙 D: 보수 — 기준일과 최저임금 값", () => {
     expect(verdict.code).toBe("CONFIRMED");
     expect(verdict.reason).not.toContain("2027년 1월 1일");
     expect(verdict.questions).toEqual([]);
+  });
+
+  it("다음 해 최저임금은 고시 당일부터 반영한다", () => {
+    const wage = paid("급여", "시급", 10_699, "시급 10,699원");
+    const before = judgePay([wage], [], "2026-08-04");
+    expect(before.code).toBe("CONFIRMED");
+    expect(before.evidence.some((item) => item.text.includes("2027년"))).toBe(false);
+    expect(judgePay([wage], [], "2026-08-05").code).toBe("NOT_COMPARABLE");
   });
 
   it("다음 해 값이 없으면(2027년 기준일) 덧붙이지 않는다", () => {

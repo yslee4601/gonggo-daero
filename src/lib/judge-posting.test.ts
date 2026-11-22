@@ -942,6 +942,27 @@ describe("공고 판정 — 고용형태·전환", () => {
   });
 
   describe("대괄호 표제로 나눈 모집단위 ('[영업]', '[개발]')", () => {
+    it("기준 공고는 '모집분야: 영업', 두 번째 게시본은 '[영업]'으로 적어도 이름이 같으면 같은 모집단위다 (② · #17 검토에서 찾음)", async () => {
+      const { verdict } = await judgePosting(
+        {
+          posting: ["직원 채용", "모집분야: 영업", "고용형태: 정규직 (영업)", "모집분야: 개발", "고용형태: 정규직 (개발)"].join("\n"),
+          comparison: ["[영업]", "고용형태: 계약직 (영업)", "[개발]", "고용형태: 계약직 (개발)"].join("\n"),
+          condition: "employment",
+          asOf: AS_OF,
+        },
+        {
+          ask: fakeAsk([
+            candidate("고용형태", "고용형태: 정규직 (영업)", "정규직"),
+            candidate("고용형태", "고용형태: 정규직 (개발)", "정규직"),
+            { ...candidate("고용형태", "고용형태: 계약직 (영업)", "계약직"), source: "comparison" },
+            { ...candidate("고용형태", "고용형태: 계약직 (개발)", "계약직"), source: "comparison" },
+          ]),
+        },
+      );
+
+      expect(verdict.code).toBe("CONFLICT");
+    });
+
     // 표제를 '모집분야: 영업'으로 적으면 ④인데 '[영업]'으로 적으면 ②가 나왔다 (Codex가 찾음. 11-22).
     // 정상적인 공고를 보고 회사가 말을 바꿨다고 읽히면 안 된다.
     const UNITS_REASON =
@@ -1852,6 +1873,16 @@ describe("공고 판정 — 근무지 칸에 여러 줄로 적힌 목록 (실제
     expect(verdict.code).toBe("CONFIRMED");
   });
 
+  it.each([1, 2])("같은 주소를 적은 직무가 %i개라도 주소가 빠진 직무가 있으면 ④다", async (count) => {
+    const text = "근무지: 경기 성남시 분당구";
+    const rows = ["개발", "설계"].slice(0, count).flatMap((role) => [`모집분야: ${role}`, text]);
+    const { verdict } = await judgePosting(
+      { posting: [...rows, "모집분야: 영업", "추후 안내"].join("\n"), condition: "location", asOf: AS_OF, facts: [HQ] },
+      { ask: fakeAsk([place("posting", "근무지", text, "경기", "성남시 분당구")]) },
+    );
+    expect(verdict.code).toBe("NO_EVIDENCE");
+  });
+
   it("여러 직무에 반복된 인용문을 첫 직무에 임의 배정하지 않는다", async () => {
     const first = "근무지: 서울 강남구";
     const second = "근무지: 부산 해운대구";
@@ -2206,9 +2237,56 @@ describe("공고 판정 — 11-21 통화에서 정한 근무지 규칙", () => {
     });
   });
 
+  it("대괄호로 구분한 한 직무 안에 서로 다른 근무지가 명시되면 그 직무만 근거로 ②를 낸다", async () => {
+    const seoul = "[개발] 근무지: 서울 강남구";
+    const busan = "[개발] 근무지: 부산 해운대구";
+    const daegu = "[영업] 근무지: 대구 중구";
+    const verdict = await judgeWith([seoul, busan, daegu].join("\n"), [
+      place("근무지", seoul, "서울", "강남구"),
+      place("근무지", busan, "부산", "해운대구"),
+      place("근무지", daegu, "대구", "중구"),
+    ]);
+    expect(verdict.code).toBe("CONFLICT");
+    expect(verdict.evidence.map((item) => item.text)).toEqual([seoul, busan]);
+  });
+
+  it.each([
+    ["[영업] 근무지: 대구 중구", "NO_EVIDENCE"],
+    ["[영업]\n근무지: 대구 중구", "CONFLICT"],
+  ])("근무지를 함께 쓴 대괄호와 독립된 직무 표제를 구분한다: %s", async (first, code) => {
+    const second = "근무지: 부산 해운대구";
+    const dev = "[개발] 근무지: 서울 강남구";
+    const verdict = await judgeWith([first, second, dev].join("\n"), [
+      place("근무지", "근무지: 대구 중구", "대구", "중구"),
+      place("근무지", second, "부산", "해운대구"),
+      place("근무지", dev, "서울", "강남구"),
+    ]);
+    expect(verdict.code).toBe(code);
+  });
+
   describe("제목의 지역이 근무지 목록 어디와도 다르면 ② (안건 2)", () => {
     const head = "[대구] 영업직 채용";
     const title = place("제목", head, "대구");
+
+    it("두 번째 게시본의 목록에 제목 지역이 있어도 기준 공고 안의 불일치는 남는다", async () => {
+      const first = "근무지: 서울, 부산";
+      const second = "근무지: 대구, 인천";
+      const { verdict } = await judgePosting(
+        { posting: [head, first].join("\n"), comparison: second, condition: "location", asOf: AS_OF },
+        { ask: fakeAsk([title, place("근무지", first, "서울"), place("근무지", first, "부산"),
+          place("근무지", second, "대구", "", "comparison"), place("근무지", second, "인천", "", "comparison")]) },
+      );
+      expect(verdict.code).toBe("CONFLICT");
+      expect(verdict.evidence.every((item) => item.text !== second)).toBe(true);
+    });
+
+    it("AI가 목록의 '등'을 빼고 인용하면 원문 줄을 확인해 ④로 둔다", async () => {
+      const excerpt = "서울, 부산";
+      const verdict = await judgeWith([head, "근무지: 서울, 부산 등"].join("\n"), [
+        title, place("근무지", excerpt, "서울"), place("근무지", excerpt, "부산"),
+      ]);
+      expect(verdict.code).toBe("NO_EVIDENCE");
+    });
 
     it("근무지 아래 줄마다 적은 목록에도 같은 규칙을 쓴다", async () => {
       const lines = ["- 부산 남구 (본사)", "- 경남 하동군"];
@@ -2368,6 +2446,7 @@ describe("공고 판정 — 11-21 통화에서 정한 근무지 규칙", () => {
     it.each([
       ["근무지: 서울 강남구 또는 부산 해운대구 (기숙사 없음)"],
       ["근무지: 서울 강남구 또는 부산 해운대구 (주차 불가)"],
+      ["근무지: 서울 강남구 또는 부산 해운대구. 재택근무 불가"],
       ["근무지: 서울 강남구 또는 부산 해운대구 기숙사 없음"],
       ["근무지: 서울 강남구 또는 부산 [전근 없음]"],
       ["근무지: 서울 강남구 (부산 근무 불가자는 지원할 수 없음)"],

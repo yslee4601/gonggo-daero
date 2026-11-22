@@ -157,16 +157,23 @@ function judge(
   for (const [sourceName, lookup] of [[SOURCE_NAMES.posting, postingRole], [SOURCE_NAMES.comparison, comparisonRole]] as const) {
     if ([...lookup.namedRoles].some((role) => role.startsWith("role:"))) explicitSources.add(sourceName);
   }
-  if (groups.size > 1 || groups.has("ambiguous") || (groups.has("") && namedRoles.size > 1)) {
+  const coveredRoles = new Set(marks.filter((mark) => !mark.where.endsWith("제목")).flatMap((mark) => mark.coveredRoles));
+  const missingRole = namedRoles.size > 1 && [...namedRoles].some((role) => role !== "ambiguous" && !coveredRoles.has(role));
+  if (missingRole || groups.size > 1 || groups.has("ambiguous") || (groups.has("") && namedRoles.size > 1)) {
     // 모든 직무에 같은 지역이 명시되었으면 평소처럼 공식 주소와 대조할 수 있다.
     const first = readableRegion(marks[0]);
-    if (first && marks.every((mark) => {
+    if (!missingRole && first && marks.every((mark) => {
       const region = readableRegion(mark);
       return region && describeRegion(region) === describeRegion(first);
     })) return judgeLocationGroup(marks, facts, dropped);
     for (const [role, group] of groups) {
-      if (!role.startsWith("role:") || group.length < 2) continue;
-      const result = judgeLocationGroup(group, facts, dropped, explicitSources);
+      if (!(role.startsWith("role:") || role.startsWith("tag:"))) continue;
+      // 근무지가 붙은 대괄호 표제로 나눈 직무 안에서도 명시된 두 근무지를 따로 견준다.
+      const tagged = role.startsWith("tag:");
+      const scoped = tagged ? group.filter((mark) => mark.explicitTag) : group;
+      if (scoped.length < 2) continue;
+      const sources = tagged ? new Set(scoped.map((mark) => mark.sourceName)) : explicitSources;
+      const result = judgeLocationGroup(scoped, facts, dropped, sources);
       if (result.verdict.code === "CONFLICT") return result;
     }
     // 제목이나 다른 게시본에 직무 표기가 빠진 경우, 원문에 직무가 하나면 함께 비교한다.
@@ -251,7 +258,7 @@ function bracketUnitLookup(source: string): (quote: string) => string {
   return (quote) => {
     const units = new Set(rows.filter((row) => row.line.includes(quote)).map((row) => row.unit));
     const [only] = units;
-    return units.size === 1 && only ? `bracket:${only}` : "";
+    return units.size === 1 && only ? `role:${JSON.stringify(only)}` : "";
   };
 }
 
@@ -288,7 +295,7 @@ function employmentWithinUnits(marks: EmploymentMark[], texts: SourceTexts, verd
     if (role.startsWith("role:")) return role;
     return brackets.get(mark.sourceName)?.(mark.text) || role;
   };
-  const isUnit = (unit: string) => unit.startsWith("role:") || unit.startsWith("bracket:");
+  const isUnit = (unit: string) => unit.startsWith("role:");
   const byUnit = groupBy(stated, unitOf);
   const named = [...byUnit.keys()].filter(isUnit);
   if (named.length < 2) return verdict;
@@ -347,8 +354,11 @@ function judgeLocationGroup(
       return { verdict: unprovenConflict(others, othersVerdict) ?? othersVerdict, dropped };
     }
     // 제목의 지역이 근무지 목록의 어느 곳과도 다르면 ②다 (11-21 통화).
-    const apart = titleApartFromList(others, [...list.marks]);
-    if (apart) return { verdict: apart, dropped };
+    const bySource = groupBy([...list.marks], (mark) => mark.sourceName);
+    for (const [source, titles] of groupBy(others.filter(isTitleMark), (mark) => mark.sourceName)) {
+      const apart = titleApartFromList(titles, bySource.get(source) ?? [...list.marks]);
+      if (apart) return { verdict: apart, dropped };
+    }
 
     const listed = list.places;
     const places = [...listed.slice(0, -1), withDirection(listed[listed.length - 1])].join(", ");
@@ -558,8 +568,8 @@ function groupBy<T>(marks: T[], key: (mark: T) => string): Map<string, T[]> {
 function placesListed(
   marks: LocatedMark[],
   explicitSources: ReadonlySet<string>,
-): { places: string[]; marks: Set<LocationMark>; acrossLines: boolean } | undefined {
-  const listed = new Set<LocationMark>();
+): { places: string[]; marks: Set<LocatedMark>; acrossLines: boolean } | undefined {
+  const listed = new Set<LocatedMark>();
   for (const sentence of groupBy(marks, sentenceKey).values()) {
     if (pointApart(sentence)) sentence.forEach((mark) => listed.add(mark));
   }
@@ -756,9 +766,9 @@ const OPEN_LIST = /등(?=[\s,.)\]·]|$)|(?<![가-힣])외(?=[\s,.)\]·\d]|$)|기
  * - 목록 문장에 제목의 지역이 글자로 적혀 있다 (AI가 그 곳을 빠뜨렸을 수 있다).
  * - 제목이 시·도만 적었고 목록에 그 시·도 안의 곳이 있다 ('다르다'가 아니다).
  */
-function titleApartFromList(others: LocationMark[], listed: LocationMark[]): Verdict | undefined {
-  if (!listed.every((mark) => mark.where.endsWith("근무지") || STATES_WORKPLACE.test(mark.text))) return undefined;
-  if (listed.some((mark) => OPEN_LIST.test(mark.text))) return undefined;
+function titleApartFromList(others: LocationMark[], listed: LocatedMark[]): Verdict | undefined {
+  if (!listed.every((mark) => mark.where.endsWith("근무지") || STATES_WORKPLACE.test(mark.sourceLine))) return undefined;
+  if (listed.some((mark) => OPEN_LIST.test(mark.sourceLine))) return undefined;
   const places = listed.flatMap((mark) => {
     const region = readableRegion(mark);
     return region ? [{ mark, region }] : [];
@@ -769,7 +779,7 @@ function titleApartFromList(others: LocationMark[], listed: LocationMark[]): Ver
     const region = isTitleMark(title) ? readableRegion(title) : undefined;
     if (!region) continue;
     if (!places.every((place) => compareRegions(region, place.region).relation === "different")) continue;
-    if (places.some((place) => placeWrittenIn(place.mark.text, region, place.region) !== undefined)) continue;
+    if (places.some((place) => placeWrittenIn(place.mark.sourceLine, region, place.region) !== undefined)) continue;
 
     const label = describeRegion(region);
     const names: string[] = [];

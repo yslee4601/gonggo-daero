@@ -88,6 +88,33 @@ function formsListedInOneSentence(marks: EmploymentMark[]): string[] | undefined
   return undefined;
 }
 
+function conversionDetails(marks: EmploymentMark[]) {
+  const conversions = marks.filter((mark) => mark.conversion !== undefined);
+  const saysNone = conversions.some((mark) => mark.conversion === "없음");
+  const saysPossible = conversions.some((mark) => mark.conversion !== "없음");
+  let conversionNote = "";
+  let conversionHeadline = "";
+  let questions: string[] = [];
+  if (saysNone && saysPossible) {
+    conversionNote = " 정규직 전환에 대해서는 문장마다 다르게 적혀 있습니다(근거 부족).";
+    conversionHeadline = "정규직 전환 여부가 다르게 적혀 있어요";
+    questions = [CONVERSION_CONFLICT_QUESTION];
+  } else if (saysNone) {
+    // 공고에 이미 답이 있다. 전환 기준을 묻지 않는다.
+    conversionNote = " 공고에 정규직 전환은 없다고 적혀 있습니다.";
+    conversionHeadline = "정규직 전환 없음";
+  } else if (conversions.some((mark) => mark.conversion === "기준있음")) {
+    conversionNote = " 정규직 전환 기준은 공고에 적혀 있습니다.";
+    conversionHeadline = "정규직 전환 기준이 적혀 있어요";
+  } else if (conversions.length > 0) {
+    conversionNote =
+      " 정규직 전환을 말하는 문장이 있지만, 전환 기준은 공고에 적혀 있지 않습니다(근거 부족).";
+    conversionHeadline = "정규직 전환 기준은 공고에 없어요";
+    questions = [...CONVERSION_QUESTIONS];
+  }
+  return { conversionNote, conversionHeadline, questions };
+}
+
 /**
  * 판정 규칙 C: 고용형태·전환 (기준 문서 4-2 C).
  *
@@ -102,14 +129,16 @@ function formsListedInOneSentence(marks: EmploymentMark[]): string[] | undefined
 export function judgeEmployment(marks: EmploymentMark[]): Verdict {
   const stated = marks.filter((mark) => mark.value !== "표기없음");
 
+  const { conversionNote, conversionHeadline, questions } = conversionDetails(marks);
+
   if (stated.length === 0) {
     return {
       condition: "employment",
       code: "NO_EVIDENCE",
-      reason: "공고에서 고용형태 표기를 찾지 못했습니다.",
+      reason: "공고에서 고용형태 표기를 찾지 못했습니다." + conversionNote,
       // 형태는 없어도, 살펴본 문장(전환만 말하는 문장 등)은 보여 준다.
       evidence: marks.map(postingEvidence),
-      questions: [NO_MARK_QUESTION],
+      questions: [NO_MARK_QUESTION, ...questions],
       aiWritten: [],
       headline: "고용형태를 확인해야 해요",
     };
@@ -179,29 +208,6 @@ export function judgeEmployment(marks: EmploymentMark[]): Verdict {
       ? `이 공고에는 ${together} 함께 적혀 있습니다. 한 공고 안에서 같은 자리를 설명하는 표기로 보고, 서로 어긋난다고 보지 않았습니다.`
       : `고용형태는 ${LABELS[first.value]}입니다.`;
 
-  const conversions = marks.filter((mark) => mark.conversion !== undefined);
-  const saysNone = conversions.some((mark) => mark.conversion === "없음");
-  const saysPossible = conversions.some((mark) => mark.conversion !== "없음");
-  let conversionNote = "";
-  let conversionHeadline = "";
-  let questions: string[] = [];
-  if (saysNone && saysPossible) {
-    conversionNote = " 정규직 전환에 대해서는 문장마다 다르게 적혀 있습니다(근거 부족).";
-    conversionHeadline = "정규직 전환 여부가 다르게 적혀 있어요";
-    questions = [CONVERSION_CONFLICT_QUESTION];
-  } else if (saysNone) {
-    // 공고에 이미 답이 있다. 전환 기준을 묻지 않는다.
-    conversionNote = " 공고에 정규직 전환은 없다고 적혀 있습니다.";
-    conversionHeadline = "정규직 전환 없음";
-  } else if (conversions.some((mark) => mark.conversion === "기준있음")) {
-    conversionNote = " 정규직 전환 기준은 공고에 적혀 있습니다.";
-    conversionHeadline = "정규직 전환 기준이 적혀 있어요";
-  } else if (conversions.length > 0) {
-    conversionNote =
-      " 정규직 전환을 말하는 문장이 있지만, 전환 기준은 공고에 적혀 있지 않습니다(근거 부족).";
-    conversionHeadline = "정규직 전환 기준은 공고에 없어요";
-    questions = [...CONVERSION_QUESTIONS];
-  }
   // 첫 줄: 형태(서로 맞는 표기가 여러 가지 함께 적혔으면 모두)와 전환
   const formHeadline = shown.length > 1 ? shown.join("·") : LABELS[first.value];
   const headline = conversionHeadline ? `${formHeadline} · ${conversionHeadline}` : formHeadline;
