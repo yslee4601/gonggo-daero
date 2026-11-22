@@ -154,9 +154,9 @@ const EXTRA_WORK = String.raw`(?:연장|시간외|야간|휴일|초과\s*근무|
  * '포괄임금', '고정 연장수당 포함', '고정OT 포함', '고정 초과근무수당 포함', '연장·야간수당 포함',
  * '시간외수당 포함', '제수당 포함', '각종 수당 포함'. '포함' 앞에 괄호 설명이 붙어도 된다 ('연장수당(월 20시간) 포함').
  * '식대 별도', '상여금 별도', '연장수당 미포함'은 아니다.
- * 포괄임금제를 쓰지 않는다는 말('포괄임금제 미적용', '포괄임금제 아님', '비포괄임금제', '포괄임금제 폐지')도 아니다.
+ * 포괄임금제를 쓰지 않는다는 말('포괄임금제 미적용', '포괄임금제 아님', '비포괄임금제', '포괄임금제 폐지', '포괄임금제를 운영하지 않습니다')도 아니다.
  */
-const NO_INCLUSIVE_WAGE = String.raw`(?!(?:제도|제)?\s*(?:[은는이가를을]\s*)?(?:미\s*적용|비\s*적용|적용\s*(?:안|하지)|아님|아닙니다|아니|없음|없습니다|폐지|미\s*운영))`;
+const NO_INCLUSIVE_WAGE = String.raw`(?!(?:제도|제)?\s*(?:[은는이가를을]\s*)?(?:미\s*적용|비\s*적용|적용\s*(?:안|하지)|운영\s*(?:안|하지)|아님|아닙니다|아니|없음|없습니다|폐지|미\s*운영))`;
 const FIXED_PAY = new RegExp(
   String.raw`(?<!비\s?)포괄\s*임금${NO_INCLUSIVE_WAGE}|(?:(?:고정\s*)?(?:${EXTRA_WORK}(?:\s*[·ㆍ,/및]\s*${EXTRA_WORK})*\s*수당|OT|오티)|(?<![가-힣])제\s*수당|각종\s*수당)\s*(?:\([^)]*\)\s*)?포함(?!\s*(?:하지\s*(?:않|아니)|하지는\s*않|되(?:어\s*있)?지\s*(?:않|아니)|하지\s*못|안\s*(?:됨|되|함|한)|아님))`,
   "i",
@@ -171,7 +171,7 @@ const FIXED_PAY = new RegExp(
 // 비율이나 금액과 그 뒤의 괄호('400%(월 기본급 기준)'), 조사. '별도'·'제외'가 사이에 있으면 걸리지 않는다.
 // 함께 적은 항목 이름에 '별도'·'제외'·'미포함'이 붙어 있으면('성과급별도') 그 항목은 들어 있지 않다는 말이라 받지 않는다.
 const BONUS_INCLUDED =
-  /상여금?(?:\s*(?:[·ㆍ,+/]|및)\s*(?![가-힣]*(?:별도|제외|미포함|불포함))[가-힣]+){0,3}(?:\s*등)?\s*(?:\([^)]*\)\s*)?(?:(?:연\s*)?\d[\d,.]*\s*(?:%|만\s*원|원)\s*(?:\([^)]*\)\s*)?)?(?:[을를이가]\s*)?포함/;
+  /상여금?(?:\s*(?:[·ㆍ,+/]|및)\s*(?![가-힣]*(?:별도|제외|미포함|불포함))[가-힣]+){0,3}(?:\s*등)?\s*(?:\([^)]*\)\s*)?(?:(?:연\s*)?\d[\d,.]*\s*(?:%|만\s*원|원)\s*(?:\([^)]*\)\s*)?)?(?:[을를이가]\s*)?포함(?!\s*(?:하지\s*(?:않|아니)|하지는\s*않|되(?:어\s*있)?지\s*(?:않|아니)|하지\s*못|안\s*(?:됨|되|함|한)|아님))/;
 /**
  * 매월 정기로 준다고 적은 상여금. 최저임금 비교에 넣는 돈이라 견주는 금액에서 빼지 않는다.
  * 따로 쓰인 '월'만 받는다. '격월 상여금', '12월 상여금'의 '월'은 매월이 아니다.
@@ -191,12 +191,20 @@ const BONUS_TERMS =
  * - "방식모름": 들어 있다고만 적고 액수와 지급 주기를 적지 않았다 ('연봉 3,000만 원(상여금 포함)').
  * - "방식적힘": 비율·금액·주기가 적혀 있다 ('상여금 600% 포함', '분기 상여금 150만원 포함'). 상여금을 뺀 금액은 계산하지 않는다.
  * - "매월": 매월 준다고 적힌 상여금이다. 최저임금 비교에 넣는 돈이라 전과 같이 견준다 (이유에만 그렇게 적는다).
- * - undefined: 그런 말이 없다.
+ * - undefined: 그런 말이 없다. 들어 있지 않다는 말('상여금이 포함되지 않습니다', '상여금 포함 아님')도 여기에 든다.
+ * payAmount는 최저임금과 견주는 급여 금액이 문장에 적힌 자리다. 그 금액은 상여금 액수가 아니다
+ * ('연봉 3,000만원 상여금 포함'의 3,000만원을 상여금 액수로 읽으면 '액수가 적혀 있다'는 틀린 이유가 붙는다).
  */
-export function bonusIncludedIn(text: string): "방식모름" | "방식적힘" | "매월" | undefined {
+export function bonusIncludedIn(
+  text: string,
+  payAmount?: { start: number; end: number },
+): "방식모름" | "방식적힘" | "매월" | undefined {
   if (!BONUS_INCLUDED.test(text)) return undefined;
   if (MONTHLY_BONUS.test(text)) return "매월";
-  return BONUS_TERMS.test(text) ? "방식적힘" : "방식모름";
+  const withoutPay = payAmount
+    ? text.slice(0, payAmount.start) + " ".repeat(payAmount.end - payAmount.start) + text.slice(payAmount.end)
+    : text;
+  return BONUS_TERMS.test(withoutPay) ? "방식적힘" : "방식모름";
 }
 
 /** 문장이 급여에 고정 연장수당 같은 수당이 들어 있다고 적었는지 */
@@ -282,6 +290,8 @@ const UNIT_AFTER: Record<PayUnit, RegExp> = {
 };
 
 const ALL_UNITS = Object.keys(UNIT_WORDS) as PayUnit[];
+/** 금액 바로 뒤 괄호 안에 적은 요일 목록 ('(월·수·금 근무)', '(월, 수, 금)', '(일·월 휴무)'). '(월)', '(일급)'은 아니다. */
+const WEEKDAYS_AFTER = /^\s*\(\s*[월화수목금토일]\s*[·ㆍ,/~-]\s*[월화수목금토일](?![가-힣])/;
 
 /** index번째 조각 바로 앞 토막: 앞 조각의 끝(그 조각 뒤에 붙인 단위는 빼고), 없으면 문장 처음부터 이 조각의 첫 글자까지 */
 function stretchBefore(text: string, spans: readonly AmountSpan[], index: number): string {
@@ -304,10 +314,13 @@ function stretchBefore(text: string, spans: readonly AmountSpan[], index: number
  */
 export function unitWrittenAt(unit: PayUnit, text: string, spans: readonly AmountSpan[], index: number): boolean {
   const after = text.slice(spans[index].end);
-  if (UNIT_AFTER[unit].test(after)) return true;
-  // 이 금액 바로 뒤에 다른 단위가 붙어 있으면 그것이 이 금액의 단위다. 앞 금액의 단위를 잇지 않는다
-  // ('연봉 3,000만원, 250만원/월'의 250만원을 AI가 연봉이라고 답해도 받지 않는다).
-  if (ALL_UNITS.some((other) => other !== unit && UNIT_AFTER[other].test(after))) return false;
+  // 금액 바로 뒤 괄호 안의 요일 목록('(월·수·금 근무)', '(일·월 휴무)')은 단위 말이 아니다. 뒤에 붙은 단위로 읽지 않는다.
+  if (!WEEKDAYS_AFTER.test(after)) {
+    if (UNIT_AFTER[unit].test(after)) return true;
+    // 이 금액 바로 뒤에 다른 단위가 붙어 있으면 그것이 이 금액의 단위다. 앞 금액의 단위를 잇지 않는다
+    // ('연봉 3,000만원, 250만원/월'의 250만원을 AI가 연봉이라고 답해도 받지 않는다).
+    if (ALL_UNITS.some((other) => other !== unit && UNIT_AFTER[other].test(after))) return false;
+  }
   for (let at = index; at >= 0; at -= 1) {
     const before = stretchBefore(text, spans, at);
     if (UNIT_WORDS[unit].test(before)) return true;
