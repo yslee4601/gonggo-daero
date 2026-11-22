@@ -4033,6 +4033,7 @@ describe("공고 판정 — 신입 조건의 모집단위 (11-22에 정함. 기�
     [["[모집분야] 영업", "지원자격: 학력 무관", "[모집분야] 연구", "지원자격: 경력 3년 이상"]],
     [["모집분야 | 지원자격", "영업 | 학력 무관", "연구 | 경력 3년 이상"]],
     [["[영업]", "지원자격: 학력 무관", "[연구]", "지원자격: 경력 3년 이상"]],
+    [["[영업]", "담당업무: 국내 영업", "[연구]", "지원자격: 경력 3년 이상"]],
     [["[영업]", "■ 지원자격: 학력 무관", "[연구]", "■ 지원자격: 경력 3년 이상"]],
     [["[영업]", "자격 요건", "학력 무관", "[연구]", "자격 요건", "경력 3년 이상"]],
     [["[영업]", "지원자격 | 학력 무관", "[연구]", "지원자격 | 경력 3년 이상"]],
@@ -4044,6 +4045,38 @@ describe("공고 판정 — 신입 조건의 모집단위 (11-22에 정함. 기�
     const verdict = await judgeEntryOf([title, ...rows], [
       entry("제목", title, "신입가능"), entry("지원자격", "경력 3년 이상", "경력만"),
     ]);
+    expect(verdict.code).toBe("NO_EVIDENCE");
+  });
+
+  it.each(["[공통]", "[공통사항]", "■ 【공통사항】"])("전체 지원자격 %s와 제목이 어긋나면 모집단위가 여럿이어도 ②다", async (heading) => {
+    const title = "신입사원 공개채용";
+    const require = "지원자격: 관련 경력 3년 이상";
+    const verdict = await judgeEntryOf(
+      [title, "모집분야: 영업", "담당업무: 국내 영업", "모집분야: 연구", "담당업무: 연구 개발", heading, require],
+      [entry("제목", title, "신입가능"), entry("지원자격", require, "경력만")],
+    );
+    expect(verdict.code).toBe("CONFLICT");
+    expect(verdict.evidence.map((item) => item.text)).toEqual([title, require]);
+  });
+
+  it("공통 자격과 한 직무의 명시적인 요건이 어긋나면 해당 문장으로 ②다", async () => {
+    const allow = "지원자격: 신입 지원 가능";
+    const require = "지원자격: 경력 3년 이상";
+    const verdict = await judgeEntryOf(
+      ["직원 채용", "모집분야: 영업", allow, "모집분야: 연구", "담당업무: 연구 개발", "[공통사항]", "[지원자격]", require],
+      [entry("지원자격", allow, "신입가능"), entry("지원자격", require, "경력만")],
+    );
+    expect(verdict.code).toBe("CONFLICT");
+    expect(verdict.evidence.map((item) => item.text)).toEqual([allow, require]);
+  });
+
+  it("공통 안내가 끝나고 새 직무가 시작되면 그 직무의 요건만으로 전체 충돌을 만들지 않는다", async () => {
+    const title = "신입사원 공개채용";
+    const require = "지원자격: 경력 3년 이상";
+    const verdict = await judgeEntryOf(
+      [title, "모집분야: 영업", "[공통사항]", "학력 무관", "모집분야: 연구", require],
+      [entry("제목", title, "신입가능"), entry("지원자격", require, "경력만")],
+    );
     expect(verdict.code).toBe("NO_EVIDENCE");
   });
 

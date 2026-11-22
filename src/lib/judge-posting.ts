@@ -272,6 +272,7 @@ function isSectionLabel(name: string): boolean {
 
 /** 표의 머리 칸 가운데 고용형태 열을 알리는 이름 ('고용형태', '채용형태', '근무형태', '채용구분'). 띄어쓰기를 뺀 글자로 견준다. */
 const FORM_COLUMN = /형태$|^(?:채용|고용)구분$/;
+const COMMON_ENTRY_SCOPE = "공통 지원자격";
 /** 줄 자체에서 전체 직무에 적용되는 고용형태라고 명시한 단일 항목. */
 const COMMON_FORM = /^(?:\[(?:공통|공통사항)\]\s*)?(?:모든|전체|전)\s*(?:모집\s*(?:단위|분야)|직무|직종|부문)(?:의|에)?\s*(?:공통(?:으로)?\s*)?(?:고용|채용|근로|근무)\s*형태(?:\s*[:：]|는|가)/;
 
@@ -453,20 +454,31 @@ function bracketUnitLookup(
   const children = new Map<string, Set<string>>();
   const tableParents = new Set<string>();
   const explicitEntryUnits = new Set<string>();
+  const commonEntryRows = new Set<(typeof rows)[number]>();
+  let inCommonEntry = false;
   for (const row of rows) {
     const key = keyOf(row);
-    if (!key || row.preamble || (row.cells && !row.unit)) continue;
-    // 단순 안내 표제는 경력 요건을 생략한 자리가 아니다. 표의 행이나 그 표제에 딸린 자격 칸은 센다.
     if (valueColumn === ENTRY_COLUMN) {
-      // 칸 이름과 값을 세로줄·탭으로 나눈 줄은 위에서 원문으로 읽은 첫 칸을 쓴다.
+      // 칸 이름과 값을 세로줄·탭으로 나눈 줄은 원문에서 읽은 첫 칸을 쓴다.
       const first = row.firstCell ?? row.line;
       const heading = bracketHeading(first);
       const content = heading?.[2] ?? first.replace(HEADING_BULLET, "");
-      const labels = [heading?.[1] ?? "", content.split(/[:：]/, 1)[0]];
-      if (row.cells || labels.some((label) => ENTRY_COLUMN.test(withoutNote(label.replace(/\s/g, ""))))) {
+      const [label, field] = [heading?.[1] ?? "", content.split(/[:：]/, 1)[0]]
+        .map((name) => withoutNote(name.replace(/\s/g, "")));
+      if (heading && /^(?:공통|공통사항|공통지원자격|공통자격요건)$/.test(label)) inCommonEntry = true;
+      else if (row.cells || ROLE_LABEL.test(field) || (heading && (!ENTRY_COLUMN.test(label) || label === "경력"))) inCommonEntry = false;
+      // 공통 칸 안에서도 예외나 특정 직무에만 붙인 조건을 모든 직무에 적용하지 않는다.
+      if (inCommonEntry && !/다만|예외|제외|에\s*한(?:해|하여|함)|(?:직무|분야|직종|부문)만/.test(row.line) &&
+        (heading || !/[:：]/.test(first) || ENTRY_COLUMN.test(field))) {
+        commonEntryRows.add(row);
+        continue;
+      }
+      // 안내 표제와 달리 직무별 업무나 자격 칸, 표의 행은 모집단위가 있다는 근거다.
+      if (row.cells || [label, field].some((name) => ENTRY_COLUMN.test(name) || /^(?:담당업무|직무내용|주요업무|수행업무)$/.test(name))) {
         explicitEntryUnits.add(key);
       }
     }
+    if (!key || row.preamble || (row.cells && !row.unit)) continue;
     if (!row.parent) {
       standalone.add(key);
       continue;
@@ -495,6 +507,7 @@ function bracketUnitLookup(
   }
   const keysOf = (quote: string) => {
     const matching = linesQuoting(rows, quote);
+    if (matching.some((row) => commonEntryRows.has(row))) return [COMMON_ENTRY_SCOPE];
     const keys = new Set(matching.map(keyOf).filter(Boolean));
     if (valueColumn === FORM_COLUMN) {
       for (const row of matching) {
@@ -685,14 +698,20 @@ function marksByUnit<Mark extends PostingMark>(
     mark.where.endsWith("제목") ? [] : (units.get(mark.sourceName)?.unitsFor(mark.text) ?? []);
   const byUnit = new Map<string, Mark[]>();
   const outside: Mark[] = [];
+  const common: Mark[] = [];
   for (const mark of stated) {
     const units = unitsOf(mark);
+    if (units.includes(COMMON_ENTRY_SCOPE)) {
+      common.push(mark);
+      outside.push(mark);
+      continue;
+    }
     if (units.length === 0) outside.push(mark);
     for (const unit of units) byUnit.set(unit, [...(byUnit.get(unit) ?? []), mark]);
   }
   const marked = new Set(byUnit.keys());
   const declaredKeys = new Set([...units.values()].flatMap((lookup) => [...lookup.declaredKeys(marked)]));
-  return { byUnit, outside, unitsOf, declaredKeys };
+  return { byUnit, outside, common, unitsOf, declaredKeys };
 }
 
 const ENTRY_UNITS_REASON =
@@ -731,7 +750,16 @@ const ENTRY_COLUMN = {
  */
 function entryWithinUnits(marks: EntryMark[], texts: SourceTexts, verdict: Verdict): Verdict {
   const stated = marks.filter((mark) => mark.value !== "표기없음");
-  const { byUnit, outside, declaredKeys } = marksByUnit(stated, marks, texts, ENTRY_COLUMN);
+  const { byUnit, outside, common, declaredKeys } = marksByUnit(stated, marks, texts, ENTRY_COLUMN);
+  // 원문이 공통이라고 밝힌 자격은 같은 게시본의 어느 직무에도 적용된다.
+  // 공통 제목만 있는 경우에는 아래에서 모든 직무와 어긋나는지 따로 확인한다.
+  for (const shared of common) {
+    for (const mark of stated) {
+      if (mark === shared || mark.sourceName !== shared.sourceName) continue;
+      const pair = judgeEntry([mark, shared]);
+      if (pair.code === "CONFLICT") return pair;
+    }
+  }
   const named = new Set([...byUnit.keys(), ...declaredKeys]);
   if (named.size < 2) return verdict;
   for (const unit of named) {
