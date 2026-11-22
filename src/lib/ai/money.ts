@@ -203,17 +203,51 @@ export function bonusIncludedIn(
   text: string,
   payAmount?: { start: number; end: number },
 ): "방식모름" | "방식적힘" | "매월" | undefined {
+  if (!text.includes("상여")) return undefined;
+  if (payAmount) {
+    // 새 급여·기간과 함께 적힌 다음 금액에서 구간을 나눈다. '상여금 포함 시 월 260만원'은 하나의 조건이다.
+    let start = 0, end = text.length;
+    const amounts = amountSpansIn(text);
+    for (let i = 1; i < amounts.length; i++) {
+      const next = amounts[i], previous = amounts[i - 1];
+      const gap = text.slice(previous.end, next.start);
+      const boundary = /(?:[,，;；)\n]|이후|수습\s*(?:종료\s*)?후)\s*(?:(?:이후|이전|수습\s*후)\s*)?(?:(?:연봉|월급|시급|일급|월)\s*)?$/.exec(gap);
+      if (!boundary || /^\s*(?:의\s*)?상여/.test(text.slice(next.end))) continue;
+      const at = previous.end + boundary.index;
+      if (next.start <= payAmount.start) start = at;
+      else { end = at; break; }
+    }
+    text = text.slice(start, end);
+    payAmount = { start: payAmount.start - start, end: payAmount.end - start };
+  }
   const included = BONUS_INCLUDED.exec(text);
   if (!included) return undefined;
   // '상여금 포함 시 3,500만원'은 그 말 뒤에 적힌 금액에만 상여금이 들어 있다는 말이다. 앞에 적힌 금액에는 붙이지 않는다.
   // 견주는 금액의 자리를 모르면 어느 금액의 말인지 알 수 없어 받지 않는다.
   const conditional = BONUS_IF.test(text.slice(included.index + included[0].length));
   if (conditional && (payAmount === undefined || payAmount.start < included.index)) return undefined;
-  if (MONTHLY_BONUS.test(text)) return "매월";
+  const after = text.slice(included.index + included[0].length);
+  const monthlyAfter = /^\s*[,·;:(（-]?\s*(?:매월|매달)\s*(?:정기\s*)?지급(?!\s*(?:하지|되지|안|없|아님|제외))/.test(after);
+  if (MONTHLY_BONUS.test(text) || monthlyAfter) return "매월";
   const withoutPay = payAmount
     ? text.slice(0, payAmount.start) + " ".repeat(payAmount.end - payAmount.start) + text.slice(payAmount.end)
     : text;
   return BONUS_TERMS.test(withoutPay) ? "방식적힘" : "방식모름";
+}
+
+/** 같은 급여란에 기본급과 별도의 매월 상여액을 나란히 명시했는지 확인한다. */
+export function separateMonthlyBonus(text: string, selected: number): "기본급" | "상여금" | undefined {
+  if (!text.includes("기본급") || !text.includes("상여")) return undefined;
+  const spans = amountSpansIn(text);
+  for (let i = 1; i < spans.length; i++) {
+    const base = spans[i - 1], bonus = spans[i];
+    if (selected !== base.start && selected !== bonus.start) continue;
+    if (!/(?:월\s*기본급|기본급\s*월)\s*[:：]?\s*$/.test(text.slice(0, base.start))) continue;
+    if (!/^\s*(?:[,，+＋·]|및|와|과)?\s*(?:매월|매달)\s*(?:정기\s*)?상여금?\s*[:：]?\s*$/.test(text.slice(base.end, bonus.start))) continue;
+    if (/^\s*(?:미지급|미포함|포함|제외|지급\s*(?:안|하지|없))/.test(text.slice(bonus.end))) continue;
+    return selected === base.start ? "기본급" : "상여금";
+  }
+  return undefined;
 }
 
 /** 문장이 급여에 고정 연장수당 같은 수당이 들어 있다고 적었는지 */

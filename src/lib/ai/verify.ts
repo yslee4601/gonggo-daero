@@ -9,7 +9,7 @@ import type { LocationMark } from "@/engine/location";
 import type { PayMark, PayUnit } from "@/engine/pay";
 import { normalizeSido } from "@/engine/region";
 import { CITY_NAMES, GENERAL_GU } from "./administrative-areas";
-import { bonusIncludedIn, amountSpansIn, isProbationSpan, statesFixedPay, unitWrittenAt, weeklyHoursIn } from "./money";
+import { separateMonthlyBonus, bonusIncludedIn, amountSpansIn, isProbationSpan, statesFixedPay, unitWrittenAt, weeklyHoursIn } from "./money";
 
 export type CandidateSource = "posting" | "comparison";
 
@@ -695,6 +695,15 @@ export function verifyPay(candidates: readonly unknown[], texts: SourceTexts, as
         if (statesFixedPay(checked.text)) mark.includesFixedPay = true;
         // 상여금이 들어 있다고 적었는지도 코드가 문장에서 읽는다 (매월 준다고 적힌 상여금은 빼고).
         const bonus = bonusIncludedIn(checked.text, span);
+        // 기본급 칸의 일부만 인용했어도 같은 줄에 바로 붙은 상여액은 함께 보여 준다.
+        const lines = (texts[checked.source] ?? "").split(/\r?\n/).filter((line) => line.includes(checked.text));
+        const line = lines.length === 1 && lines[0].indexOf(checked.text) === lines[0].lastIndexOf(checked.text)
+          ? lines[0].trim() : checked.text;
+        const separate = separateMonthlyBonus(line, line.indexOf(checked.text) + span.start);
+        if (separate) {
+          mark.separateMonthlyBonus = separate;
+          mark.text = line;
+        }
         if (bonus !== undefined) mark.includesBonus = bonus;
       }
     }

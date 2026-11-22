@@ -286,7 +286,7 @@ function bracketUnitLookup(
   titles: readonly string[] = [],
   rowRoles: readonly string[] = [],
   valueColumn: RegExp = FORM_COLUMN,
-): (quote: string) => string[] {
+) {
   const lines = source.split(/\r?\n/).map((raw) => ({ raw, line: collapseSpace(raw) }));
 
   // 먼저 대괄호 표제를 모두 읽는다.
@@ -414,21 +414,21 @@ function bracketUnitLookup(
     }
     return { line, unit: unitNow(), role };
   });
-  /** 한 줄짜리 글(quote)이 적힌 모집단위들 */
-  const keysOf = (quote: string): string[] => {
-    // 모집분야 이름과 대괄호 이름은 같은 줄에서 함께 읽은 것끼리만 짝짓는다. 따로 모아 곱하면 같은 줄이 여러 자리에
-    // 되풀이될 때 글에 없는 짝이 생겨, 그 자리의 다른 형태와 어긋난다는 틀린 ②가 난다 (CodeRabbit).
-    const keys = new Set<string>();
-    for (const row of linesQuoting(rows, quote)) {
-      const unit = row.unit === "" ? "" : `role:${row.unit}`;
-      // '모집분야: 영업' 안을 다시 '[신입]', '[경력]'으로 나눈 글은 두 이름을 모두 열쇠에 넣는다.
-      // 두 읽기가 같은 이름을 주면(표의 행) 한 자리다. 이름을 겹쳐 적지 않는다.
-      if (row.role !== "" && unit !== "" && row.role !== unit) keys.add(`${row.role}|${unit}`);
-      else if (row.role !== "" || unit !== "") keys.add(row.role || unit);
+  function keyOf(row: (typeof rows)[number]): string {
+    const unit = row.unit ? `role:${row.unit}` : "";
+    return row.role && unit && row.role !== unit ? `${row.role}|${unit}` : row.role || unit;
+  }
+  // 직무 표제뿐인 마지막 자리도 포함한다. 세부 모집단위가 이어지면 바깥 표제만으로 한 자리를 더 세지 않는다.
+  const parents = new Set<string>();
+  for (const { role, unit } of rows) {
+    if (role && unit && role !== `role:${unit}`) {
+      parents.add(role);
+      parents.add(`role:${unit}`);
     }
-    return [...keys].sort();
-  };
-  return (rawQuote) => {
+  }
+  const declaredKeys = new Set(rows.map(keyOf).filter((key) => key && !parents.has(key)));
+  const keysOf = (quote: string) => [...new Set(linesQuoting(rows, quote).map(keyOf).filter(Boolean))].sort();
+  function unitsFor(rawQuote: string): string[] {
     // AI가 옮긴 글의 띄어쓰기가 원문과 달라도 같은 줄을 찾는다 (줄은 띄어쓰기를 하나로 줄여 둔다).
     // AI가 여러 줄을 한 인용으로 옮기기도 한다('모집분야: 영업' 줄과 '고용형태: 정규직' 줄). 줄마다 찾는다.
     const found = rawQuote
@@ -441,7 +441,8 @@ function bracketUnitLookup(
     // 줄마다 읽은 자리가 다르면 인용이 두 모집단위에 걸친 것이다. 어느 한쪽의 표기로 세지 않고 이 인용만의 자리로 둔다.
     const sameUnits = found.every((keys) => keys.join("\n") === found[0].join("\n"));
     return sameUnits ? found[0] : [`role:${JSON.stringify(["여러 줄", collapseSpace(rawQuote)])}`];
-  };
+  }
+  return { unitsFor, declaredKeys };
 }
 
 /**
@@ -579,7 +580,7 @@ function marksByUnit<Mark extends PostingMark>(
   all: readonly PostingMark[],
   texts: SourceTexts,
   valueColumn: RegExp,
-): { byUnit: Map<string, Mark[]>; outside: Mark[]; unitsOf: (mark: Mark) => string[] } {
+) {
   const lookups = new Map([
     [SOURCE_NAMES.posting, locationRoleLookup(texts.posting, new Set())],
     [SOURCE_NAMES.comparison, locationRoleLookup(texts.comparison ?? "", new Set())],
@@ -600,7 +601,7 @@ function marksByUnit<Mark extends PostingMark>(
   ]);
   /** 이 표기가 적힌 모집단위들. 제목과 모집단위 밖의 문장은 빈 목록이다. */
   const unitsOf = (mark: Mark): string[] =>
-    mark.where.endsWith("제목") ? [] : (units.get(mark.sourceName)?.(mark.text) ?? []);
+    mark.where.endsWith("제목") ? [] : (units.get(mark.sourceName)?.unitsFor(mark.text) ?? []);
   const byUnit = new Map<string, Mark[]>();
   const outside: Mark[] = [];
   for (const mark of stated) {
@@ -608,7 +609,8 @@ function marksByUnit<Mark extends PostingMark>(
     if (units.length === 0) outside.push(mark);
     for (const unit of units) byUnit.set(unit, [...(byUnit.get(unit) ?? []), mark]);
   }
-  return { byUnit, outside, unitsOf };
+  const declaredKeys = new Set([...units.values()].flatMap((lookup) => [...lookup.declaredKeys]));
+  return { byUnit, outside, unitsOf, declaredKeys };
 }
 
 /**
@@ -621,13 +623,15 @@ function apart(verdict: Verdict): boolean {
 
 function employmentWithinUnits(marks: EmploymentMark[], texts: SourceTexts, verdict: Verdict): Verdict {
   const stated = marks.filter((mark) => mark.value !== "표기없음");
-  const { byUnit, outside, unitsOf } = marksByUnit(stated, marks, texts, FORM_COLUMN);
-  const named = [...byUnit.keys()];
+  const { byUnit, outside, unitsOf, declaredKeys } = marksByUnit(stated, marks, texts, FORM_COLUMN);
+  const specificIndefinite = verdict.code === "CONFIRMED" && stated.some((mark) => mark.value === "정규직")
+    && stated.some((mark) => mark.value === "무기계약직") && !outside.some((mark) => mark.value === "무기계약직");
+  const named = specificIndefinite ? [...new Set([...byUnit.keys(), ...declaredKeys])] : [...byUnit.keys()];
   if (named.length < 2) return verdict;
   if (apart(verdict)) {
     // 한 모집단위 안에서 맞지 않는 표기가 있으면 그 표기들만 근거로 알린다. 어긋나는 것(②)을 먼저 본다.
     const withins = named.map((unit) => judgeEmployment(byUnit.get(unit) ?? []));
-    const within = withins.find((item) => item.code === "CONFLICT") ?? withins.find(apart);
+    const within = withins.find((item) => item.code === "CONFLICT");
     if (within) return within;
     // 제목처럼 모집단위 밖에 적힌 표기가 모든 모집단위의 표기와 어긋나면, 어느 모집단위에 지원해도 어긋난다.
     // 엔진의 ②를 그대로 낸다 (근무지의 '제목의 지역이 근무지 목록 어디와도 다르면 ②'와 같다).
@@ -642,6 +646,8 @@ function employmentWithinUnits(marks: EmploymentMark[], texts: SourceTexts, verd
     ) {
       return verdict;
     }
+    const stage = withins.find(apart);
+    if (stage) return stage;
   } else {
     // 엔진의 ①: 모든 모집단위에 함께 적힌 형태가 하나라도 있으면 그대로 둔다 (한 모집단위에만 서로 맞는 줄이 더 있어도 된다.
     // 공고 끝의 공통 조건 줄은 마지막 모집단위에 붙어 읽힌다). 함께 적힌 형태가 없으면(영업은 인턴, 개발은 계약직) 같은 자리의 표기가 아니다.

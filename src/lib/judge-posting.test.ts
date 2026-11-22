@@ -3808,6 +3808,21 @@ describe("공고 판정 — '무기계약직'과 '계약직'·'인턴'이 따로
   const judgeForms = async (lines: string[], candidates: unknown[]) =>
     (await judgePosting({ posting: lines.join("\n"), condition: "employment", asOf: AS_OF }, { ask: fakeAsk(candidates) })).verdict;
 
+  it.each([
+    ["모집분야: 시설", "모집분야: 연구"],
+    ["[시설]", "[연구]"],
+  ])("형태를 밝히지 않은 연구직까지 무기계약직으로 확정하지 않는다 (%s)", async (facility, research) => {
+    const lines = ["정규직 채용", facility, "고용형태: 무기계약직", research, "담당업무: 자료 분석"];
+    const verdict = await judgeForms(lines, [form("제목", lines[0], "정규직"), form("고용형태", lines[2], "무기계약직")]);
+    expect(verdict.code).toBe("NO_EVIDENCE");
+  });
+
+  it("공통 제목과 모든 모집단위가 어긋나면 각 단위의 단계 질문에 앞서 ②를 낸다", async () => {
+    const lines = ["정규직 채용", "모집분야: 시설", "고용형태: 무기계약직", "입사 시 인턴", "모집분야: 연구", "고용형태: 무기계약직", "입사 시 인턴"];
+    const verdict = await judgeForms(lines, [form("제목", lines[0], "정규직"), form("고용형태", lines[2], "무기계약직"), form("본문", lines[3], "인턴")]);
+    expect(verdict.code).toBe("CONFLICT");
+  });
+
   it("한 모집단위는 무기계약직, 다른 모집단위는 인턴이면 '입사할 때의 형태'가 아니라 '모집단위마다 다르다'로 묻는다 (④)", async () => {
     const verdict = await judgeForms(
       ["2026년 직원 채용", "모집분야: 시설관리", "고용형태: 무기계약직", "모집분야: 사무보조", "고용형태: 체험형 인턴"],
@@ -3936,6 +3951,18 @@ describe("공고 판정 — 보수: 상여금이 들어 있다고 적힌 금액 
         { ask: fakeAsk([pay("급여", line, unit, amount), pay("근무시간", HOURS, "", 0, 40)]) },
       )
     ).verdict;
+
+  it.each([false, true])("기본급과 별도의 매월 상여금이 있으면 합산 급여를 묻는다 (부분 인용 %s)", async (partial) => {
+    const base = "월 기본급 200만 원";
+    const line = base + ", 매월 상여금 30만 원";
+    const verdict = (await judgePosting(
+      { posting: [line, HOURS].join("\n"), condition: "pay", asOf: AS_OF },
+      { ask: fakeAsk([pay("급여", partial ? base : line, "월급", 2_000_000), pay("근무시간", HOURS, "", 0, 40)]) },
+    )).verdict;
+    expect(verdict.code).toBe("NOT_COMPARABLE");
+    expect(verdict.questions.join(" ")).toContain("상여금");
+    expect(verdict.evidence.map((e) => e.text)).toContain(line);
+  });
 
   it("'연봉 3,000만 원(상여금 포함)'은 코드가 문장에서 '상여금 포함'을 읽어 ③으로 둔다", async () => {
     const verdict = await judgePayOf("급여: 연봉 3,000만 원(상여금 포함)", "연봉", 30_000_000);

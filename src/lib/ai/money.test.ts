@@ -420,6 +420,8 @@ describe("급여 단위 — 금액 바로 뒤에 다른 단위가 붙어 있으�
 
 describe("금액에 상여금이 들어 있다고 적은 말 (11-22 두 사람이 정함)", () => {
   it.each([
+    ["연봉 3,000만원 (상여금 포함, 매월 지급)", "매월"],
+    ["연봉 3,000만원 (상여금 포함, 매월 지급하지 않음)", "방식모름"],
     ["급여: 연봉 3,000만 원(상여금 포함)", "방식모름"],
     ["연봉 3,000만원 (상여 포함)", "방식모름"],
     ["연봉 3,000만원, 상여금을 포함", "방식모름"],
@@ -514,6 +516,14 @@ describe("금액에 상여금이 들어 있다고 적은 말 (11-22 두 사람�
     const text = "연봉 3,000만원 (연 400만원 상여금 포함)";
 
     expect(bonusIncludedIn(text, amountSpansIn(text)[0])).toBe("방식적힘");
+  });
+
+  it.each([
+    ["수습 3개월간 월 200만원(상여금 포함), 이후 월 250만원", "방식모름", undefined],
+    ["수습 월 200만원, 이후 월 250만원(매월 상여금 포함)", undefined, "매월"],
+  ])("상여금을 해당 급여에만 연결한다 (%s)", (text, first, second) => {
+    const sentence = text as string;
+    expect(amountSpansIn(sentence).map((span) => bonusIncludedIn(sentence, span))).toEqual([first, second]);
   });
 
   it.each(["연봉 3,200만원 (퇴직금 포함)", "연봉 4,000만원, 성과급 포함", "연봉 4,000만원 (인센티브를 포함)"])(
