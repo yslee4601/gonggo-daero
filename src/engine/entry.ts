@@ -96,7 +96,7 @@ export function judgeEntry(marks: EntryMark[]): Verdict {
  * '년차', '년제'처럼 다른 말이 끼어도 읽지 않는다.
  */
 const YEARS_AT_LEAST =
-  /경력(?:이|은)?\s*[:：]?\s*(?:최소|만|총)?\s*(\d+)\s*년\s*이상|(\d+)\s*년\s*이상\s*(?:의\s*)?경력/g;
+  /경력(?:이|은)?\s*[:：]?\s*(?:최소|만|총)?\s*(\d+)\s*년\s*이상|(?<![\d.,])(\d+)\s*년\s*이상\s*(?:의\s*)?경력/g;
 
 /** 꼭 갖춰야 하는 요건이 아니라 더 쳐 주는 조건임을 알리는 말 */
 const PREFERRED = /우대|선호|가점|가산점|우선/;
@@ -111,7 +111,10 @@ function careerHeadline(marks: EntryMark[]): string {
   const years = new Set<number>();
   for (const mark of marks) {
     if (mark.value !== "경력만") continue;
-    for (const clause of mark.text.split(/[,，/()（）[\]·;\n]/)) {
+    // 괄호 밖의 '우대'도 괄호 안 요건을 수식할 수 있다.
+    const required = mark.text.replace(/[（(][^()（）]*[)）]\s*(?:우대|선호|가산?점|가점|우선)/g, "");
+    if (/또는|혹은|택\s*(?:일|1)|중\s*(?:하나|한 가지)/.test(required)) return "경력 필수";
+    for (const clause of required.split(/[,，/()（）[\]·;\n]/)) {
       if (PREFERRED.test(clause)) continue;
       for (const match of clause.matchAll(YEARS_AT_LEAST)) years.add(Number(match[1] ?? match[2]));
     }

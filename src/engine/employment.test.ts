@@ -224,6 +224,7 @@ describe("판정 규칙 C: 고용형태·전환 — ④ 근거 부족", () => {
     ]);
 
     expect(verdict.code).toBe("NO_EVIDENCE");
+    expect(verdict.questions).toContain("정규직 전환은 어떤 기준으로 정해지나요?");
     expect(verdict.evidence).toEqual([
       {
         kind: "posting",
@@ -524,7 +525,7 @@ describe("판정 규칙 C: 고용형태·전환 — 첫 줄", () => {
     ]);
 
     expect(verdict.code).toBe("NO_EVIDENCE");
-    expect(verdict.headline).toBe("정규직·계약직을 함께 모집 · 지원할 자리의 형태는 공고에 없어요");
+    expect(verdict.headline).toBe("정규직·계약직 · 지원할 모집단위의 고용형태를 확인해야 해요");
   });
 
   it("목록의 마지막이 받침 없는 말이면 '를'을 붙인다", () => {
@@ -534,7 +535,7 @@ describe("판정 규칙 C: 고용형태·전환 — 첫 줄", () => {
       mark("고용형태", "기타", text),
     ]);
 
-    expect(verdict.headline).toBe("정규직·그 밖의 형태를 함께 모집 · 지원할 자리의 형태는 공고에 없어요");
+    expect(verdict.headline).toBe("정규직·그 밖의 형태 · 지원할 모집단위의 고용형태를 확인해야 해요");
   });
 });
 
@@ -640,12 +641,19 @@ describe("판정 규칙 C: 고용형태·전환 — 첫 줄 ('비정규직')", (
     expect(verdict.headline).toBe("계약직·비정규직");
   });
 
-  it("한 문장의 '무기계약직,비정규직'은 '그 밖의 형태·비정규직을 함께 모집 …'이다", () => {
+  it.each(["인턴, 정규직", "정규직 전환형 인턴, 정규직 채용"])("현재 형태는 전환 대상을 건너뛰고 원문 순서대로 보여 준다 (%s)", (text) => {
+    const marks = [mark("고용형태", "정규직", text), mark("고용형태", "인턴", text)];
+    const verdict = judgeEmployment(marks);
+    expect(verdict.headline).toContain("인턴·정규직");
+    expect(judgeEmployment(marks.reverse()).headline).toBe(verdict.headline);
+  });
+
+  it("한 문장의 '무기계약직,비정규직'은 첫 줄에도 두 형태를 그대로 보여 준다", () => {
     const verdict = judgeEmployment([
-      mark("고용형태", "기타", "무기계약직,비정규직"),
+      mark("고용형태", "무기계약직", "무기계약직,비정규직"),
       mark("고용형태", "비정규직", "무기계약직,비정규직"),
     ]);
 
-    expect(verdict.headline).toBe("그 밖의 형태·비정규직을 함께 모집 · 지원할 자리의 형태는 공고에 없어요");
+    expect(verdict.headline).toBe("무기계약직·비정규직 · 지원할 모집단위의 고용형태를 확인해야 해요");
   });
 });

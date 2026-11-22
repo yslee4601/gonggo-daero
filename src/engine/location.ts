@@ -452,8 +452,7 @@ export function judgeLocation(marks: LocationMark[], facts: CompanyFact[]): Verd
     .map((item) => item.site);
   if (matched.length > 0) {
     const unit = isSpecific(primary.region) ? "시·군·구" : "지역";
-    // 첫 줄: 이유가 '같은 시·군·구'면 '같은 곳', '같은 지역'이면 '같은 지역'
-    const sameAs = (what: string) => `${placeName} · ${what}와 같은 ${unit === "지역" ? "지역" : "곳"}`;
+    const sameAs = (what: string) => `${placeName} · ${what}와 같은 ${unit}`;
     const matchedEvidence = matched.flatMap(officialEvidence);
     const hq = sites.find((site) => site.isHq);
     if (matched.some((site) => site.isHq)) {

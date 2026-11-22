@@ -12,7 +12,7 @@ import { withDirection, withTopic } from "@/engine/korean";
 import { judgeLocation } from "@/engine/location";
 import type { LocationMark } from "@/engine/location";
 import { postingEvidence, type PostingMark } from "@/engine/marks";
-import { judgePay } from "@/engine/pay";
+import { judgePay, type PayMark } from "@/engine/pay";
 import {
   canReadRegion,
   compareRegions,
@@ -79,7 +79,7 @@ const UNREAD_PLACE_REASON =
   "근무지 문장 가운데 AI가 지역을 읽어 내지 못한 것이 있어 판정하지 않았습니다. 아래 문장을 직접 확인해 주세요.";
 
 const UNREAD_AMOUNT_REASON =
-  "급여 문장 가운데 AI가 읽었다고 한 금액을 문장에서 확인하지 못한 것이 있어 판정하지 않았습니다. 아래 문장을 직접 확인해 주세요.";
+  "급여 문장 가운데 원문에 적힌 금액과 AI가 읽은 금액이 맞지 않는 것이 있어 판정하지 않았습니다. 아래 문장을 직접 확인해 주세요.";
 
 const AI_FAILED_REASON =
   "AI가 공고를 읽지 못했습니다. 잠시 뒤 다시 시도해 주세요. 공고 문장 없이는 판정할 수 없어 근거 부족으로 두었습니다.";
@@ -136,7 +136,7 @@ function judge(
         dropped,
       };
     }
-    return { verdict: judgePay(marks, input.facts ?? [], input.asOf), dropped };
+    return { verdict: judgePay(withPayRoles(marks, texts), input.facts ?? [], input.asOf), dropped };
   }
   const { marks: verified, dropped } = verifyLocation(candidates, texts, input.asOf);
   // 제목에 적힌 채용설명회·박람회 장소는 근무지 표기가 아니다 (11-21 통화). 다른 문장과 견주지 않는다.
@@ -160,16 +160,23 @@ function judge(
   for (const [sourceName, lookup] of [[SOURCE_NAMES.posting, postingRole], [SOURCE_NAMES.comparison, comparisonRole]] as const) {
     if ([...lookup.namedRoles].some((role) => role.startsWith("role:"))) explicitSources.add(sourceName);
   }
-  if (groups.size > 1 || groups.has("ambiguous") || (groups.has("") && namedRoles.size > 1)) {
+  const coveredRoles = new Set(marks.filter((mark) => !mark.where.endsWith("제목")).flatMap((mark) => mark.coveredRoles));
+  const missingRole = namedRoles.size > 1 && [...namedRoles].some((role) => role !== "ambiguous" && !coveredRoles.has(role));
+  if (missingRole || groups.size > 1 || groups.has("ambiguous") || (groups.has("") && namedRoles.size > 1)) {
     // 모든 직무에 같은 지역이 명시되었으면 평소처럼 공식 주소와 대조할 수 있다.
     const first = readableRegion(marks[0]);
-    if (first && marks.every((mark) => {
+    if (!missingRole && first && marks.every((mark) => {
       const region = readableRegion(mark);
       return region && describeRegion(region) === describeRegion(first);
     })) return judgeLocationGroup(marks, facts, dropped);
     for (const [role, group] of groups) {
-      if (!role.startsWith("role:") || group.length < 2) continue;
-      const result = judgeLocationGroup(group, facts, dropped, explicitSources);
+      if (!(role.startsWith("role:") || role.startsWith("tag:"))) continue;
+      // 근무지가 붙은 대괄호 표제로 나눈 직무 안에서도 명시된 두 근무지를 따로 견준다.
+      const tagged = role.startsWith("tag:");
+      const scoped = tagged ? group.filter((mark) => mark.explicitTag) : group;
+      if (scoped.length < 2) continue;
+      const sources = tagged ? new Set(scoped.map((mark) => mark.sourceName)) : explicitSources;
+      const result = judgeLocationGroup(scoped, facts, dropped, sources);
       if (result.verdict.code === "CONFLICT") return result;
     }
     // 제목이나 다른 게시본에 직무 표기가 빠진 경우, 원문에 직무가 하나면 함께 비교한다.
@@ -389,10 +396,117 @@ function bracketUnitLookup(
     }
     return { line, unit: unitNow() };
   });
-  return (quote) => {
+  return (rawQuote) => {
+    // AI가 옮긴 글의 띄어쓰기가 원문과 달라도 같은 줄을 찾는다 (줄은 띄어쓰기를 하나로 줄여 둔다).
+    const quote = collapseSpace(rawQuote);
     const units = new Set(linesQuoting(rows, quote).map((row) => row.unit));
     return [...units].filter((unit) => unit !== "").map((unit) => `role:${unit}`);
   };
+}
+
+/**
+ * 급여 판정에서 쓰는 대괄호 표제 읽기 (PR #29에서 더함). 급여 문장과 근무시간 문장이 같은 직무의 것인지 가릴 때만 쓴다.
+ * 고용형태의 bracketUnitLookup과 따로 둔다. 급여 쪽은 칸 이름을 끝말로도 알아보고(PAY_SECTION_LABEL),
+ * '모집분야: …' 줄이나 표의 머리 줄이 나오면 걸려 있던 대괄호 이름을 지운다.
+ */
+const PAY_SECTION_LABEL = new RegExp(
+  "^(?:" +
+    [
+      // 칸 이름 그대로: 담당업무, 주요업무, 직무내용, 모집요강, 채용공고 …
+      "(?:모집|채용|담당|수행|주요|직무|업무)(?:인원|업무|내용|요강|개요|공고)?",
+      // 끝말로 알 수 있는 칸 이름: 근무조건, 지원자격, 우대사항, 전형절차, 접수방법, 제출서류, 복리후생, 고용형태, 급여 …
+      ".*(?:조건|자격|요건|사항|절차|방법|서류|후생|형태|급여|보수|임금|연봉|시간|기간|일정|일시|안내|문의|혜택|소개|개요|요강|대상|전형|복지|처우|휴무|휴가|휴일|근무지|장소|위치|주소|연락처)",
+      // 알림말
+      "(?:공통|기타|참고|주의|유의|중요|필독|공지|알림|비고|필수|우대|급구|긴급|마감)",
+    ].join("|") +
+    ")$",
+);
+
+function payBracketRows(source: string) {
+  let unit = "";
+  let nameOnNextLine = false; // '[모집분야]'만 적힌 줄 다음 줄이 모집단위 이름이다
+  return source.split(/\r?\n/).map((raw) => {
+    const line = collapseSpace(raw);
+    const heading = BRACKET_HEADING.exec(line);
+    if (heading) {
+      const name = heading[1].replace(/\s/g, "");
+      const rest = heading[2].trim();
+      nameOnNextLine = false;
+      if (ROLE_LABEL.test(name)) {
+        unit = rest;
+        nameOnNextLine = rest === "";
+      } else if (!PAY_SECTION_LABEL.test(name)) {
+        unit = collapseSpace(heading[1]);
+      }
+    } else if (ROLE_LABEL.test(line.split(/[:：]/, 1)[0].trim()) ||
+      raw.split(/[|\t]/).some((cell) => ROLE_LABEL.test(cell.trim()))) {
+      unit = "";
+      nameOnNextLine = false;
+    } else if (nameOnNextLine && line !== "") {
+      unit = line;
+      nameOnNextLine = false;
+    }
+    return { line, unit };
+  });
+}
+
+// 경력 단계와 고용형태는 급여가 적용되는 직무 이름이 아니다.
+const NON_ROLE_QUALIFIER = /^(?:(?:무기|기간제)?계약|비?정규|공무|임시|일용|파견|용역|도급|비?상근|전임|위촉|촉탁|별정|기간제|시간제|단시간|신입|신규|경력|인턴)직$/;
+const INLINE_PAY_ROLE = /(?:^|[\s,;|/·])([가-힣A-Za-z0-9]+(?:직|팀|부문|분야))(?:\s*[:：]\s*|\s+)(?=근무|주\s*\d|급여|보수|월|연봉|시급|일급)/g;
+const COMMON_HOURS = /^(?:\[공통\]|(?:전\s*직무|모든\s*직무|전사|전체)\s*공통|공통)\s*[:：]?\s*(?:주\s*\d|근무시간|근무조건)/;
+
+function paySourceRows(source: string) {
+  const { rowRoles } = locationRoleLookup(source, new Set(), true);
+  let offset = 0;
+  const rawLines = source.split("\n");
+  return payBracketRows(source).map(({ line, unit }, index) => {
+    const raw = rawLines[index];
+    const start = offset;
+    offset += raw.length + 1;
+    const inline = [...raw.matchAll(INLINE_PAY_ROLE)].filter((m) => !NON_ROLE_QUALIFIER.test(m[1]))
+      .map((m) => ({ name: m[1], start: start + m.index + m[0].indexOf(m[1]) }));
+    const role = unit ? `role:${JSON.stringify(unit)}` : rowRoles[index];
+    return { start, end: offset - 1, role, inline, common: COMMON_HOURS.test(line) };
+  });
+}
+
+/** 줄바꿈과 공백까지 원문과 같은 인용의 각 출현 위치를 찾는다. 한 인용이 서로 다른 직무에 걸치면 시간을 확정하지 않는다. */
+function payQuoteScope(text: string, rows: ReturnType<typeof paySourceRows>, quote: string) {
+  const roles = new Set<string>();
+  let commonHours = true;
+  let rowIndex = 0;
+  for (let at = text.indexOf(quote); at !== -1; at = text.indexOf(quote, at + quote.length)) {
+    const end = at + quote.length;
+    while (rowIndex < rows.length && rows[rowIndex].end <= at) rowIndex++;
+    const occurrence = new Set<string>();
+    for (let i = rowIndex; i < rows.length && rows[i].start < end; i++) {
+      const row = rows[i];
+      const from = Math.max(row.start, at), to = Math.min(row.end, end);
+      const part = text.slice(from, to);
+      if (!part.trim()) continue;
+      commonHours &&= row.common;
+      const inline = row.inline.filter((item, j) => item.start < to && (row.inline[j + 1]?.start ?? row.end) > from);
+      if (!inline.length) occurrence.add(row.role);
+      else if (inline.length === 1 && (row.inline.length === 1 || part.includes(inline[0].name))) {
+        // 직무명 앞쪽에 다른 급여나 시간이 이미 적힌 인용은 한 직무의 것으로 볼 수 없다.
+        if (/\d/.test(text.slice(from, inline[0].start))) return { workRoles: null, commonHours: false };
+        occurrence.add(`role:${JSON.stringify(inline[0].name)}`);
+      } else return { workRoles: null, commonHours: false };
+    }
+    if (occurrence.size !== 1 || occurrence.has("ambiguous")) return { workRoles: null, commonHours: false };
+    for (const role of occurrence) roles.add(role);
+  }
+  const unknown = !roles.size || (roles.has("") && roles.size > 1);
+  return { workRoles: unknown ? null : roles.has("") ? undefined : [...roles], commonHours: roles.size > 0 && commonHours };
+}
+
+function withPayRoles(marks: PayMark[], texts: SourceTexts): PayMark[] {
+  return (["posting", "comparison"] as const).flatMap((source) => {
+    const text = texts[source] ?? "";
+    const rows = paySourceRows(text);
+    return marks.filter((mark) => mark.sourceName === SOURCE_NAMES[source])
+      .map((mark) => ({ ...mark, ...payQuoteScope(text, rows, mark.text) }));
+  });
 }
 
 const EMPLOYMENT_UNITS_REASON =
@@ -425,7 +539,7 @@ function marksByUnit<Mark extends PostingMark>(
   all: readonly PostingMark[],
   texts: SourceTexts,
   valueColumn: RegExp,
-): { byUnit: Map<string, Mark[]>; outside: Mark[] } {
+): { byUnit: Map<string, Mark[]>; outside: Mark[]; unitsOf: (mark: Mark) => string[] } {
   const lookups = new Map([
     [SOURCE_NAMES.posting, locationRoleLookup(texts.posting, new Set())],
     [SOURCE_NAMES.comparison, locationRoleLookup(texts.comparison ?? "", new Set())],
@@ -454,7 +568,7 @@ function marksByUnit<Mark extends PostingMark>(
     if (units.length === 0) outside.push(mark);
     for (const unit of units) byUnit.set(unit, [...(byUnit.get(unit) ?? []), mark]);
   }
-  return { byUnit, outside };
+  return { byUnit, outside, unitsOf };
 }
 
 const ENTRY_UNITS_REASON =
@@ -506,7 +620,7 @@ function apart(verdict: Verdict): boolean {
 
 function employmentWithinUnits(marks: EmploymentMark[], texts: SourceTexts, verdict: Verdict): Verdict {
   const stated = marks.filter((mark) => mark.value !== "표기없음");
-  const { byUnit, outside } = marksByUnit(stated, marks, texts, FORM_COLUMN);
+  const { byUnit, outside, unitsOf } = marksByUnit(stated, marks, texts, FORM_COLUMN);
   const named = [...byUnit.keys()];
   if (named.length < 2) return verdict;
   if (apart(verdict)) {
@@ -532,7 +646,24 @@ function employmentWithinUnits(marks: EmploymentMark[], texts: SourceTexts, verd
     // 공고 끝의 공통 조건 줄은 마지막 모집단위에 붙어 읽힌다). 함께 적힌 형태가 없으면(영업은 인턴, 개발은 계약직) 같은 자리의 표기가 아니다.
     const formsOf = (unit: string) => new Set((byUnit.get(unit) ?? []).map((mark) => mark.value));
     const [firstForms, ...restForms] = named.map(formsOf);
-    if ([...firstForms].some((form) => restForms.every((forms) => forms.has(form)))) return verdict;
+    if ([...firstForms].some((form) => restForms.every((forms) => forms.has(form)))) {
+      const conversions = marks.filter((mark) => mark.conversion !== undefined);
+      const answers = named.map((unit) => conversions.filter((mark) => {
+        // 제목처럼 모집단위 밖에 적힌 전환 안내는 모든 모집단위에 함께 걸린다.
+        const units = unitsOf(mark);
+        return units.includes(unit) || units.length === 0;
+      }).map((mark) => mark.conversion));
+      const signatures = answers.map((items) => [...new Set(items)].sort().join("|"));
+      if (new Set(signatures).size === 1) return verdict;
+
+      const formOnly = judgeEmployment(stated.map((mark) => ({ ...mark, conversion: undefined })));
+      return {
+        ...formOnly,
+        headline: `${formOnly.headline} · 지원할 모집단위의 전환 여부를 확인해야 해요`,
+        reason: formOnly.reason + " 정규직 전환에 관한 안내가 모든 모집단위에 똑같이 적용되는지 확인할 수 없습니다.",
+        questions: ["제가 지원하는 모집단위에서 정규직으로 전환할 수 있나요?"],
+      };
+    }
   }
   return {
     condition: "employment",
@@ -568,8 +699,11 @@ function judgeLocationGroup(
       return { verdict: unprovenConflict(others, othersVerdict) ?? othersVerdict, dropped };
     }
     // 제목의 지역이 근무지 목록의 어느 곳과도 다르면 ②다 (11-21 통화).
-    const apart = titleApartFromList(others, [...list.marks]);
-    if (apart) return { verdict: apart, dropped };
+    const bySource = groupBy([...list.marks], (mark) => mark.sourceName);
+    for (const [source, titles] of groupBy(others.filter(isTitleMark), (mark) => mark.sourceName)) {
+      const apart = titleApartFromList(titles, bySource.get(source) ?? [...list.marks]);
+      if (apart) return { verdict: apart, dropped };
+    }
 
     const listed = list.places;
     const places = [...listed.slice(0, -1), withDirection(listed[listed.length - 1])].join(", ");
@@ -585,7 +719,7 @@ function judgeLocationGroup(
           "제가 지원하는 직무는 근무지를 선택할 수 있나요, 아니면 합격 후 배정되나요?",
         ],
         aiWritten: [],
-        headline: `${listed.join("·")}에서 모집 · 배치 지역은 공고에 없어요`,
+        headline: `${listed.join("·")} · 지원할 자리의 근무지를 확인해야 해요`,
       },
       dropped,
     };
@@ -849,8 +983,8 @@ function groupBy<T>(marks: T[], key: (mark: T) => string): Map<string, T[]> {
 function placesListed(
   marks: LocatedMark[],
   explicitSources: ReadonlySet<string>,
-): { places: string[]; marks: Set<LocationMark>; acrossLines: boolean } | undefined {
-  const listed = new Set<LocationMark>();
+): { places: string[]; marks: Set<LocatedMark>; acrossLines: boolean } | undefined {
+  const listed = new Set<LocatedMark>();
   for (const sentence of groupBy(marks, sentenceKey).values()) {
     if (pointApart(sentence)) sentence.forEach((mark) => listed.add(mark));
   }
@@ -1031,7 +1165,7 @@ function unprovenConflict(marks: LocationMark[], conflict: Verdict): Verdict | u
     code: "NO_EVIDENCE",
     reason: `공고의 근무지 문장에 다른 문장의 지역(${shared.join(", ")})도 함께 적혀 있습니다. AI가 그 문장의 지역을 모두 읽었는지 확인할 수 없어 불일치로 확정하지 않았습니다. 아래 문장을 직접 확인해 주세요.`,
     evidence: conflict.evidence,
-    questions: conflict.questions,
+    questions: ["공고에 여러 지역이 적혀 있는데, 제가 지원하는 자리의 실제 근무지는 어디인가요?"],
     aiWritten: [],
     headline: "근무지를 확인해야 해요",
   };
@@ -1048,9 +1182,9 @@ const OPEN_LIST = /등(?=[\s,.)\]·]|$)|(?<![가-힣])외(?=[\s,.)\]·\d]|$)|기
  * - 목록 문장에 제목의 지역이 글자로 적혀 있다 (AI가 그 곳을 빠뜨렸을 수 있다).
  * - 제목이 시·도만 적었고 목록에 그 시·도 안의 곳이 있다 ('다르다'가 아니다).
  */
-function titleApartFromList(others: LocationMark[], listed: LocationMark[]): Verdict | undefined {
-  if (!listed.every((mark) => mark.where.endsWith("근무지") || STATES_WORKPLACE.test(mark.text))) return undefined;
-  if (listed.some((mark) => OPEN_LIST.test(lineOf(mark)))) return undefined;
+function titleApartFromList(others: LocationMark[], listed: LocatedMark[]): Verdict | undefined {
+  if (!listed.every((mark) => mark.where.endsWith("근무지") || STATES_WORKPLACE.test(mark.sourceLine))) return undefined;
+  if (listed.some((mark) => OPEN_LIST.test(mark.sourceLine))) return undefined;
   const places = listed.flatMap((mark) => {
     const region = readableRegion(mark);
     return region ? [{ mark, region }] : [];
@@ -1061,7 +1195,7 @@ function titleApartFromList(others: LocationMark[], listed: LocationMark[]): Ver
     const region = isTitleMark(title) ? readableRegion(title) : undefined;
     if (!region) continue;
     if (!places.every((place) => compareRegions(region, place.region).relation === "different")) continue;
-    if (places.some((place) => placeWrittenIn(lineOf(place.mark), region, place.region) !== undefined)) continue;
+    if (places.some((place) => placeWrittenIn(place.mark.sourceLine, region, place.region) !== undefined)) continue;
 
     const label = describeRegion(region);
     const names: string[] = [];
