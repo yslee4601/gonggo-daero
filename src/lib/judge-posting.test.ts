@@ -3799,3 +3799,308 @@ describe("공고 판정 — 근무지 칸의 '전남광주' (실제 공고 30건
     expect(verdict.questions).toEqual(["공고에 적힌 전남 나주시 근무지는 어떤 사업장인가요?"]);
   });
 });
+
+describe("공고 판정 — '무기계약직'과 '계약직'·'인턴'이 따로 적힌 공고의 모집단위 (11-22 두 사람이 정함)", () => {
+  const UNITS_REASON =
+    "고용형태가 모집단위마다 다르게 적혀 있습니다. 어느 형태가 지원할 모집단위에 적용되는지 공고만으로 확인할 수 없습니다.";
+  const STAGE_HEADLINE = "입사할 때의 고용형태를 확인해야 해요";
+  const form = (where: string, text: string, value: string) => ({ source: "posting", where, text, value, conversion: "" });
+  const judgeForms = async (lines: string[], candidates: unknown[]) =>
+    (await judgePosting({ posting: lines.join("\n"), condition: "employment", asOf: AS_OF }, { ask: fakeAsk(candidates) })).verdict;
+
+  it.each([
+    ["모집분야: 시설", "모집분야: 연구"],
+    ["[시설]", "[연구]"],
+  ])("형태를 밝히지 않은 연구직까지 무기계약직으로 확정하지 않는다 (%s)", async (facility, research) => {
+    const lines = ["정규직 채용", facility, "고용형태: 무기계약직", research, "담당업무: 자료 분석"];
+    const verdict = await judgeForms(lines, [form("제목", lines[0], "정규직"), form("고용형태", lines[2], "무기계약직")]);
+    expect(verdict.code).toBe("NO_EVIDENCE");
+  });
+
+  it.each([
+    ["[인재상]", "도전하는 사람", "모집분야: 시설관리", "고용형태: 무기계약직"],
+    ["모집분야: 시설관리", "고용형태: 무기계약직", "[인재상]", "도전하는 사람"],
+    ["[함께하는 방법]", "모집 안내", "[모집분야] 시설관리", "고용형태: 무기계약직"],
+    ["[모집분야] 시설관리", "고용형태: 무기계약직", "[면접 전 참고]", "온라인으로 진행"],
+    ["[회사 소개]", "회사 개요", "모집분야: 시설관리", "고용형태: 무기계약직", "[면접 안내]", "대면 면접"],
+  ])("모집분야 앞뒤의 공고 안내를 다른 자리로 세지 않는다 (%s)", async (...body) => {
+    const title = "정규직 직원 채용";
+    const verdict = await judgeForms([title, ...body], [form("제목", title, "정규직"), form("고용형태", "고용형태: 무기계약직", "무기계약직")]);
+    expect(verdict.code).toBe("CONFIRMED");
+    expect(verdict.headline).toBe("무기계약직");
+  });
+
+  it.each(["모집분야: 영업", "[모집분야] 영업"])("영업 안에서 신입에만 적은 무기계약직은 경력까지 확정하지 않는다 (%s)", async (role) => {
+    const title = "정규직 채용";
+    const term = "고용형태: 무기계약직";
+    const verdict = await judgeForms([title, role, "[신입]", term, "[경력]", "자격: 3년 이상"], [
+      form("제목", title, "정규직"), form("고용형태", term, "무기계약직"),
+    ]);
+    expect(verdict.code).toBe("NO_EVIDENCE");
+    expect(verdict.reason).toBe(UNITS_REASON);
+  });
+
+  it.each(["모집분야: 영업", "[모집분야] 영업"])("직무 아래 표에 명시한 두 행만 실제 모집단위로 센다 (%s)", async (role) => {
+    const title = "정규직 채용";
+    const head = "직무 | 고용형태";
+    const formText = "무기계약직";
+    const marks = [form("제목", title, "정규직"), form("고용형태", formText, "무기계약직")];
+    expect((await judgeForms([title, role, head, "내근 | 무기계약직", "외근 | 무기계약직"], marks)).code).toBe("CONFIRMED");
+    expect((await judgeForms([title, role, head, "내근 | 무기계약직", "외근 | 미정"], marks)).code).toBe("NO_EVIDENCE");
+  });
+
+  it.each(["계", "합 계", "소계", "총계"])("표의 인원 합계 행 %s는 고용형태를 밝히지 않은 자리가 아니다", async (total) => {
+    const title = "정규직 채용";
+    const marks = [form("제목", title, "정규직"), form("고용형태", "무기계약직", "무기계약직")];
+    for (const row of [total + " | | 2명", total + "\t2명"]) {
+      const lines = [title, "모집분야\t고용형태\t인원", "시설관리\t무기계약직\t2명", row];
+      const verdict = await judgeForms(lines, marks);
+      expect(verdict.code).toBe("CONFIRMED");
+      expect(verdict.headline).toBe("무기계약직");
+    }
+  });
+
+  it.each([false, true])("원문이 모든 모집단위의 형태로 명시하면 마지막 직무에만 적용하지 않는다 (부분 인용 %s)", async (partial) => {
+    const title = "정규직 직원 채용";
+    const regular = "고용형태: 정규직";
+    const common = "모든 모집단위 고용형태: 무기계약직";
+    const verdict = await judgeForms([title, "[모집분야] 시설", regular, "[모집분야] 연구", regular, "[공통사항]", common],
+      [form("제목", title, "정규직"), form("고용형태", regular, "정규직"), form("고용형태", partial ? "무기계약직" : common, "무기계약직")]);
+    expect(verdict.code).toBe("CONFIRMED");
+    expect(verdict.headline).toBe("무기계약직");
+  });
+
+  it.each(["모집분야: 영업", "[모집분야] 영업"])("영업 전체 표기는 영업의 하위 직무에만 적용한다 (%s)", async (role) => {
+    const title = "정규직 채용";
+    const common = "영업 전체 고용형태: 무기계약직";
+    const marks = [form("제목", title, "정규직"), form("고용형태", "무기계약직", "무기계약직")];
+    const lines = [title, role, common, "직무 | 고용형태", "내근 | 상동", "외근 | 상동"];
+    const verdict = await judgeForms(lines, marks);
+    expect(verdict.code).toBe("CONFIRMED");
+    expect(verdict.headline).toBe("무기계약직");
+    expect((await judgeForms([...lines, "모집분야: 연구", "자격: 학사"], marks)).code).toBe("NO_EVIDENCE");
+  });
+
+  it("공통 제목의 무기계약직은 정규직과 무기계약직을 각각 적은 두 직무에 모두 적용한다", async () => {
+    const lines = ["무기계약직 채용", "모집분야: 시설", "고용형태: 정규직", "모집분야: 연구", "고용형태: 무기계약직"];
+    const verdict = await judgeForms(lines, [form("제목", lines[0], "무기계약직"), form("고용형태", lines[2], "정규직"), form("고용형태", lines[4], "무기계약직")]);
+    expect(verdict.code).toBe("CONFIRMED");
+    expect(verdict.headline).toBe("무기계약직");
+  });
+
+  it("공통 제목과 모든 모집단위가 어긋나면 각 단위의 단계 질문에 앞서 ②를 낸다", async () => {
+    const lines = ["정규직 채용", "모집분야: 시설", "고용형태: 무기계약직", "입사 시 인턴", "모집분야: 연구", "고용형태: 무기계약직", "입사 시 인턴"];
+    const verdict = await judgeForms(lines, [form("제목", lines[0], "정규직"), form("고용형태", lines[2], "무기계약직"), form("본문", lines[3], "인턴")]);
+    expect(verdict.code).toBe("CONFLICT");
+  });
+
+  it("한 모집단위는 무기계약직, 다른 모집단위는 인턴이면 '입사할 때의 형태'가 아니라 '모집단위마다 다르다'로 묻는다 (④)", async () => {
+    const verdict = await judgeForms(
+      ["2026년 직원 채용", "모집분야: 시설관리", "고용형태: 무기계약직", "모집분야: 사무보조", "고용형태: 체험형 인턴"],
+      [form("고용형태", "고용형태: 무기계약직", "무기계약직"), form("고용형태", "고용형태: 체험형 인턴", "인턴")],
+    );
+
+    expect(verdict.code).toBe("NO_EVIDENCE");
+    expect(verdict.reason).toBe(UNITS_REASON);
+  });
+
+  it("한 모집단위 안에 무기계약직과 인턴이 따로 적혀 있으면 그 두 줄로 입사할 때의 형태를 묻는다 (④)", async () => {
+    const verdict = await judgeForms(
+      ["2026년 직원 채용", "모집분야: 시설관리", "고용형태: 무기계약직", "비고: 인턴으로 3개월 근무", "모집분야: 사무보조", "고용형태: 무기계약직 (사무)"],
+      [
+        form("고용형태", "고용형태: 무기계약직", "무기계약직"),
+        form("본문", "비고: 인턴으로 3개월 근무", "인턴"),
+        form("고용형태", "고용형태: 무기계약직 (사무)", "무기계약직"),
+      ],
+    );
+
+    expect(verdict.code).toBe("NO_EVIDENCE");
+    expect(verdict.headline).toBe(STAGE_HEADLINE);
+    expect(verdict.evidence.map((item) => item.text)).toEqual(["고용형태: 무기계약직", "비고: 인턴으로 3개월 근무"]);
+  });
+
+  it("제목은 '인턴'인데 모든 모집단위가 무기계약직이면 입사할 때의 형태를 묻는다 (④)", async () => {
+    const title = "청년인턴 채용 공고";
+    const verdict = await judgeForms(
+      [title, "모집분야: 시설관리", "고용형태: 무기계약직 (시설)", "모집분야: 사무보조", "고용형태: 무기계약직 (사무)"],
+      [
+        form("제목", title, "인턴"),
+        form("고용형태", "고용형태: 무기계약직 (시설)", "무기계약직"),
+        form("고용형태", "고용형태: 무기계약직 (사무)", "무기계약직"),
+      ],
+    );
+
+    expect(verdict.code).toBe("NO_EVIDENCE");
+    expect(verdict.headline).toBe(STAGE_HEADLINE);
+  });
+
+  it("제목은 '인턴', 한 모집단위는 무기계약직, 다른 모집단위는 정규직이면 ②가 아니라 ④다 (#35 검토에서 찾음)", async () => {
+    // 사무에 지원하면 '입사할 때의 형태를 모름'(④), 연구에 지원하면 불일치(②)다. 어느 모집단위에 지원해도 어긋나는 것이 아니다.
+    const title = "청년인턴 채용 공고";
+    const verdict = await judgeForms(
+      [title, "모집분야: 사무", "고용형태: 무기계약직", "모집분야: 연구", "고용형태: 정규직"],
+      [form("제목", title, "인턴"), form("고용형태", "고용형태: 무기계약직", "무기계약직"), form("고용형태", "고용형태: 정규직", "정규직")],
+    );
+
+    expect(verdict.code).toBe("NO_EVIDENCE");
+    expect(verdict.reason).toBe(UNITS_REASON);
+  });
+
+  it("모집단위가 없으면 엔진의 판정 그대로다: 제목 '정규직' + 고용형태 '무기계약직'은 ①, 첫 줄은 '무기계약직'", async () => {
+    const title = "정규직 직원 채용 공고";
+    const verdict = await judgeForms([title, "고용형태: 무기계약직"], [form("제목", title, "정규직"), form("고용형태", "고용형태: 무기계약직", "무기계약직")]);
+
+    expect(verdict.code).toBe("CONFIRMED");
+    expect(verdict.headline).toBe("무기계약직");
+  });
+
+  it("한 모집단위는 정규직, 다른 모집단위는 무기계약직이면 함께 적힌 형태가 없어 ④다 (자리마다 형태가 다르다)", async () => {
+    const verdict = await judgeForms(
+      ["2026년 직원 채용", "모집분야: 일반직", "고용형태: 정규직", "모집분야: 공무직", "고용형태: 무기계약직"],
+      [form("고용형태", "고용형태: 정규직", "정규직"), form("고용형태", "고용형태: 무기계약직", "무기계약직")],
+    );
+
+    expect(verdict.code).toBe("NO_EVIDENCE");
+    expect(verdict.reason).toBe(UNITS_REASON);
+  });
+
+  it("한 모집단위에만 '무기계약직'이 있으면, 두 모집단위에 '정규직'이 함께 적혀 있어도 공고 전체를 '무기계약직'이라고 하지 않는다 (④ · #35 네 번째 검토)", async () => {
+    // 공무직 안의 '채용형태: 정규직' 줄 하나 때문에 '함께 적힌 형태(정규직)가 있다'가 되어, 엔진의 ①(첫 줄 무기계약직)이
+    // 그대로 나왔다. 일반직에 지원하는 사람에게는 틀린 안내다.
+    const verdict = await judgeForms(
+      ["2026년 직원 채용", "모집분야: 일반직", "고용형태: 정규직", "모집분야: 공무직", "고용형태: 무기계약직", "채용형태: 정규직"],
+      [
+        form("고용형태", "고용형태: 정규직", "정규직"),
+        form("고용형태", "고용형태: 무기계약직", "무기계약직"),
+        form("고용형태", "채용형태: 정규직", "정규직"),
+      ],
+    );
+
+    expect(verdict.code).toBe("NO_EVIDENCE");
+    expect(verdict.reason).toBe(UNITS_REASON);
+  });
+
+  it("제목에 '무기계약직'이 적혀 있고 모든 모집단위가 '정규직'이면 엔진의 ①(첫 줄 무기계약직) 그대로다", async () => {
+    const title = "무기계약직 직원 채용 공고";
+    const verdict = await judgeForms(
+      [title, "모집분야: 일반직", "고용형태: 정규직", "모집분야: 시설직", "고용형태: 정규직 (시설)"],
+      [form("제목", title, "무기계약직"), form("고용형태", "고용형태: 정규직", "정규직"), form("고용형태", "고용형태: 정규직 (시설)", "정규직")],
+    );
+
+    expect(verdict.code).toBe("CONFIRMED");
+    expect(verdict.headline).toBe("무기계약직");
+  });
+
+  it("모든 모집단위에 '정규직'과 '무기계약직'이 함께 적혀 있으면 ①(첫 줄 무기계약직) 그대로다", async () => {
+    const verdict = await judgeForms(
+      [
+        "2026년 직원 채용",
+        "모집분야: 일반직",
+        "고용형태: 정규직(무기계약직) 일반",
+        "모집분야: 시설직",
+        "고용형태: 정규직(무기계약직) 시설",
+      ],
+      [
+        form("고용형태", "고용형태: 정규직(무기계약직) 일반", "정규직"),
+        form("고용형태", "고용형태: 정규직(무기계약직) 일반", "무기계약직"),
+        form("고용형태", "고용형태: 정규직(무기계약직) 시설", "정규직"),
+        form("고용형태", "고용형태: 정규직(무기계약직) 시설", "무기계약직"),
+      ],
+    );
+
+    expect(verdict.code).not.toBe("CONFLICT");
+  });
+});
+
+describe("공고 판정 — 보수: 상여금이 들어 있다고 적힌 금액 (11-22 두 사람이 정함)", () => {
+  const pay = (where: string, text: string, unit: string, amount: number, weeklyHours = 0) => ({ source: "posting", where, text, unit, amount, weeklyHours });
+  const HOURS = "근무시간: 주 40시간";
+  const judgePayOf = async (line: string, unit: string, amount: number) =>
+    (
+      await judgePosting(
+        { posting: ["사무직 채용", line, HOURS].join("\n"), condition: "pay", asOf: AS_OF },
+        { ask: fakeAsk([pay("급여", line, unit, amount), pay("근무시간", HOURS, "", 0, 40)]) },
+      )
+    ).verdict;
+
+  it.each([false, true])("기본급과 별도의 매월 상여금이 있으면 합산 급여를 묻는다 (부분 인용 %s)", async (partial) => {
+    const base = "월  기본급\t200만 원";
+    const line = base + ", 매월 상여금 30만 원";
+    const verdict = (await judgePosting(
+      { posting: [line, HOURS].join("\n"), condition: "pay", asOf: AS_OF },
+      { ask: fakeAsk([pay("급여", partial ? base : line, "월급", 2_000_000), pay("근무시간", HOURS, "", 0, 40)]) },
+    )).verdict;
+    expect(verdict.code).toBe("NOT_COMPARABLE");
+    expect(verdict.questions.join(" ")).toContain("상여금");
+    expect(verdict.evidence.map((e) => e.text)).toContain(line);
+  });
+
+  it("부분 인용한 월급 뒤 괄호의 상여금 포함 연봉은 월급에 적용하지 않는다", async () => {
+    const line = "급여: 월 250만원 (상여금 포함 연봉 3,400만원)";
+    const actual = async (quote: string, unit: string, amount: number) =>
+      (await judgePosting({ posting: [line, HOURS].join("\n"), condition: "pay", asOf: AS_OF },
+        { ask: fakeAsk([pay("급여", quote, unit, amount), pay("근무시간", HOURS, "", 0, 40)]) })).verdict;
+    expect((await actual("월 250만원", "월급", 2_500_000)).code).toBe("CONFIRMED");
+    expect((await actual("연봉 3,400만원", "연봉", 34_000_000)).code).toBe("NOT_COMPARABLE");
+  });
+
+  it.each([
+    ["연봉  3,000만원(상여금 포함)", "NOT_COMPARABLE"],
+    ["연봉  3,000만원(매월 상여금 포함)", "CONFIRMED"],
+    ["연봉  3,000만원(매월 상여금 포함, 명절 상여금 포함)", "NOT_COMPARABLE"],
+  ])("금액만 옮겨도 같은 급여 원문에서 포함된 상여금과 근거를 확인한다 (%s)", async (line, code) => {
+    const verdict = (await judgePosting({ posting: [line, HOURS].join("\n"), condition: "pay", asOf: AS_OF },
+      { ask: fakeAsk([pay("급여", "연봉  3,000만원", "연봉", 30_000_000), pay("근무시간", HOURS, "", 0, 40)]) })).verdict;
+    expect(verdict.code).toBe(code);
+    expect(verdict.evidence.map((item) => item.text)).toContain(line);
+  });
+
+  it.each([
+    ["연봉 3,000만원(상여금 포함), 연봉 3,000만원(매월 상여금 포함)", "CONFIRMED"],
+    ["연봉 3,000만원(매월 상여금 포함), 연봉 3,000만원(명절 상여금 포함)", "NOT_COMPARABLE"],
+  ])("한 인용문에 반복된 같은 금액의 상여 방식을 함께 읽는다 (%s)", async (line, code) => {
+    expect((await judgePayOf(line, "연봉", 30_000_000)).code).toBe(code);
+  });
+
+  it("'연봉 3,000만 원(상여금 포함)'은 코드가 문장에서 '상여금 포함'을 읽어 ③으로 둔다", async () => {
+    const verdict = await judgePayOf("급여: 연봉 3,000만 원(상여금 포함)", "연봉", 30_000_000);
+
+    expect(verdict.code).toBe("NOT_COMPARABLE");
+    expect(verdict.reason).toContain("이 금액에는 상여금이 포함돼 있습니다. 상여금 액수와 지급 주기가 적혀 있지 않아");
+    expect(verdict.reason).not.toContain("상여금이나 수당이 들어 있는지는 공고만으로 알 수 없습니다");
+  });
+
+  it("괄호 없이 적은 '연봉 3,000만원 상여금 포함'도 '액수와 지급 주기가 적혀 있지 않아'라고 적는다 (#35 검토)", async () => {
+    const verdict = await judgePayOf("급여: 연봉 3,000만원 상여금 포함", "연봉", 30_000_000);
+
+    expect(verdict.code).toBe("NOT_COMPARABLE");
+    expect(verdict.reason).toContain("상여금 액수와 지급 주기가 적혀 있지 않아");
+  });
+
+  it("'연봉 3,000만 원(상여금이 포함되지 않습니다)'은 상여금이 들어 있다는 말이 아니다 (전과 같이 ① · Codex)", async () => {
+    expect((await judgePayOf("급여: 연봉 3,000만 원(상여금이 포함되지 않습니다)", "연봉", 30_000_000)).code).toBe("CONFIRMED");
+  });
+
+  it("'연봉 3,000만원 (상여금 포함 시 3,500만원)'의 3,000만원은 상여금이 들어 있는 금액이 아니다 (전과 같이 ① · #35 네 번째 검토)", async () => {
+    const verdict = await judgePayOf("급여: 연봉 3,000만원 (상여금 포함 시 3,500만원)", "연봉", 30_000_000);
+
+    expect(verdict.code).toBe("CONFIRMED");
+    expect(verdict.reason).not.toContain("이 금액에는 상여금이 포함돼 있습니다");
+  });
+
+  it("'연봉 3,200만 원(퇴직금 포함)'은 읽지 않는다. 정한 것은 상여금까지다 (전과 같이 ①)", async () => {
+    expect((await judgePayOf("급여: 연봉 3,200만 원(퇴직금 포함)", "연봉", 32_000_000)).code).toBe("CONFIRMED");
+  });
+
+  it("'연봉 3,000만 원(매월 지급하는 상여금 포함)'은 최저임금 비교에 넣는 상여금이라 전과 같이 ①이다", async () => {
+    expect((await judgePayOf("급여: 연봉 3,000만 원(매월 지급하는 상여금 포함)", "연봉", 30_000_000)).code).toBe("CONFIRMED");
+  });
+
+  it("'연봉 3,000만 원(상여금 별도)'은 전과 같이 ①이다", async () => {
+    expect((await judgePayOf("급여: 연봉 3,000만 원(상여금 별도)", "연봉", 30_000_000)).code).toBe("CONFIRMED");
+  });
+
+  it("'연봉 2,400만 원(상여금 포함)'은 전과 같이 ②다", async () => {
+    expect((await judgePayOf("급여: 연봉 2,400만 원(상여금 포함)", "연봉", 24_000_000)).code).toBe("CONFLICT");
+  });
+});

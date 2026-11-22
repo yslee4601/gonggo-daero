@@ -23,6 +23,14 @@ export interface PayMark extends PostingMark {
   probation?: boolean;
   /** 문장이 이 금액에 고정 연장수당 같은 수당이 들어 있다고 적었으면 true ('포괄임금', '고정OT 포함') */
   includesFixedPay?: boolean;
+  /**
+   * 문장이 이 금액에 상여금이 들어 있다고 적었을 때 (11-22 두 사람이 정함). 매월 정기로 준다고 적힌 상여금은 넣지 않는다.
+   * - "방식모름": 상여금의 액수와 지급 주기가 적혀 있지 않다 ('연봉 3,000만 원(상여금 포함)')
+   * - "방식적힘": 비율·금액·주기가 적혀 있다 ('상여금 600% 포함'). 상여금을 뺀 금액은 이 서비스가 계산하지 않는다
+   * - "매월": 매월 준다고 적힌 상여금이다. 최저임금 비교에 넣는 돈이라 판정은 바꾸지 않고, 이유에만 그렇게 적는다
+   */
+  includesBonus?: "방식모름" | "방식적힘" | "매월";
+  separateMonthlyBonus?: "기본급" | "상여금";
 }
 
 /** 월급·연봉을 월 환산액과 견줄 수 있는 주 근무시간. 월 209시간은 주 40시간 + 주휴 8시간 기준이다. */
@@ -36,6 +44,7 @@ const OTHER_HOURS_QUESTION = "주 근무시간과, 시간당으로 셈한 급여
 const PROBATION_AFTER_QUESTION = "수습이 끝난 뒤의 급여는 얼마인가요?";
 const PROBATION_BASIS_QUESTION = "수습 기간의 급여는 어떤 기준으로 정해졌나요?";
 const FIXED_PAY_QUESTION = "기본급과 고정 연장수당은 각각 얼마인가요?";
+const BONUS_QUESTION = "상여금은 언제 얼마씩 지급되며, 월 기본급은 얼마인가요?";
 const START_QUESTION = "언제부터 일하게 되나요?";
 
 /** 공식 자료의 보수 값 가운데 이 공고의 자리에 주는 금액이 아닌 것과, 그 까닭 */
@@ -90,6 +99,8 @@ type Paid = PayMark & {
   unit: PayUnit;
   /** 같은 급여로 합친 다른 문장이 고정 수당이 들어 있다고 적었으면 그 문장 (근거에 싣는다) */
   fixedPayFrom?: PayMark;
+  /** 같은 급여로 합친 다른 문장이 상여금 등이 들어 있다고 적었으면 그 문장 (근거에 싣는다) */
+  bonusSources?: PayMark[];
 };
 
 /** 금액과 단위가 모두 확인된 문장 */
@@ -181,8 +192,27 @@ function merged(kept: Paid, mark: Paid): Paid {
   // 금액이 같아 한 줄로 보여 줘도 그 금액이 적용되는 모든 직무의 시간을 확인한다.
   const workRoles = chosen.workRoles === other.workRoles ? chosen.workRoles
     : chosen.workRoles && other.workRoles ? [...new Set([...chosen.workRoles, ...other.workRoles])] : null;
-  if (chosen.includesFixedPay || !other.includesFixedPay) return { ...chosen, workRoles };
-  return { ...chosen, workRoles, includesFixedPay: true, fixedPayFrom: other.fixedPayFrom ?? other };
+  let result: Paid = { ...chosen, workRoles };
+  if (!chosen.includesFixedPay && other.includesFixedPay) {
+    result = { ...result, includesFixedPay: true, fixedPayFrom: other.fixedPayFrom ?? other };
+  }
+  return withBonusTerms(result, other);
+}
+
+/** 같은 급여 표기에서 지급 방식을 보완한다. 다른 구체적인 주기가 함께 적히면 매월 지급으로 단정하지 않는다. */
+export function combinedBonusTerms(terms: PayMark["includesBonus"][]): PayMark["includesBonus"] {
+  return terms.includes("방식적힘") ? "방식적힘" : terms.includes("매월") ? "매월"
+    : terms.includes("방식모름") ? "방식모름" : undefined;
+}
+
+function withBonusTerms(pay: Paid, other: Paid): Paid {
+  if (!other.includesBonus && !other.separateMonthlyBonus) return pay;
+  return {
+    ...pay,
+    includesBonus: combinedBonusTerms([pay.includesBonus, other.includesBonus]),
+    separateMonthlyBonus: pay.separateMonthlyBonus ?? other.separateMonthlyBonus,
+    bonusSources: [...new Set([...(pay.bonusSources ?? []), other, ...(other.bonusSources ?? [])])],
+  };
 }
 
 /** 같은 공고의 직무·공통 조건에서 확인한 시간만 사용한다. */
@@ -228,7 +258,10 @@ const fromSecond = (mark: PayMark) => mark.where.startsWith("두 번째 게시�
  *      단위가 다르면(월급과 연봉) 기준 공고의 금액으로 견준다.
  */
 export function judgePay(marks: PayMark[], facts: CompanyFact[], asOf: string): Verdict {
-  const amounts = marks.filter(hasAmount);
+  const paid = marks.filter(hasAmount);
+  // 같은 원문에서 기본급도 읽었으면 별도 상여액을 또 하나의 채용 급여로 세지 않는다.
+  const amounts = paid.filter((mark) => mark.separateMonthlyBonus !== "상여금" || !paid.some((other) =>
+    other.separateMonthlyBonus === "기본급" && other.sourceName === mark.sourceName && other.text === mark.text));
   if (amounts.length === 0) {
     const amountOnly = marks.filter(hasAmountOnly);
     return amountOnly.length > 0 ? withoutUnit(amountOnly) : withoutAmount(marks, facts);
@@ -298,11 +331,19 @@ export function judgePay(marks: PayMark[], facts: CompanyFact[], asOf: string): 
   const lower = shared.find(({ a, b }) => b.amount < a.amount);
   if (lower) {
     const preferred = comparison.pays[0];
-    const amount = preferred.includesFixedPay && !lower.b.includesFixedPay
-      ? { ...lower.b, includesFixedPay: true, fixedPayFrom: preferred.fixedPayFrom ?? preferred } : lower.b;
-    return compareWithMinimumWage({ ...amount, workRoles: preferred.workRoles }, probation, marks, asOf, lower.a);
+    let amount: Paid = { ...lower.b, workRoles: preferred.workRoles };
+    if (preferred.includesFixedPay && !amount.includesFixedPay) {
+      amount = { ...amount, includesFixedPay: true, fixedPayFrom: preferred.fixedPayFrom ?? preferred };
+    }
+    amount = withBonusTerms(amount, preferred);
+    return compareWithMinimumWage(amount, probation, marks, asOf, lower.a);
   }
-  return compareWithMinimumWage(main.pays[0], probation, marks, asOf);
+  let amount = main.pays[0];
+  // 금액 범위가 겹치기만 하거나 다른 직무이면 다른 게시본의 지급 방식을 옮기지 않는다.
+  if (shared.some(({ a, b }) => a.amount === b.amount && highOf(a) === highOf(b))) {
+    amount = withBonusTerms(amount, comparison.pays[0]);
+  }
+  return compareWithMinimumWage(amount, probation, marks, asOf);
 }
 
 /** 보통 금액은 없고 수습 기간의 금액만 적혀 있을 때 */
@@ -440,6 +481,7 @@ function compareWithMinimumWage(
     ...(higherBase ? [higherBase] : []),
     mark,
     ...(mark.fixedPayFrom ? [mark.fixedPayFrom] : []),
+    ...(mark.bonusSources ?? []),
     ...(probation ? [probation] : []),
     ...hourMarks,
   ]);
@@ -475,6 +517,13 @@ function compareWithMinimumWage(
       headline: `${stated} · ${why}`,
     });
 
+  if (mark.separateMonthlyBonus) {
+    return notComparable(
+      "월 기본급과 매월 상여금이 따로 적혀 있습니다. 두 금액을 합산하지 않아 최저임금과 비교할 수 없습니다.",
+      ["매월 지급되는 상여금을 포함한 세전 월 급여는 얼마인가요?"],
+      "기본급과 매월 상여금을 합한 금액을 확인해야 해요",
+    );
+  }
   if (mark.includesFixedPay) {
     return notComparable(
       `${opening(stated)} 이 금액에는 고정 연장수당 같은 수당이 들어 있다고 적혀 있습니다. 최저임금과 견줄 금액(기본급)을 가려낼 수 없어 견주지 못했습니다.`,
@@ -521,7 +570,15 @@ function compareWithMinimumWage(
   }
 
   const calc: Evidence[] = [];
-  const annualNote = mark.unit === "연봉" ? ANNUAL_NOTE : "";
+  // 공고가 상여금이 들어 있다고 적었으면 '들어 있는지 알 수 없다'고 하지 않는다. 적게 계산될 때(②) 빼면 더 적다고 적는다.
+  const annualNote =
+    mark.unit !== "연봉"
+      ? ""
+      : mark.includesBonus === "매월"
+        ? " 연봉을 12로 나눠 월 금액으로 계산했습니다. 매월 주는 상여금이 포함돼 있다고 적혀 있어 그대로 견주었습니다."
+        : mark.includesBonus
+          ? " 연봉을 12로 나눠 월 금액으로 계산했습니다. 이 금액에는 상여금이 포함돼 있어, 상여금을 빼면 더 적습니다."
+          : ANNUAL_NOTE;
   if (mark.unit === "연봉") {
     calc.push({
       kind: "calc",
@@ -566,7 +623,22 @@ function compareWithMinimumWage(
     });
   }
 
+  // 그대로 계산하면 올해 최저임금 이상이지만, 이 금액에 상여금이 들어 있다고 적혀 있으면 견주지 않는다(③. 11-22 두 사람이 정함).
+  // 확인할 것은 상여금이 들어 있는지가 아니라 얼마를 어떤 주기로 주는지다. 매월 정기로 주는 상여금만 최저임금 비교에 넣는다.
+  // (상여금을 모두 넣어 계산해도 올해 기준보다 적은 금액은 빼도 적으므로 위에서 ②로 나갔다.)
   const next = minimumWageOn(`${current.year + 1}-01-01`);
+  const reachesNext = !next || next.noticedOn > asOf || value >= thresholdOf(next, mark.unit);
+  if (reachesNext && (mark.includesBonus === "방식모름" || mark.includesBonus === "방식적힘")) {
+    const why =
+      mark.includesBonus === "방식모름"
+        ? "상여금 액수와 지급 주기가 적혀 있지 않아 매월 받는 금액을 최저임금과 비교하기 어렵습니다."
+        : "상여금을 뺀 매월 급여는 이 서비스가 계산하지 않아, 매월 받는 금액을 최저임금과 비교하기 어렵습니다.";
+    return notComparable(
+      `${opening(statedWithHours)} 이 금액에는 상여금이 포함돼 있습니다. ${why}`,
+      [BONUS_QUESTION],
+      "상여금 포함 금액이라 최저임금과 비교하지 못했어요",
+    );
+  }
 
   // 다음 해 값이 없으면 올해 값과만 견준다.
   if (!next || next.noticedOn > asOf) {
