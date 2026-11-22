@@ -6,6 +6,7 @@
  * 서버에서만 부른다 (deps.ask가 실제 AI 호출이면 키가 필요하다).
  */
 import type { CompanyFact, Evidence, Verdict } from "@/types";
+import { judgeEmployment, type EmploymentMark } from "@/engine/employment";
 import { judgeEntry } from "@/engine/entry";
 import { withDirection, withTopic } from "@/engine/korean";
 import { judgeLocation } from "@/engine/location";
@@ -24,13 +25,21 @@ import type { AskModel } from "./ai/client";
 import { extractCandidates } from "./ai/extract";
 import { locationRoleLookup, STATES_WORKPLACE } from "./ai/location-role";
 import { maskContacts, type MaskCounts } from "./ai/mask";
-import { SOURCE_NAMES, verifyEntry, verifyLocation, type Dropped, type SourceTexts } from "./ai/verify";
+import {
+  collapseSpace,
+  SOURCE_NAMES,
+  verifyEmployment,
+  verifyEntry,
+  verifyLocation,
+  type Dropped,
+  type SourceTexts,
+} from "./ai/verify";
 
 export interface JudgePostingInput {
   posting: string;
   /** 같은 공고의 두 번째 게시본 (있으면) */
   comparison?: string;
-  condition: "entry" | "location";
+  condition: "entry" | "location" | "employment";
   /** 회사 사실 (근무지 판정에 쓴다) */
   facts?: CompanyFact[];
   /** 기준일 (YYYY-MM-DD). 공고를 받은 날 */
@@ -76,6 +85,7 @@ const UNKNOWN_ERROR = "알 수 없는 오류";
 const FALLBACK_QUESTIONS: Record<JudgePostingInput["condition"], string> = {
   entry: "신입도 지원할 수 있나요?",
   location: "실제로 일하는 곳은 어디인가요?",
+  employment: "고용형태는 정규직인가요, 계약직이나 인턴인가요?",
 };
 
 function judge(
@@ -86,6 +96,13 @@ function judge(
   if (input.condition === "entry") {
     const { marks, dropped } = verifyEntry(candidates, texts, input.asOf);
     return { verdict: judgeEntry(marks), dropped };
+  }
+  if (input.condition === "employment") {
+    const { marks, dropped } = verifyEmployment(candidates, texts, input.asOf);
+    const verdict = judgeEmployment(marks);
+    // 엔진이 표기끼리 견준 판정(①·②)은 모집단위를 가려 다시 본다. 표기가 없거나 한 문장의 목록인 ④는 그대로 둔다.
+    const compared = verdict.code === "CONFLICT" || verdict.code === "CONFIRMED";
+    return { verdict: compared ? employmentWithinUnits(marks, texts, verdict) : verdict, dropped };
   }
   const { marks: verified, dropped } = verifyLocation(candidates, texts, input.asOf);
   // 제목에 적힌 채용설명회·박람회 장소는 근무지 표기가 아니다 (11-21 통화). 다른 문장과 견주지 않는다.
@@ -109,10 +126,12 @@ function judge(
   for (const [sourceName, lookup] of [[SOURCE_NAMES.posting, postingRole], [SOURCE_NAMES.comparison, comparisonRole]] as const) {
     if ([...lookup.namedRoles].some((role) => role.startsWith("role:"))) explicitSources.add(sourceName);
   }
-  if (groups.size > 1 || groups.has("ambiguous") || (groups.has("") && namedRoles.size > 1)) {
+  const coveredRoles = new Set(marks.filter((mark) => !mark.where.endsWith("제목")).flatMap((mark) => mark.coveredRoles));
+  const missingRole = namedRoles.size > 1 && [...namedRoles].some((role) => role !== "ambiguous" && !coveredRoles.has(role));
+  if (missingRole || groups.size > 1 || groups.has("ambiguous") || (groups.has("") && namedRoles.size > 1)) {
     // 모든 직무에 같은 지역이 명시되었으면 평소처럼 공식 주소와 대조할 수 있다.
     const first = readableRegion(marks[0]);
-    if (first && marks.every((mark) => {
+    if (!missingRole && first && marks.every((mark) => {
       const region = readableRegion(mark);
       return region && describeRegion(region) === describeRegion(first);
     })) return judgeLocationGroup(marks, facts, dropped);
@@ -140,6 +159,138 @@ function judge(
   }
   const role = groups.keys().next().value;
   return judgeLocationGroup(marks, facts, dropped, namedRoles.size <= 1 || role?.startsWith("role:") ? explicitSources : undefined);
+}
+
+/** 줄 맨 앞의 대괄호 표제. 앞에 글머리표나 번호가 붙어 있어도 된다 ('■ [영업]', '1. [개발] 계약직', '【영업】'). */
+const BRACKET_HEADING = /^(?:[-*•·ㆍ■□▶▷◆◇○●※]\s*|\d+[.)]\s*)?[[【［]([^\]】］]+)[\]】］]\s*(.*)$/;
+
+/** 대괄호 안에 적힌 것이 모집단위를 알리는 칸 이름일 때 ('[모집분야] 영업'). 모집단위 이름은 대괄호 뒤에 적혀 있다. */
+const ROLE_LABEL = /^(?:모집|채용)?(?:단위|분야|부문|직무|직종)$/;
+
+/**
+ * 대괄호 표제 가운데 모집단위 이름이 아니라 공고의 칸 이름이나 알림말인 것 ('[근무조건]', '[지원자격]', '[기타사항]', '[공통]').
+ * 이런 표제 아래의 글은 한 자리 안의 항목이다. 대괄호가 여러 개라는 것만으로 자리를 나누지 않는다.
+ * 띄어쓰기를 뺀 글자로 견준다.
+ */
+const SECTION_LABEL = new RegExp(
+  "^(?:" +
+    [
+      // 칸 이름 그대로: 담당업무, 주요업무, 직무내용, 모집요강, 채용공고 …
+      "(?:모집|채용|담당|수행|주요|직무|업무)(?:인원|업무|내용|요강|개요|공고)?",
+      // 끝말로 알 수 있는 칸 이름: 근무조건, 지원자격, 우대사항, 전형절차, 접수방법, 제출서류, 복리후생, 고용형태, 급여 …
+      ".*(?:조건|자격|요건|사항|절차|방법|서류|후생|형태|급여|보수|임금|연봉|시간|기간|일정|일시|안내|문의|혜택|소개|개요|요강|대상|전형|복지|처우|휴무|휴가|휴일|근무지|장소|위치|주소|연락처)",
+      // 알림말
+      "(?:공통|기타|참고|주의|유의|중요|필독|공지|알림|비고|필수|우대|급구|긴급|마감)",
+    ].join("|") +
+    ")$",
+);
+
+/**
+ * 공고 글에서 대괄호 표제로 나눈 모집단위를 읽는다. 돌려주는 함수는 문장(quote)이 적힌 모집단위를 준다(없으면 "").
+ * - '[영업]' 줄부터 다음 모집단위 표제 전까지가 그 모집단위다. 표제와 같은 줄에 적힌 글('[영업] 정규직')도 그 모집단위다.
+ * - '[모집분야] 영업'은 '모집분야: 영업'과 같다. 대괄호 뒤(없으면 다음 줄)의 '영업'이 모집단위 이름이다.
+ * - '[고용형태]', '[근무조건]' 같은 칸 이름은 모집단위를 바꾸지 않는다. 그 줄은 위의 모집단위에 딸린다
+ *   (모든 칸을 대괄호로 적는 양식: '[모집분야] 영업', '[고용형태] 정규직'). 근무지의 '모집분야: …' 읽기와 같다.
+ *   모집단위들 뒤에 붙은 공통 칸은 마지막 모집단위에 붙어 읽힌다.
+ * - 같은 문장이 여러 모집단위에 똑같이 적혀 있으면 어느 쪽인지 정하지 않는다.
+ * 모집단위 이름인지 칸 이름인지는 SECTION_LABEL의 낱말로 가른다. 목록에 없는 칸 이름은 모집단위로 읽힌다.
+ * 그때는 두 칸의 형태가 어긋나도 ②가 아니라 ④가 된다(놓치는 ②). 틀린 ②보다 낫다고 보았다.
+ */
+function bracketUnitLookup(source: string): (quote: string) => string {
+  let unit = "";
+  let nameOnNextLine = false; // '[모집분야]'만 적힌 줄 다음 줄이 모집단위 이름이다
+  const rows = source.split(/\r?\n/).map((raw) => {
+    const line = collapseSpace(raw);
+    const heading = BRACKET_HEADING.exec(line);
+    if (heading) {
+      const name = heading[1].replace(/\s/g, "");
+      const rest = heading[2].trim();
+      nameOnNextLine = false;
+      if (ROLE_LABEL.test(name)) {
+        unit = rest;
+        nameOnNextLine = rest === "";
+      } else if (!SECTION_LABEL.test(name)) {
+        unit = collapseSpace(heading[1]);
+      }
+    } else if (nameOnNextLine && line !== "") {
+      unit = line;
+      nameOnNextLine = false;
+    }
+    return { line, unit };
+  });
+  return (quote) => {
+    const units = new Set(rows.filter((row) => row.line.includes(quote)).map((row) => row.unit));
+    const [only] = units;
+    return units.size === 1 && only ? `role:${JSON.stringify(only)}` : "";
+  };
+}
+
+const EMPLOYMENT_UNITS_REASON =
+  "고용형태가 모집단위마다 다르게 적혀 있습니다. 어느 형태가 지원할 모집단위에 적용되는지 공고만으로 확인할 수 없습니다.";
+const EMPLOYMENT_UNITS_QUESTION = "제가 지원하는 모집단위의 고용형태는 무엇인가요?";
+
+/**
+ * 고용형태 표기는 같은 모집단위의 것끼리만 견준다 (기준 문서 4-2의 모집단위 원칙. 근무지와 같다).
+ * 엔진이 표기끼리 견주어 ①이나 ②를 냈을 때 부른다.
+ * - '모집분야: 영업' 아래의 '정규직'과 '모집분야: 개발' 아래의 '계약직'처럼, 이름이 붙은 모집단위가 둘 이상이고
+ *   형태가 모집단위마다 다르면 어느 형태가 지원할 자리에 적용되는지 알 수 없다. ④로 두고 묻는다.
+ *   '인턴'과 '계약직'처럼 한 자리라면 서로 맞는 표기여도, 모집단위가 다르면 같은 자리의 표기가 아니다(엔진의 ①을 쓰지 않는다).
+ * - 한 모집단위 안의 표기끼리 어긋나면 그 표기들만 근거로 ②를 낸다.
+ * - 제목처럼 모집단위 밖에 적힌 표기가 모든 모집단위와 어긋나면 엔진의 ②를 그대로 낸다.
+ * - 이름이 붙은 모집단위가 없거나 하나뿐이면, 또는 모든 모집단위에 함께 적힌 형태가 있으면 엔진의 ①을 그대로 둔다.
+ * 모집단위는 근무지와 같은 방법으로 읽는다('모집단위·모집분야·직무: …' 표제). 그런 표제가 없는 문장은
+ * 대괄호 표제('[영업]', '[개발] 계약직')로 나눈 자리를 읽는다. 같은 문장이 여러 모집단위에 있으면
+ * 어느 쪽인지 정하지 않고(모호), 그런 표기는 모집단위가 없는 것으로 센다. 표의 행은 아직 읽지 못한다.
+ */
+function employmentWithinUnits(marks: EmploymentMark[], texts: SourceTexts, verdict: Verdict): Verdict {
+  const lookups = new Map([
+    [SOURCE_NAMES.posting, locationRoleLookup(texts.posting, new Set())],
+    [SOURCE_NAMES.comparison, locationRoleLookup(texts.comparison ?? "", new Set())],
+  ]);
+  const brackets = new Map([
+    [SOURCE_NAMES.posting, bracketUnitLookup(texts.posting)],
+    [SOURCE_NAMES.comparison, bracketUnitLookup(texts.comparison ?? "")],
+  ]);
+  const stated = marks.filter((mark) => mark.value !== "표기없음");
+  const unitOf = (mark: EmploymentMark): string => {
+    if (mark.where.endsWith("제목")) return "";
+    const role = lookups.get(mark.sourceName)?.contextFor(mark.text).role ?? "";
+    if (role.startsWith("role:")) return role;
+    return brackets.get(mark.sourceName)?.(mark.text) || role;
+  };
+  const isUnit = (unit: string) => unit.startsWith("role:");
+  const byUnit = groupBy(stated, unitOf);
+  const named = [...byUnit.keys()].filter(isUnit);
+  if (named.length < 2) return verdict;
+  if (verdict.code === "CONFLICT") {
+    for (const unit of named) {
+      const within = judgeEmployment(byUnit.get(unit) ?? []);
+      if (within.code === "CONFLICT") return within;
+    }
+    // 제목처럼 모집단위 밖에 적힌 표기가 모든 모집단위의 표기와 어긋나면, 어느 모집단위에 지원해도 어긋난다.
+    // 엔진의 ②를 그대로 낸다 (근무지의 '제목의 지역이 근무지 목록 어디와도 다르면 ②'와 같다).
+    const outside = stated.filter((mark) => !isUnit(unitOf(mark)));
+    if (
+      outside.length > 0 &&
+      named.every((unit) => judgeEmployment([...outside, ...(byUnit.get(unit) ?? [])]).code === "CONFLICT")
+    ) {
+      return verdict;
+    }
+  } else {
+    // 엔진의 ①: 모든 모집단위에 함께 적힌 형태가 하나라도 있으면 그대로 둔다 (한 모집단위에만 서로 맞는 줄이 더 있어도 된다.
+    // 공고 끝의 공통 조건 줄은 마지막 모집단위에 붙어 읽힌다). 함께 적힌 형태가 없으면(영업은 인턴, 개발은 계약직) 같은 자리의 표기가 아니다.
+    const formsOf = (unit: string) => new Set((byUnit.get(unit) ?? []).map((mark) => mark.value));
+    const [firstForms, ...restForms] = named.map(formsOf);
+    if ([...firstForms].some((form) => restForms.every((forms) => forms.has(form)))) return verdict;
+  }
+  return {
+    condition: "employment",
+    code: "NO_EVIDENCE",
+    reason: EMPLOYMENT_UNITS_REASON,
+    evidence: stated.map(postingEvidence),
+    questions: [EMPLOYMENT_UNITS_QUESTION],
+    aiWritten: [],
+  };
 }
 
 type LocatedMark = LocationMark & { sourceLine: string; inWorkplaceCell: boolean };
@@ -340,7 +491,7 @@ function pointApart(marks: LocationMark[]): boolean {
   );
 }
 
-function groupBy<T extends LocationMark>(marks: T[], key: (mark: T) => string): Map<string, T[]> {
+function groupBy<T>(marks: T[], key: (mark: T) => string): Map<string, T[]> {
   const groups = new Map<string, T[]>();
   for (const mark of marks) {
     const id = key(mark);

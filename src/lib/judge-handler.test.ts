@@ -49,6 +49,40 @@ describe("판정 주소 — 성공", () => {
     expect(body.tooLong).toBe(false);
   });
 
+  it("올바른 고용형태·전환 요청이면 200과 엔진의 판정을 돌려준다", async () => {
+    const posting = "회계 담당자 채용\n고용형태: 계약직(정규직 전환 가능)";
+    const ask: AskModel = async () => ({
+      candidates: [
+        {
+          source: "posting",
+          where: "고용형태",
+          text: "고용형태: 계약직(정규직 전환 가능)",
+          value: "계약직",
+          conversion: "기준없음",
+        },
+      ],
+    });
+
+    const response = await handleJudge(post({ posting, condition: "employment" }), deps(ask));
+
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.verdict.condition).toBe("employment");
+    expect(body.verdict.code).toBe("CONFIRMED");
+    expect(body.verdict.questions).toEqual([
+      "정규직 전환은 어떤 기준으로 정해지나요?",
+      "전환 여부는 언제, 어떤 절차로 정해지나요?",
+    ]);
+    expect(body.verdict.evidence).toEqual([
+      {
+        kind: "posting",
+        text: "고용형태: 계약직(정규직 전환 가능)",
+        sourceName: "공고 본문(붙여넣은 글)",
+        asOf: TODAY,
+      },
+    ]);
+  });
+
   it("근거의 기준일은 deps.today가 돌려준 날이다", async () => {
     const response = await handleJudge(post({ posting: POSTING, condition: "entry" }), deps());
     const body = await response.json();
@@ -79,9 +113,9 @@ describe("판정 주소 — 거절", () => {
     expect(body).toEqual({ message: expect.stringMatching(/[가-힣]/) });
   });
 
-  it("고용형태 조건이면 422와 준비 중 메시지를 돌려주고 AI를 부르지 않는다", async () => {
+  it("보수 조건이면 422와 준비 중 메시지를 돌려주고 AI를 부르지 않는다", async () => {
     const ask = vi.fn(ENTRY_ASK);
-    const response = await handleJudge(post({ posting: POSTING, condition: "employment" }), deps(ask));
+    const response = await handleJudge(post({ posting: POSTING, condition: "pay" }), deps(ask));
 
     expect(response.status).toBe(422);
     expectJsonNoStore(response);

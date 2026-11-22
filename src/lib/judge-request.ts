@@ -5,7 +5,7 @@
 import type { Condition } from "@/types";
 
 /** 지금 판정할 수 있는 조건 */
-export type ReadyCondition = "entry" | "location";
+export type ReadyCondition = "entry" | "location" | "employment";
 
 export interface JudgeRequestValue {
   posting: string;
@@ -26,10 +26,10 @@ export type ParseResult =
 export const MAX_INPUT_LENGTH = 30_000;
 
 export const NOT_READY_MESSAGE =
-  "이 조건은 아직 준비 중입니다. 지금은 '신입 지원 가능'과 '실제 근무지'를 볼 수 있습니다.";
+  "이 조건은 아직 준비 중입니다. 지금은 '신입 지원 가능', '실제 근무지', '고용형태·전환'을 볼 수 있습니다.";
 
 const ALL_CONDITIONS: readonly Condition[] = ["entry", "location", "employment", "pay"];
-const READY: readonly string[] = ["entry", "location"];
+const READY: readonly string[] = ["entry", "location", "employment"];
 
 /** 회사 id 모양 (schema.ts의 id 규칙과 같다). 길이는 64자까지만 받는다. */
 const COMPANY_ID_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;

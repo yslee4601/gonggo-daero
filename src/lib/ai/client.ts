@@ -27,6 +27,15 @@ const API_VERSION = "2026-10-21";
  * 최신 모델은 생각(thinking)을 먼저 하고 그것도 이 한도에 들어가서 조금 넉넉히 둔다.
  */
 const MAX_TOKENS = 4096;
+/**
+ * 답하기 전에 얼마나 깊이 생각할지. 모델이 필요할 때만 더 생각한다 (쉬운 공고에서는 생각하지 않아 느려지지 않는다).
+ * 실제 호출로 잰 값 (2026-11-21, 지어낸 공고 36건을 3번씩):
+ *   claude-haiku-5-5, 이 값을 보내지 않음  105/108 맞음, 평균 1.7초
+ *   claude-haiku-5-5, "high"                108/108 맞음, 평균 2.3초
+ *   claude-sonnet-5-5, 이 값을 보내지 않음 108/108 맞음, 평균 2.3초 (값은 16배쯤)
+ * 놓치던 사례는 다른 문장에 '정규직'이 섞여 있을 때 '고용형태: 계약직' 줄을 건너뛴 것이었다.
+ */
+const EFFORT = "high";
 const DEFAULT_TIMEOUT_MS = 20_000;
 
 type FetchLike = (url: string, init: RequestInit) => Promise<Response>;
@@ -71,7 +80,7 @@ export function createAskClaude(options: AskClaudeOptions = {}): AskModel {
       system: request.system,
       messages: [{ role: "user", content: request.user }],
       // 답을 이 JSON Schema에 맞는 글 하나로만 받는다.
-      output_config: { format: { type: "json_schema", schema: request.schema } },
+      output_config: { effort: EFFORT, format: { type: "json_schema", schema: request.schema } },
     };
 
     let response: Response;

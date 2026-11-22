@@ -8,7 +8,7 @@
 import type { AskModel, AskRequest } from "./client";
 import type { SourceTexts } from "./verify";
 
-export type ExtractCondition = "entry" | "location";
+export type ExtractCondition = "entry" | "location" | "employment";
 
 const COMMON_RULES = `당신은 채용공고에서 문장을 찾아 옮기는 일만 합니다. 판정이나 평가는 하지 않습니다.
 
@@ -47,7 +47,7 @@ const LOCATION_RULES = `${COMMON_RULES}
 - 근무지(근무지역, 근무장소) 칸의 문장 → where "근무지". 이 칸의 문장은 지역 이름이 없어도 옮깁니다(값은 빈 글자로 둡니다).
 - 칸 이름만 있는 줄(예: '근무지', '근무지역')은 옮기지 않습니다. 그 칸에 적힌 내용을 옮깁니다.
 - 제목에 있는 지역 표기 → where "제목". 제목은 공고 이름이 적힌 줄입니다(보통 맨 위쪽에 있습니다). 회사 이름이나 사이트 이름만 있는 줄은 제목이 아닙니다. 지역 이름이 없는 제목은 옮기지 않습니다.
-- 그 밖의 본문에서 일하는 곳을 말하는 문장 → where "본문". 지역 이름도 '본사'·'협의' 표기도 없는 문장은 옮기지 않습니다.
+- 그 밖의 본문에서 일하는 곳을 말하는 문장 → where "본문". 지역 이름도 '본사'·'협의' 표기도 없는 문장은 옮기지 않습니다. 본문 문장 가운데 교육·연수·면접·시험을 하는 곳만 알리는 문장(예: '교육은 서울 본사에서 진행합니다')도 일하는 곳을 말하는 문장이 아니므로 옮기지 않습니다.
 - '본사:', '본사 주소', '회사 주소', '회사 소개'처럼 회사가 어디에 있는지를 알리는 칸이나 문장은 근무지 문장이 아닙니다. 옮기지 않습니다. 일하는 곳이 본사라고 적은 경우(예: '근무지: 본사')만 근무지 문장입니다.
 두 번째 게시본이 있으면 같은 항목을 거기서도 찾습니다.
 
@@ -59,6 +59,32 @@ const LOCATION_RULES = `${COMMON_RULES}
 - '서울이 아니라 부산'처럼 어떤 지역이 아니라고 적은 경우, 아니라고 한 지역은 후보로 만들지 않습니다.
 '연봉 협의', '급여 협의', '입사일 협의'처럼 근무지가 아닌 것의 협의는 "협의"가 아닙니다. 그런 문장은 근무지 문장이 아니므로 옮기지 않습니다.
 값은 문장에 적힌 글자만 씁니다. 주소를 보고 시·도를 짐작해 채우거나, 줄임말을 늘려 쓰지 않습니다.`;
+
+const EMPLOYMENT_RULES = `${COMMON_RULES}
+
+찾을 것: 어떤 고용형태로 뽑는지 적은 문장과, 정규직 전환을 말하는 문장.
+- 고용형태(근무형태, 채용형태, 고용구분) 칸의 문장 → where "고용형태". 고용형태 칸에 형태가 적혀 있으면 반드시 옮깁니다. 다른 문장(복리후생 등)에 '정규직' 같은 말이 있어도 그 칸의 내용은 그대로 옮깁니다.
+- 제목에 고용형태 말이 있으면 → where "제목". 제목은 공고 이름이 적힌 줄입니다(보통 맨 위쪽에 있습니다). 회사 이름이나 사이트 이름만 있는 줄은 제목이 아닙니다. 고용형태 말이 없는 제목은 옮기지 않습니다.
+- 그 밖의 본문에서 고용형태나 정규직 전환을 말하는 문장 → where "본문".
+- 칸 이름만 있는 줄(예: '고용형태', '근무형태')은 옮기지 않습니다. 그 칸에 적힌 내용을 옮깁니다.
+- 복리후생, 회사 소개, 급여 문장은 고용형태 문장이 아닙니다. 옮기지 않습니다.
+두 번째 게시본이 있으면 같은 항목을 거기서도 찾습니다.
+
+value는 다음 중 하나입니다.
+- "정규직": 예: '정규직', '정직원'.
+- "계약직": 예: '계약직', '기간제'.
+- "인턴": 예: '인턴', '청년인턴', '체험형 인턴', '채용형 인턴'.
+- "비정규직": '비정규직'이라고 적혀 있을 때. '비정규직, 계약직'처럼 형태를 나열하면 각 형태를 별도 후보로 옮깁니다.
+- "무기계약직": '무기계약직'이라고 적혀 있을 때.
+- "기타": 공무직, 파견, 프리랜서, 아르바이트처럼 그 밖의 형태.
+- "표기없음": 정규직 전환만 말하고 지금의 고용형태는 적지 않은 문장. 이 경우에만 씁니다. 고용형태 말이 없는 제목이나 문장을 "표기없음"으로 옮기지 않습니다. 그런 줄은 후보에서 뺍니다.
+'정규직 전환'의 '정규직'은 지금의 고용형태가 아닙니다. 전환한 뒤의 형태입니다. '무기계약직 전환'의 '무기계약직'도 그렇습니다. 예: '계약직(정규직 전환 가능)' → value "계약직", conversion "기준없음". '인턴 6개월 근무 후 평가 80점 이상이면 정규직 전환' → value "인턴", conversion "기준있음".
+
+conversion은 다음 중 하나입니다.
+- 빈 글자: 문장이 정규직 전환을 말하지 않는다.
+- "기준있음": 정규직 전환을 말하고, 전환 조건·시기·심사 방법 가운데 하나라도 구체적으로 적혀 있다.
+- "기준없음": 정규직 전환을 말하지만, '전환 가능', '우수자 전환'처럼 기준이 적혀 있지 않다.
+한 문장에 고용형태가 여러 가지 적혀 있으면(예: '정규직, 계약직'), 형태마다 후보를 하나씩 만들고 text에는 그 문장을 똑같이 적습니다. value 하나에 여러 형태를 함께 적지 않습니다.`;
 
 const SOURCE_SCHEMA = { type: "string", enum: ["posting", "comparison"] };
 
@@ -112,6 +138,29 @@ const LOCATION_SCHEMA = {
   additionalProperties: false,
 };
 
+const EMPLOYMENT_SCHEMA = {
+  type: "object",
+  properties: {
+    candidates: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          source: SOURCE_SCHEMA,
+          where: { type: "string", enum: ["제목", "고용형태", "본문"] },
+          text: { type: "string", description: "공고에 적힌 글자 그대로의 문장" },
+          value: { type: "string", enum: ["정규직", "계약직", "인턴", "비정규직", "무기계약직", "기타", "표기없음"] },
+          conversion: { type: "string", enum: ["기준있음", "기준없음", ""] },
+        },
+        required: ["source", "where", "text", "value", "conversion"],
+        additionalProperties: false,
+      },
+    },
+  },
+  required: ["candidates"],
+  additionalProperties: false,
+};
+
 const SETTINGS: Record<
   ExtractCondition,
   { system: string; schema: Record<string, unknown>; ask: string }
@@ -125,6 +174,11 @@ const SETTINGS: Record<
     system: LOCATION_RULES,
     schema: LOCATION_SCHEMA,
     ask: "위 글에서 근무지 문장을 찾아 주세요.",
+  },
+  employment: {
+    system: EMPLOYMENT_RULES,
+    schema: EMPLOYMENT_SCHEMA,
+    ask: "위 글에서 고용형태와 정규직 전환 문장을 찾아 주세요.",
   },
 };
 
