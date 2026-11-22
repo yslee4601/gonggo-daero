@@ -249,6 +249,50 @@ describe("판정 규칙 B: 실제 근무지 — ④ 근거 부족", () => {
     expect(verdict.reason).not.toContain("공식 자료에 본사 주소가 없어");
   });
 
+  it.each([
+    ["근무지: 서울 강남구 본사", { sido: "서울", sigungu: "강남구" }, "서울 강남구"],
+    ["근무지: 본사(경기 성남시 분당구 판교로)", { sido: "경기", sigungu: "성남시 분당구" }, "경기 성남시 분당구"],
+    ["근무지: 부산 본사", { sido: "부산" }, "부산"],
+  ])("한 문장에 지역과 '본사'를 함께 적었으면('%s') 두 표기처럼 되풀이해 말하지 않는다", (text, region, place) => {
+    // AI는 이 문장을 표기 하나로 옮기고(지역 + '본사'), 원문 검사가 지역 표기와 '본사' 표기 둘로 나눠 넘긴다.
+    // 회사를 고르기 전의 흔한 모양이다. 이유와 질문이 "근무지는 '서울 강남구', 근무지는 '본사'입니다"처럼 어색했다 (11-23, 공개 화면에서 봄).
+    const verdict = judgeLocation([mark("근무지", text, region), mark("근무지", text, { vague: "본사" })], []);
+
+    expect(verdict.code).toBe("NO_EVIDENCE");
+    expect(verdict.reason).toBe(
+      `공고의 근무지는 '${place} 본사'입니다. 대조할 회사의 확인된 본사 주소가 없어, 본사가 ${place}에 있는지 확인하지 못했습니다.`,
+    );
+    expect(verdict.questions).toEqual([`공고에 적힌 본사는 ${place}에 있나요? 실제로 일하는 곳도 그곳인가요?`]);
+    expect(verdict.headline).toBe(`공고의 근무지는 ${place} 본사 · 공식 주소와는 대조하지 못했어요`);
+    expect(verdict.evidence).toHaveLength(1);
+  });
+
+  it("한 문장의 '지역 + 본사'라도 공식 자료의 본사 주소를 읽지 못했으면 그 사실을 말한다", () => {
+    const text = "근무지: 서울 강남구 본사";
+    const verdict = judgeLocation(
+      [mark("근무지", text, { sido: "서울", sigungu: "강남구" }), mark("근무지", text, { vague: "본사" })],
+      [address("hq_address", "주소 미상")],
+    );
+
+    expect(verdict.code).toBe("NO_EVIDENCE");
+    expect(verdict.reason).toBe(
+      "공고의 근무지는 '서울 강남구 본사'입니다. 공식 자료의 본사 주소에서 시·도와 시·군·구를 읽지 못해, 본사가 서울 강남구에 있는지 확인하지 못했습니다.",
+    );
+  });
+
+  it("서로 다른 문장의 지역과 '본사'는 전과 같이 두 표기를 나란히 말한다", () => {
+    const verdict = judgeLocation(
+      [mark("제목", "[성남] 회계 담당자", { sigungu: "성남시" }), mark("근무지", "근무지: 본사", { vague: "본사" })],
+      [],
+    );
+
+    expect(verdict.reason).toBe(
+      "제목은 '성남시', 근무지는 '본사'입니다. 대조할 회사의 확인된 본사 주소가 없어, 두 표기가 같은 곳인지 확인하지 못했습니다.",
+    );
+    expect(verdict.questions).toEqual(["제목은 성남시, 근무지는 본사로 되어 있는데, 실제로 일하는 곳은 어디인가요?"]);
+    expect(verdict.headline).toBe("근무지를 확인해야 해요");
+  });
+
   it("회사 사실이 없을 때의 이유는 '이 회사의'라고 단정하지 않는다 (회사를 아직 고르지 않았을 수 있다)", () => {
     const verdict = judgeLocation([mark("근무지", "근무지: 대구 달서구", { sido: "대구", sigungu: "달서구" })], []);
 

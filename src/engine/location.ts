@@ -378,13 +378,25 @@ export function judgeLocation(marks: LocationMark[], facts: CompanyFact[]): Verd
     const hqMark = vague[0];
     const hqSites = sites.filter((site) => site.isHq);
     if (hqSites.length === 0) {
+      const why = unreadableHq
+        ? "공식 자료의 본사 주소에서 시·도와 시·군·구를 읽지 못해"
+        : "대조할 회사의 확인된 본사 주소가 없어";
+      // 한 문장에 지역과 '본사'를 함께 적은 것('근무지: 서울 강남구 본사')은 표기 하나다.
+      // 원문 검사가 지역 표기와 '본사' 표기 둘로 나눠 넘기지만, 이유와 질문에서 두 표기처럼 되풀이해 말하지 않는다
+      // ("근무지는 '서울 강남구', 근무지는 '본사'입니다"). 판정(④)은 같다.
+      const [only] = stated;
+      if (stated.length === 1 && vague.length === 1 && only.mark.text === hqMark.mark.text && only.mark.where === hqMark.mark.where) {
+        return verdict(
+          "NO_EVIDENCE",
+          `공고의 근무지는 '${only.label} 본사'입니다. ${why}, 본사가 ${only.label}에 있는지 확인하지 못했습니다.`,
+          [postingEvidence(only.mark), ...allSites],
+          [`공고에 적힌 본사는 ${only.label}에 있나요? 실제로 일하는 곳도 그곳인가요?`],
+          `공고의 근무지는 ${only.label} 본사 · 공식 주소와는 대조하지 못했어요`,
+        );
+      }
       return verdict(
         "NO_EVIDENCE",
-        `${summarize(shown)}입니다. ${
-          unreadableHq
-            ? "공식 자료의 본사 주소에서 시·도와 시·군·구를 읽지 못해"
-            : "대조할 회사의 확인된 본사 주소가 없어"
-        }, 두 표기가 같은 곳인지 확인하지 못했습니다.`,
+        `${summarize(shown)}입니다. ${why}, 두 표기가 같은 곳인지 확인하지 못했습니다.`,
         [...posting, ...allSites],
         [askWhichPlace(inOrder(stated[0], hqMark))],
         CHECK_HEADLINE,
