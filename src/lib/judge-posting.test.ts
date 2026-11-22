@@ -4106,6 +4106,7 @@ describe("공고 판정 — 신입 조건의 모집단위 (11-22에 정함. 기�
     [["직무 | 신입/경력", "학력 | 대졸 이상", "지원자격 | 신입 지원 가능", "경력사항 | 관련 경력 1년 이상"]],
     [["모집분야 | 경력", "연령 | 무관", "지원자격 | 신입 지원 가능", "경력사항 | 관련 경력 1년 이상"]],
     [["직무 | 경력 (3년 이상)", "자격증 | 운전면허", "지원자격 | 신입 지원 가능", "경력사항 | 관련 경력 1년 이상"]],
+    [["모집부문 | 신입·경력", "경력 | 관련 경력 1년 이상", "지원자격 | 신입 지원 가능"]],
     [["모집부문 | 신입·경력", "학력 | 대졸 이상", "지원자격 | 신입 지원 가능", "경력 | 관련 경력 1년 이상"]],
     [["모집부문 | 신입·경력", "인원 | 1명", "지원자격 | 신입 지원 가능", "경력사항 | 관련 경력 1년 이상"]],
     [["채용분야 | 경력", "전공 | 무관", "지원자격 | 신입 지원 가능", "경력사항 | 관련 경력 1년 이상"]],
@@ -4177,6 +4178,7 @@ describe("공고 판정 — 신입 조건의 모집단위 (11-22에 정함. 기�
     [["모집분야 | 지원자격", "영업 | 학력 무관", "연구 | 경력 3년 이상"]],
     [["[영업]", "지원자격: 학력 무관", "[연구]", "지원자격: 경력 3년 이상"]],
     [["[영업]", "담당업무: 국내 영업", "[연구]", "지원자격: 경력 3년 이상"]],
+    [["[영업]", "- 학력 무관", "[연구]", "- 관련 경력 3년 이상"]],
     [["[영업]", "■ 지원자격: 학력 무관", "[연구]", "■ 지원자격: 경력 3년 이상"]],
     [["[영업]", "자격 요건", "학력 무관", "[연구]", "자격 요건", "경력 3년 이상"]],
     [["[영업]", "지원자격 | 학력 무관", "[연구]", "지원자격 | 경력 3년 이상"]],
@@ -4189,6 +4191,51 @@ describe("공고 판정 — 신입 조건의 모집단위 (11-22에 정함. 기�
       entry("제목", title, "신입가능"), entry("지원자격", "경력 3년 이상", "경력만"),
     ]);
     expect(verdict.code).toBe("NO_EVIDENCE");
+  });
+
+  it.each(["신입/경력", "경력·신입", "신입 또는 경력", "신입 및 경력", "신입+경력", "신입, 경력"])("공통 채용구분 %s는 직무별 지원자격과 함께 적을 수 있다", async (category) => {
+    const roles = ["모집분야: 영업", "지원자격: 신입 지원 가능", "모집분야: 연구", "지원자격: 관련 경력 3년 이상"];
+    const overview = ["[공통사항]", `채용구분: ${category}`];
+    for (const rows of [[...overview, ...roles], [...roles, ...overview]]) {
+      const result = await judgeEntryOf(["직원 공개채용", ...rows], [
+        entry("지원자격", overview[1], "신입가능"), entry("지원자격", roles[1], "신입가능"), entry("지원자격", roles[3], "경력만"),
+      ]);
+      expect(result.code).toBe("NO_EVIDENCE");
+      expect(result.questions).toEqual([UNITS_QUESTION]);
+    }
+  });
+
+  it.each(["", "[공통사항]"])("모든 모집분야의 필수 경력과 한 직무의 신입 허용이 충돌하면 두 원문을 보여 준다 (%j)", async (heading) => {
+    const allow = "지원자격: 신입 지원 가능";
+    const common = "모든 모집분야 공통 지원자격: 경력 3년 이상";
+    const rows = ["직원 모집", "[영업]", allow, "[물류]", "지원자격: 경력 2년 이상", heading, common];
+    const result = await judgeEntryOf(rows, [
+      entry("지원자격", allow, "신입가능"), entry("지원자격", "경력 2년 이상", "경력만"), entry("지원자격", common, "경력만"),
+    ]);
+    expect(result.code).toBe("CONFLICT");
+    expect(result.evidence.map((item) => item.text)).toEqual([allow, common]);
+  });
+
+  it.each([", ", "，", "\n"])("이름을 붙인 칸들의 구분자 %j가 달라도 원문 인용과 직무가 일치한다", async (separator) => {
+    const allow = "신입 지원 가능";
+    const require = "관련 경력 2년 이상";
+    const roles = [`모집분야: 영업${separator}지원자격: ${allow}`, `모집분야: 물류${separator}지원자격: ${require}`];
+    for (const quotes of [[allow, require], roles]) {
+      const result = await judgeEntryOf(["직원 모집", roles.join(separator)], [
+        entry("지원자격", quotes[0], "신입가능"), entry("지원자격", quotes[1], "경력만"),
+      ]);
+      expect(result.code).toBe("NO_EVIDENCE");
+      expect(result.evidence.map((item) => item.text)).toEqual(quotes);
+    }
+    const combined = roles.join(separator);
+    const spanning = await judgeEntryOf(["직원 모집", combined], [
+      entry("지원자격", combined, "신입가능"), entry("지원자격", combined, "경력만"),
+    ]);
+    expect(spanning.code).toBe("NO_EVIDENCE");
+    const same = await judgeEntryOf(["직원 모집", roles[0], `모집분야: 영업${separator}지원자격: ${require}`], [
+      entry("지원자격", allow, "신입가능"), entry("지원자격", require, "경력만"),
+    ]);
+    expect(same.code).toBe("CONFLICT");
   });
 
   it.each(["[공통]", "[공통사항]", "■ 【공통사항】"])("전체 지원자격 %s와 제목이 어긋나면 모집단위가 여럿이어도 ②다", async (heading) => {
