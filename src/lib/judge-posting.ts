@@ -232,7 +232,7 @@ const SECTION_WORDS: readonly string[] = [
   "지원자격", "자격요건", "응시자격", "자격조건", "필수자격", "필수요건", "필수사항", "우대사항", "우대조건", "우대요건",
   // 업무와 소개
   "담당업무", "주요업무", "수행업무", "직무내용", "업무내용", "직무소개", "업무소개", "모집요강", "채용개요", "모집개요",
-  "회사소개", "기업소개", "조직소개", "팀소개", "모집인원", "채용인원",
+  "회사소개", "기업소개", "조직소개", "팀소개", "인재상", "이런분을찾아요", "면접안내", "모집인원", "채용인원",
   // 절차와 접수
   "전형절차", "채용절차", "전형방법", "전형일정", "채용일정", "접수기간", "모집기간", "접수방법", "지원방법", "제출서류", "구비서류",
   "문의처", "접수처", "문의", "채용안내", "모집안내", "채용공고", "모집공고",
@@ -332,7 +332,7 @@ function bracketUnitLookup(
   let declaredUnit = ""; // '[모집분야] 영업'으로 알린 모집단위
   let nameOnNextLine = false; // '[모집분야]'만 적힌 줄 다음 줄이 모집단위 이름이다
   // 글의 첫 '모집분야: …' 줄과, 그 뒤에도 모집단위일 수 있는 대괄호 표제가 나오는지 (아래에서 쓴다)
-  const firstRoleLine = lines.findIndex(({ line }) => ROLE_FIELD_LINE.test(line));
+  const firstRoleLine = lines.findIndex(({ line }, index) => ROLE_FIELD_LINE.test(line) || (declared && headings[index]?.role));
   const bracketsAfterRoleLine = headings.some(
     (heading, at) => heading !== undefined && at > firstRoleLine && isCandidate(heading),
   );
@@ -344,7 +344,7 @@ function bracketUnitLookup(
     // 기준 공고는 '모집분야: 영업', 두 번째 게시본은 '[영업]'으로 적어도 같은 자리로 센다.
     return names.length === 0 ? "" : JSON.stringify(names.length === 1 ? names[0] : names);
   };
-  const rows = lines.map(({ raw, line }, index): { line: string; unit: string; role: string; cells?: string[]; preamble?: boolean } => {
+  const rows = lines.map(({ raw, line }, index): { line: string; unit: string; role: string; cells?: string[]; preamble?: boolean; parent?: string } => {
     // 근무지 읽기(location-role.ts)가 이 줄에서 읽은 모집단위 ('모집분야: 영업' 아래의 줄, 근무지 열이 있는 표의 행)
     const role = rowRoles[index]?.startsWith("role:") ? rowRoles[index] : "";
     // 빈 줄은 표의 끝이다. 빈 줄 뒤에 이어지는 다른 표의 행을 앞 표의 모집단위로 읽지 않는다.
@@ -372,9 +372,9 @@ function bracketUnitLookup(
         const parent = unitNow();
         if (parent) {
           const tableRole = `role:${unit}`;
-          return { line, unit: parent, role: role && role !== tableRole ? `${role}|${tableRole}` : tableRole, cells };
+          return { line, unit: parent, role: role && role !== tableRole ? `${role}|${tableRole}` : tableRole, cells, parent: role || `role:${parent}` };
         }
-        return { line, unit, role, cells };
+        return { line, unit, role, cells, parent: role };
       }
     } else if (line !== "") {
       table = undefined; // 칸으로 나누지 않은 줄이 나오면 표가 끝난 것이다
@@ -415,16 +415,43 @@ function bracketUnitLookup(
       nameOnNextLine = false;
     }
     const preamble = index < firstRoleLine && !declaredUnit && !role;
-    return { line, unit: unitNow(), role, preamble };
+    const parent = role || (declaredUnit ? `role:${JSON.stringify(declaredUnit)}` : "");
+    return { line, unit: unitNow(), role, preamble, parent };
   });
   function keyOf(row: (typeof rows)[number]): string {
     const unit = row.unit ? `role:${row.unit}` : "";
     return row.role && unit && row.role !== unit ? `${row.role}|${unit}` : row.role || unit;
   }
-  // 모집분야가 명시된 줄에 이어지는 일반 항목(예: [인재상])은 새 자리를 선언하지 않는다.
-  // 실제 고용형태 인용에 걸린 대괄호나 표의 행은 별도로 세부 단위를 구분한다.
-  const declaredKeys = new Set(rows.filter((row) => !row.preamble)
-    .map((row) => (!row.cells && row.role) || keyOf(row)).filter(Boolean));
+  // 일부 고용형태가 세부 표제 아래에 있으면 같은 직무의 형제 표제도 센다. 직무 자체에만
+  // 형태가 적혀 있으면 그 아래의 안내 표제 때문에 별도 자리가 생기지 않는다.
+  function declaredKeys(marked: ReadonlySet<string>): Set<string> {
+    const units = new Set<string>();
+    const children = new Map<string, Set<string>>();
+    const tableParents = new Set<string>();
+    for (const row of rows) {
+      const key = keyOf(row);
+      if (!key || row.preamble || (row.cells && !row.unit)) continue;
+      if (!row.parent) {
+        units.add(key);
+        continue;
+      }
+      const siblings = children.get(row.parent) ?? new Set<string>();
+      if (key !== row.parent) {
+        siblings.add(key);
+        if (row.cells) tableParents.add(row.parent);
+      }
+      children.set(row.parent, siblings);
+    }
+    for (const [parent, siblings] of children) {
+      if (tableParents.has(parent) || [...siblings].some((key) => marked.has(key))) {
+        units.delete(parent);
+        for (const unit of siblings) units.add(unit);
+      } else {
+        units.add(parent);
+      }
+    }
+    return units;
+  }
   const keysOf = (quote: string) => [...new Set(linesQuoting(rows, quote).map(keyOf).filter(Boolean))].sort();
   function unitsFor(rawQuote: string): string[] {
     // AI가 옮긴 글의 띄어쓰기가 원문과 달라도 같은 줄을 찾는다 (줄은 띄어쓰기를 하나로 줄여 둔다).
@@ -607,7 +634,8 @@ function marksByUnit<Mark extends PostingMark>(
     if (units.length === 0) outside.push(mark);
     for (const unit of units) byUnit.set(unit, [...(byUnit.get(unit) ?? []), mark]);
   }
-  const declaredKeys = new Set([...units.values()].flatMap((lookup) => [...lookup.declaredKeys]));
+  const marked = new Set(byUnit.keys());
+  const declaredKeys = new Set([...units.values()].flatMap((lookup) => [...lookup.declaredKeys(marked)]));
   return { byUnit, outside, unitsOf, declaredKeys };
 }
 
@@ -663,12 +691,7 @@ function employmentWithinUnits(marks: EmploymentMark[], texts: SourceTexts, verd
   const { byUnit, outside, unitsOf, declaredKeys } = marksByUnit(stated, marks, texts, FORM_COLUMN);
   const specificIndefinite = verdict.code === "CONFIRMED" && stated.some((mark) => mark.value === "정규직")
     && stated.some((mark) => mark.value === "무기계약직") && !outside.some((mark) => mark.value === "무기계약직");
-  const named = [...byUnit.keys()];
-  if (specificIndefinite) {
-    for (const unit of declaredKeys) {
-      if (!named.some((key) => key === unit || key.startsWith(unit + "|") || key.endsWith("|" + unit))) named.push(unit);
-    }
-  }
+  const named = specificIndefinite ? [...new Set([...byUnit.keys(), ...declaredKeys])] : [...byUnit.keys()];
   if (named.length < 2) return verdict;
   if (apart(verdict)) {
     // 한 모집단위 안에서 맞지 않는 표기가 있으면 그 표기들만 근거로 알린다. 어긋나는 것(②)을 먼저 본다.
