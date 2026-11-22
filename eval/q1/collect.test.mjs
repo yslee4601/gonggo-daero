@@ -105,6 +105,23 @@ it("표시 문자는 보존하고 연락처는 인덱스·본문·진행 로그�
   }
 });
 
+it("번호가 여러 줄에 걸쳐 있어도 같은 칸과 응시자격에서 번호만 뺀다", async () => {
+  const page = html.replace("서울</td>", "서울<br>010<br>0000<br>0000<br>경기</td>")
+    .replace("관련 <strong>", "02<br>0000<br>0000<br>관련 <strong>");
+  fetch.mockResolvedValue(new Response(page));
+  const log = vi.spyOn(console, "log").mockImplementation(() => {});
+  try {
+    await collect(1, "303");
+    const row = indexRows()[0];
+    const body = fs.readFileSync(join(output, "01-303.txt"), "utf8");
+    expect(row.fields.근무지).toBe("서울 경기");
+    expect(body).toContain("관련 경력 2년 이상");
+    expect(body + JSON.stringify(row) + JSON.stringify(log.mock.calls)).not.toContain("0000");
+  } finally {
+    log.mockRestore();
+  }
+});
+
 it("메뉴 ‘문의’와 직무명 ‘담당자’가 있어도 안전한 기관과 제목은 저장한다", async () => {
   const page = "<nav><p>문의</p></nav>" + html.replace("평가용 모집", "시설관리 담당자(기간제) 채용");
   fetch.mockResolvedValue(new Response(page));

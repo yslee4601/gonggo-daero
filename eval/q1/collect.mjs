@@ -82,6 +82,14 @@ function parse(lines) {
     if (privateLines.has(i)) removedLines += 1;
     else result.push(lines[i]);
   }
+  // 한 칸에서 줄로 나뉜 전화번호도 확인한 뒤 출력 줄 수를 제한한다.
+  function safeLines(values, limit) {
+    const marked = values.join("\n").replace(new RegExp(CONTACT_VALUE, "g"),
+      (match) => match.replace(/[^\n]+/g, "\0")).split("\n");
+    const safe = values.filter((_, i) => !marked[i].includes("\0"));
+    removedLines += values.length - safe.length;
+    return safe.slice(0, limit);
+  }
   const q = lines.findIndex((line, i) => i > ncs && qualHeading(line));
   for (let i = ncs; i < (q < 0 ? lines.length : q); i += 1) {
     const label = lines[i];
@@ -90,23 +98,23 @@ function parse(lines) {
     // 이름이 한 칸을 차지하면 바로 다음 칸이 그 값이다.
     let j = i + 1;
     if (lines[j] === null) j += 1;
-    for (; j < lines.length && values.length < 4; j += 1) {
+    for (; j < lines.length; j += 1) {
       const line = lines[j];
       if (line === null || LABELS.includes(line) || sectionHeading(line)
         || /에서 진행중인 채용공고|^'.*'$|더보기|상세요강 전체보기/.test(line)) break;
       keep(j, values);
     }
-    fields[label] = values.join(" ");
+    fields[label] = safeLines(values, 4).join(" ");
   }
   const qual = [];
   if (q >= 0) {
-    for (let j = q + 1; j < lines.length && qual.length < 20; j += 1) {
+    for (let j = q + 1; j < lines.length; j += 1) {
       if (lines[j] === null) continue;
       if (sectionHeading(lines[j])) break;
       keep(j, qual);
     }
   }
-  return { org, title, fields, qual, removedLines };
+  return { org, title, fields, qual: safeLines(qual, 20), removedLines };
 }
 
 const indexPath = `${OUT}/index.json`;
