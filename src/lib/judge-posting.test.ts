@@ -1994,6 +1994,52 @@ describe("공고 판정 — AI가 근무지 줄의 앞부분만 옮긴 경우 (�
   });
 
   it.each([
+    "교육 장소(근무지 아님): 서울 강남구 또는 마포구.",
+    "서울 강남구 근무지 배정 전 교육은 서울 강남구 또는 마포구에서 진행합니다.",
+  ])("반복 인용에서 교육 장소를 실제 근무지에 더하지 않는다 (%s)", async (education) => {
+    const row = education + " 근무지: 서울 강남구.";
+    const verdict = await judgeWith([row], [place("근무지", "서울 강남구", "서울", "강남구")], [GANGNAM_HQ]);
+    expect(verdict.code).toBe("CONFIRMED");
+  });
+
+  it.each([
+    "근무 예정 지역: 서울 강남구 또는 송파구. 근무 예정 지역: 서울 강남구.",
+    "배치 예정지: 서울 강남구 또는 송파구. 면접: 서울 강남구.",
+    "배치: 서울 강남구 또는 송파구. 면접: 서울 강남구.",
+    "교육 후 서울 강남구 또는 송파구에서 근무합니다. 근무지: 서울 강남구.",
+    "서울 강남구 또는 송파구로 근무지 배정 예정. 근무지: 서울 강남구.",
+    "근무지: 서울 송파구(본사), 서울 강남구.",
+    "근무지: 서울 강남구, 서울 송파구(주차 제외).",
+  ])("실제 배치 지역과 지점 설명을 보존한다 (%s)", async (row) => {
+    const verdict = await judgeWith([row], [place("근무지", "서울 강남구", "서울", "강남구")], [GANGNAM_HQ]);
+    expect(verdict.code).toBe("NO_EVIDENCE");
+    expect(verdict.reason).toContain("송파구");
+  });
+
+  it.each([
+    "근무예정지: 서울 송파구(제외), 서울 강남구",
+    "근무예정지: 서울 강남구, 서울 송파구 (제외)",
+    "근무예정지: 부산 해운대구(제외), 서울 강남구",
+    "근무예정지: 서울 강남구, 부산(제외)",
+    "근무지: 서울 강남구, 의료기구 및 사무가구 관리",
+  ])("제외한 지역과 물품은 근무지 수에 넣지 않는다 (%s)", async (row) => {
+    const verdict = await judgeWith([row], [place("근무지", "서울 강남구", "서울", "강남구")], [GANGNAM_HQ]);
+    expect(verdict.code).toBe("CONFIRMED");
+  });
+
+  it("다른 시·도에 같은 이름의 구가 있어도 제외된 주소로 확정하지 않는다", async () => {
+    const row = "근무예정지: 서울 중구(제외), 부산 중구";
+    const verdict = await judgeWith([row], [place("근무지", "서울 중구", "서울", "중구")], [{ ...HQ, value: "서울특별시 중구" }]);
+    expect(verdict.code).toBe("NO_EVIDENCE");
+  });
+
+  it("AI가 제외한 지역만 옮겨도 그 주소로 근무지를 확정하지 않는다", async () => {
+    const row = "근무예정지: 서울 강남구(제외), 서울 송파구";
+    const verdict = await judgeWith([row], [place("근무지", "서울 강남구", "서울", "강남구")], [GANGNAM_HQ]);
+    expect(verdict.code).toBe("NO_EVIDENCE");
+  });
+
+  it.each([
     "- 근무지: 송파구 또는 서울 강남구",
     "[근무지] 송파구 또는 서울 강남구",
     "· 근무지: 송파구 또는 서울 강남구",
