@@ -190,6 +190,9 @@ const BONUS_TERMS =
 // 따로 쓴 '시'만 받는다. '시간외수당', '시급'의 '시'는 조건이 아니다 ('상여금 포함 시간외수당 별도').
 const BONUS_IF = /^\s*(?:시(?:에는|에|는|엔)?(?![가-힣])|하면|할\s*경우|한\s*경우|했을\s*때|할\s*때)/;
 
+/** 바로 뒤의 급여 금액을 꾸미는 표현 ('상여금을 포함한 세전 연봉', '상여금 포함하여 총 3,400만원'). */
+const INCLUDED_AMOUNT_PREFIX = /^\s*(?:(?:한|된|하는|되는|하여서?|해서?|되어서?|돼서?|하고|되고)\s*)?(?:(?:세전|세후|총액?|연봉|월급|시급|일급|연|월)\s*[:：]?\s*)*(?=\d)/;
+
 /**
  * 문장이 금액에 상여금이 들어 있다고 적었는지 (11-22 두 사람이 정함).
  * - "방식모름": 들어 있다고만 적고 액수와 지급 주기를 적지 않았다 ('연봉 3,000만 원(상여금 포함)').
@@ -231,7 +234,7 @@ export function bonusIncludedIn(
     const after = text.slice(end);
     if (BONUS_IF.test(after) && (payAmount === undefined || payAmount.start < included.index)) continue;
     // '월 250만원 (상여금 포함 연봉 3,400만원)'의 설명은 연봉에 붙는다. 비율과 지급 횟수는 급여 금액이 아니다.
-    const prefix = /^\s*(?:(?:세전|세후|총액?|연봉|월급|시급|일급|연|월)\s*)*(?=\d)/.exec(after);
+    const prefix = INCLUDED_AMOUNT_PREFIX.exec(after);
     if (payAmount && prefix) {
       const target = end + prefix[0].length;
       if (target !== payAmount.start && amounts.some((span) => span.start === sourceOffset + target)) continue;
