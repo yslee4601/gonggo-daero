@@ -277,6 +277,13 @@ describe("급여 단위는 그 금액 조각 바로 앞이나 바로 뒤에서�
     expect(at("월급", "연봉 3,000만원 월 250만원", 0)).toBe(false);
   });
 
+  it("두 번째 금액 바로 뒤에 있는 단위가 앞 금액의 단위보다 우선한다", () => {
+    const text = "연봉 3,000만원, 250만원/월";
+    const spans = amountSpansIn(text);
+    expect(unitWrittenAt("연봉", text, spans, 1)).toBe(false);
+    expect(unitWrittenAt("월급", text, spans, 1)).toBe(true);
+  });
+
   it("수습 금액과 그 뒤 금액은 각자 앞의 단위 말을 본다", () => {
     const text = "급여: 수습 3개월간 월 230만원, 이후 월 250만원";
 

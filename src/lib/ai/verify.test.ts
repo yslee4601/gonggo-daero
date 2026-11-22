@@ -56,17 +56,14 @@ describe("원문 일치 검사 — 신입 지원 가능", () => {
     expect(dropped[0].reason).toBe("not-in-posting");
   });
 
-  it("띄어쓰기와 줄바꿈만 다르면 같은 문장으로 본다", () => {
-    const { marks } = verifyEntry(
-      [
-        { source: "posting", where: "지원자격", text: "  지원자격:   경력 3년\t이상 ", value: "경력만" },
-        { source: "posting", where: "제목", text: "(신입)\n지원자격:", value: "신입가능" },
-      ],
-      TEXTS,
-      AS_OF,
-    );
-
-    expect(marks.map((mark) => mark.text)).toEqual(["지원자격: 경력 3년 이상", "(신입) 지원자격:"]);
+  it("AI가 합친 줄이나 바꾼 공백은 버리고 원문의 줄바꿈과 탭은 근거에 그대로 남긴다", () => {
+    const original = "지원자격:\n경력 3년\t이상";
+    const candidates = [original, "지원자격: 경력 3년 이상", "지원자격:\n경력 3년 이상"].map((text) => (
+      { source: "posting", where: "지원자격", text, value: "경력만" }
+    ));
+    const { marks, dropped } = verifyEntry(candidates, { posting: original }, AS_OF);
+    expect(marks.map((mark) => mark.text)).toEqual([original]);
+    expect(dropped.map((item) => item.reason)).toEqual(["not-in-posting", "not-in-posting"]);
   });
 
   it("띄어쓰기를 없애면 다른 문장으로 본다", () => {
@@ -678,6 +675,28 @@ describe("원문 일치 검사 — '무기계약직'은 문장에 그 말이 있
     expect(values([candidate(text, "무기계약직"), candidate(text, "무기계약직")])).toEqual(["무기계약직"]);
   });
 
+  it.each([["기준있음", "기준없음"], ["기준없음", "기준있음"]])(
+    "중복된 전환 답이 %s, %s이면 순서에 관계없이 기준을 묻는다",
+    (first, second) => {
+      const text = "계약직: 평가 후 정규직 전환";
+      const { marks } = verifyEmployment(
+        [first, second].map((conversion) => ({ source: "posting", where: "본문", text, value: "계약직", conversion })),
+        { posting: text }, AS_OF,
+      );
+      expect(marks.map((mark) => mark.conversion)).toEqual(["기준없음"]);
+    },
+  );
+
+  it.each([["계약직(정규직 전환 가능)", "기준없음"], ["정규직 전환 해당없음", "없음"]])(
+    "기준이 없는 원문 '%s'에는 AI가 기준있음이라고 해도 %s을 쓴다", (text, expected) => {
+      const { marks } = verifyEmployment(
+        [{ source: "posting", where: "본문", text, value: "표기없음", conversion: "기준있음" }],
+        { posting: text }, AS_OF,
+      );
+      expect(marks[0]?.conversion).toBe(expected);
+    },
+  );
+
   it("같은 문장을 전환 값만 다르게 두 번 옮겨도 표기는 하나만 남기고, 전환 값이 있는 쪽을 쓴다 (검토에서 찾음)", () => {
     const text = "고용형태: 계약직(정규직 전환 가능)";
     const { marks } = verifyEmployment(
@@ -831,6 +850,8 @@ describe("원문 일치 검사 — 전환이 없다고 적힌 문장 (실제 공
     // 도시 이름의 '시'는 조건이 아니다 (다섯 번째 검토에서 찾음).
     "체험형 인턴 (근무지 나주시, 정규직 전환 해당없음)",
     "계약직: 경기 화성시, 정규직 전환 없음",
+    "계약직: 전라남도 나주시, 정규직 전환 없음",
+    "계약직(만 60세 이하 지원 가능, 정규직 전환 없음)",
     "인턴: 근무지: 성남시 분당구, 정규직 전환 없음",
     // 조건이 아닌 괄호는 전환 없음을 막지 않는다.
     "청년인턴(체험형) 정규직 전환 없음",
@@ -842,6 +863,7 @@ describe("원문 일치 검사 — 전환이 없다고 적힌 문장 (실제 공
   it.each([
     ["계약직 (정규직 전환 가능, 단 평가 미달 시 전환 불가)", "기준있음"],
     ["인턴 (정규직 전환 시 결격사유 없는 자 우대)", "기준없음"],
+    ["계약직: 근무지 이탈시 정규직 전환 불가", "기준없음"],
     ["계약직 (별도 심사 없이 정규직 전환)", "기준있음"],
     ["인턴 6개월 근무 후 평가 80점 이상이면 정규직 전환", "기준있음"],
     ["계약직(정규직 전환 가능)", "기준없음"],
@@ -862,6 +884,7 @@ describe("원문 일치 검사 — 전환이 없다고 적힌 문장 (실제 공
     ["인턴: 근무성적 불량시 정규직 전환 불가", "기준있음"],
     ["계약직: 부적격 판정시 정규직 전환 불가", "기준있음"],
     ["인턴 (필수 교육 미이수시 정규직 전환 불가)", "기준있음"],
+    ["계약직: 재교육 후에도 미이수시 정규직 전환 불가", "기준없음"],
     // 조건과 '전환' 사이에 괄호가 끼어도 조건이 붙은 문장이다 (CodeRabbit).
     ["계약직: 평가 미달 시(70점 미만) 정규직 전환 불가", "기준있음"],
     ["인턴: 근무평가 부적격자(하위 10%)는 정규직 전환 불가", "기준있음"],
@@ -912,13 +935,11 @@ describe("원문 일치 검사 — 전환이 없다고 적힌 문장 (실제 공
     expect(conversionOf(text, text.includes("인턴") ? "인턴" : "계약직", "기준없음")).toBe("기준없음");
   });
 
-  it("AI가 '기준있음'이라고 답한 문장은 코드가 조건 말을 찾지 못해도 전환 없음으로 덮지 않는다 (아홉 번째 검토에서 찾음)", () => {
-    // 코드의 낱말 목록에 없는 조건이다. AI는 조건이 적혀 있다고 읽었다. 두 쪽이 다르면 "전환은 없다"고 하지 않는다.
+  it("근무 태도를 조건으로 둔 전환 불가는 전원에게 적용되는 전환 없음으로 바꾸지 않는다", () => {
     const text = "계약직: 근무 태도가 나쁜 직원 정규직 전환 불가";
 
     expect(conversionOf(text, "계약직", "기준있음")).toBe("기준있음");
-    // AI도 기준이 없다고 읽었을 때만 전환 없음이다.
-    expect(conversionOf(text, "계약직", "기준없음")).toBe("없음");
+    expect(conversionOf(text, "계약직", "기준없음")).toBe("기준없음");
   });
 
   it.each([
@@ -1295,6 +1316,41 @@ describe("원문 일치 검사 — 보수의 범위·수습·고정 수당", () 
     expect(marks[0].probation).toBeUndefined();
   });
 
+  it("수습 급여 범위의 상한과 같은 보통 급여를 뒤의 단일 금액에서 읽는다", () => {
+    const text = "수습 3개월간 월 220~250만원, 이후 월 250만원";
+    const { marks } = verifyIn(text, pay(text, "월급", 2_200_000), pay(text, "월급", 2_500_000));
+    expect(marks.map((mark) => [mark.amount, mark.amountMax, mark.probation])).toEqual([
+      [2_200_000, 2_500_000, true], [2_500_000, undefined, undefined],
+    ]);
+  });
+
+  it("같은 월 기본급을 괄호 안에 되풀이하면 한 금액으로 검증한다", () => {
+    const text = "급여: 월 250만원(기본급 250만원)";
+    const { marks, dropped } = verifyIn(text, pay(text, "월급", 2_500_000));
+    expect(marks[0]).toMatchObject({ amount: 2_500_000, unit: "월급" });
+    expect(dropped).toEqual([]);
+  });
+
+  it("같은 금액이 두 단위로 적히면 단위까지 맞는 조각을 사용한다", () => {
+    const text = "강사 시급 100,000원, 운영요원 일급 100,000원";
+    const { marks, dropped } = verifyIn(text, pay(text, "일급", 100_000), pay(text, "시급", 100_000));
+    expect(marks.map((mark) => mark.unit)).toEqual(["일급", "시급"]);
+    expect(dropped).toEqual([]);
+  });
+
+  it("AI가 금액을 0으로 답했어도 원문에 금액이 있으면 누락을 기록한다", () => {
+    const text = "시급 11,000원";
+    expect(verifyIn(text, pay(text, "", 0)).dropped).toContainEqual({ text, reason: "value-not-in-text", field: "amount" });
+    const vague = "급여는 면접 후 협의합니다.";
+    expect(verifyIn(vague, pay(vague, "", 0)).dropped).toEqual([]);
+  });
+
+  it("수습 금액의 합계는 수습 기간에 포함하고 이후 급여와 구별한다", () => {
+    const text = "수습 3개월: 기본급 월 220만원 + 식대 20만원 = 합계 월 240만원, 이후 월 260만원";
+    const { marks } = verifyIn(text, pay(text, "월급", 2_400_000), pay(text, "월급", 2_600_000));
+    expect(marks.map((mark) => mark.probation)).toEqual([true, undefined]);
+  });
+
   it("한 문장의 두 금액을 각각 답하면, 수습 금액과 그 뒤 금액을 나눠 표시한다", () => {
     const text = "급여: 수습 3개월간 월 220만원, 수습 종료 후 월 250만원";
     const { marks } = verifyIn(text, pay(text, "월급", 2_200_000), pay(text, "월급", 2_500_000));
@@ -1327,6 +1383,10 @@ describe("원문 일치 검사 — 보수의 범위·수습·고정 수당", () 
     "월 250만원 (상여금 별도)",
     "월 250만원 (퇴직금 별도)",
     "월 250만원 (연장수당 별도 지급)",
+    "월 250만원 (고정 연장수당 포함하지 않음)",
+    "월 250만원 (고정 연장수당 포함 안 됨)",
+    "월 250만원 (연장수당 포함되지 않습니다)",
+    "월 250만원 (연장수당 포함되어 있지 않음)",
     "월 250만원",
   ])("'%s'는 고정 수당이 들어 있다고 적은 것이 아니다", (text) => {
     const { marks } = verifyIn(text, pay(text, "월급", 2_500_000));

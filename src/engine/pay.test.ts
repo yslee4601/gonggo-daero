@@ -205,6 +205,7 @@ describe("판정 규칙 D: 보수 — 연봉", () => {
     const verdict = judgePay([paid("급여", "연봉", 30_000_000, "연봉 3,000만원")], [], AS_OF);
 
     expect(verdict.code).toBe("NOT_COMPARABLE");
+    expect(verdict.evidence.some((item) => item.kind === "calc")).toBe(false);
     expect(verdict.questions).toEqual(["주 근무시간은 몇 시간인가요?"]);
   });
 });
@@ -375,7 +376,7 @@ describe("판정 규칙 D: 보수 — 금액이 여러 개일 때", () => {
   });
 
   it("연봉을 12로 나눈 값과 월급이 다르면(연봉 3,000만원, 월 200만원) 여러 가지로 본다", () => {
-    const text = "급여: 연봉 3,000만원 (수습 기간 월 200만원)";
+    const text = "급여: 주임 연봉 3,000만원, 사원 월 200만원";
     const verdict = judgePay(
       [paid("급여", "연봉", 30_000_000, text), paid("급여", "월급", 2_000_000, text), HOURS_40],
       [],
@@ -547,6 +548,14 @@ describe("판정 규칙 D: 보수 — 기준일과 최저임금 값", () => {
     expect(verdict.questions).toEqual([]);
   });
 
+  it("다음 해 최저임금은 고시 당일부터 반영한다", () => {
+    const wage = paid("급여", "시급", 10_699, "시급 10,699원");
+    const before = judgePay([wage], [], "2026-08-04");
+    expect(before.code).toBe("CONFIRMED");
+    expect(before.evidence.some((item) => item.text.includes("2027년"))).toBe(false);
+    expect(judgePay([wage], [], "2026-08-05").code).toBe("NOT_COMPARABLE");
+  });
+
   it("다음 해 값이 없으면(2027년 기준일) 덧붙이지 않는다", () => {
     const verdict = judgePay(
       [paid("급여", "월급", 2_240_000, "급여: 월 2,240,000원"), HOURS_40],
@@ -633,6 +642,28 @@ describe("판정 규칙 D: 보수 — 금액은 있는데 단위를 알 수 없�
     );
     expect(verdict.questions).toEqual(["공고에 적힌 30,000,000원은 시급·월급·연봉 가운데 어느 것인가요?"]);
     expect(verdict.evidence.map((item) => item.text)).toEqual(["급여: 3,000만원"]);
+  });
+
+  it("단위 없는 범위는 첫 줄과 질문에 상한까지 남긴다", () => {
+    const wage = { ...amountOnly("급여: 250~300만원", 2_500_000), amountMax: 3_000_000 };
+    const verdict = judgePay([wage], [], AS_OF);
+    expect(verdict.headline).toContain("2,500,000~3,000,000원");
+    expect(verdict.questions[0]).toContain("2,500,000~3,000,000원");
+  });
+
+  it("수습 후 금액이 확인되면 금액이 없다고 하지 않고 단위를 묻는다", () => {
+    const initial = paid("급여", "월급", 2_000_000, "수습 월 200만원", { probation: true });
+    const verdict = judgePay([initial, amountOnly("수습 종료 후 250만원", 2_500_000)], [], AS_OF);
+    expect(verdict.code).toBe("NOT_COMPARABLE");
+    expect(verdict.headline).toContain("2,500,000원");
+    expect(verdict.questions[0]).toContain("시급·월급·연봉 가운데 어느 것");
+  });
+
+  it("고정 연장수당이 포함된 수습 급여에서 최저임금 차액을 단정하지 않는다", () => {
+    const initial = paid("급여", "월급", 2_000_000, "수습 월 200만원(고정 연장수당 포함)", { probation: true, includesFixedPay: true });
+    const verdict = judgePay([initial, paid("급여", "월급", 2_500_000, "이후 월 250만원"), HOURS_40], [], AS_OF);
+    expect(verdict.code).toBe("CONFIRMED");
+    expect(verdict.reason).not.toContain("수습 기간의 금액은 최저임금보다 적게");
   });
 
   it("단위가 적힌 금액이 따로 있으면 단위 없는 금액은 보지 않고 그 금액으로 견준다", () => {
@@ -1313,6 +1344,32 @@ describe("판정 규칙 D: 보수 — 상여금이 들어 있다고 적힌 금�
 
     expect(verdict.code).toBe("NOT_COMPARABLE");
     expect(verdict.evidence.map((item) => item.text)).toEqual(expect.arrayContaining([plain, withBonus]));
+  });
+
+  it("두 게시본 가운데 낮은 금액으로 견줄 때도, 그 급여의 다른 문장이 '상여금 포함'이라고 적었으면 ③이다", () => {
+    // 두 번째 게시본의 제목에는 금액만, 본문에는 같은 금액에 '상여금 포함'이 적혀 있다. 제목의 문장으로 견주어도 상여금 표기를 잃지 않는다.
+    const withBonus = "급여: 연봉 3,000~3,400만원 (상여금 포함)";
+    const verdict = judgePay(
+      [
+        paid("급여", "연봉", 33_000_000, "급여: 연봉 3,300~3,600만원", { amountMax: 36_000_000 }),
+        paid("두 번째 게시본 제목", "연봉", 30_000_000, "사무직 채용 (연봉 3,000~3,400만원)", {
+          amountMax: 34_000_000,
+          sourceName: SECOND_SOURCE,
+        }),
+        paid("두 번째 게시본 급여", "연봉", 30_000_000, withBonus, {
+          amountMax: 34_000_000,
+          sourceName: SECOND_SOURCE,
+          includesBonus: "방식모름",
+        }),
+        HOURS_40,
+      ],
+      [],
+      AS_OF,
+    );
+
+    expect(verdict.code).toBe("NOT_COMPARABLE");
+    expect(verdict.questions).toEqual(["상여금은 언제 얼마씩 지급되며, 월 기본급은 얼마인가요?"]);
+    expect(verdict.evidence.map((item) => item.text)).toContain(withBonus);
   });
 
   it("고정 연장수당과 상여금이 함께 들어 있다고 적혀 있으면 전과 같이 수당 쪽 이유로 ③이다", () => {
