@@ -364,7 +364,7 @@ function bracketUnitLookup(
     // 기준 공고는 '모집분야: 영업', 두 번째 게시본은 '[영업]'으로 적어도 같은 자리로 센다.
     return names.length === 0 ? "" : JSON.stringify(names.length === 1 ? names[0] : names);
   };
-  const rows = lines.map(({ raw, line }, index): { line: string; unit: string; role: string; cells?: string[]; preamble?: boolean; parent?: string } => {
+  const rows = lines.map(({ raw, line }, index): { line: string; unit: string; role: string; cells?: string[]; firstCell?: string; preamble?: boolean; parent?: string } => {
     // 근무지 읽기(location-role.ts)가 이 줄에서 읽은 모집단위 ('모집분야: 영업' 아래의 줄, 근무지 열이 있는 표의 행)
     const role = rowRoles[index]?.startsWith("role:") ? rowRoles[index] : "";
     // 빈 줄은 표의 끝이다. 빈 줄 뒤에 이어지는 다른 표의 행을 앞 표의 모집단위로 읽지 않는다.
@@ -443,7 +443,7 @@ function bracketUnitLookup(
     }
     const preamble = index < firstRoleLine && !declaredUnit && !role;
     const parent = role || (declaredUnit ? `role:${JSON.stringify(declaredUnit)}` : "");
-    return { line, unit: unitNow(), role, preamble, parent };
+    return { line, unit: unitNow(), role, preamble, parent, firstCell: cells[0] };
   });
   function keyOf(row: (typeof rows)[number]): string {
     const unit = row.unit ? `role:${row.unit}` : "";
@@ -458,8 +458,10 @@ function bracketUnitLookup(
     if (!key || row.preamble || (row.cells && !row.unit)) continue;
     // 단순 안내 표제는 경력 요건을 생략한 자리가 아니다. 표의 행이나 그 표제에 딸린 자격 칸은 센다.
     if (valueColumn === ENTRY_COLUMN) {
-      const heading = bracketHeading(row.line);
-      const content = heading?.[2] ?? row.line.replace(HEADING_BULLET, "");
+      // 칸 이름과 값을 세로줄·탭으로 나눈 줄은 위에서 원문으로 읽은 첫 칸을 쓴다.
+      const first = row.firstCell ?? row.line;
+      const heading = bracketHeading(first);
+      const content = heading?.[2] ?? first.replace(HEADING_BULLET, "");
       const labels = [heading?.[1] ?? "", content.split(/[:：]/, 1)[0]];
       if (row.cells || labels.some((label) => ENTRY_COLUMN.test(withoutNote(label.replace(/\s/g, ""))))) {
         explicitEntryUnits.add(key);
