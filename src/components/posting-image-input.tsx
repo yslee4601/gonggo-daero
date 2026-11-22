@@ -23,13 +23,19 @@ export function PostingImageInput({ enabled, label, fieldId, onScan, onApply, ch
 }) {
   const picker = useRef<HTMLInputElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);
+  const privacyDialog = useRef<HTMLDialogElement>(null);
   const id = useId();
   const nextId = useRef(0);
   const liveUrls = useRef(new Set<string>());
   const [pages, setPages] = useState<Page[]>([]);
+  const [selection, setSelection] = useState<File[]>([]);
   const [error, setError] = useState("");
   const next = enabled ? pages.find((page) => page.status === "queued") : undefined;
   const appendText = useEffectEvent(onApply);
+
+  useEffect(() => {
+    if (enabled && selection.length) privacyDialog.current?.showModal();
+  }, [enabled, selection]);
 
   useEffect(() => {
     const urls = liveUrls.current;
@@ -68,16 +74,18 @@ export function PostingImageInput({ enabled, label, fieldId, onScan, onApply, ch
     if (!files.length) return;
     const valid = files.filter((file) => imageTypes.includes(file.type) && file.size > 0 && file.size <= maxBytes);
     setError(valid.length === files.length ? "" : "이미지는 한 장당 12MB 이하의 PNG 또는 JPG만 추가할 수 있어요.");
-    if (!valid.length) return;
-    const confirmed = window.confirm(`이미지 ${valid.length}장에 담당자 이름·전화번호·이메일이 없거나 모두 가려졌나요?\n확인을 누르면 네이버 클로바로 보내고, 읽은 글이 바로 입력됩니다.`);
-    if (!confirmed) return;
-    const additions = valid.map((file) => {
+    if (valid.length) setSelection(valid);
+  }
+
+  function attach() {
+    const additions = selection.map((file) => {
       const url = URL.createObjectURL(file);
       liveUrls.current.add(url);
       return { id: nextId.current++, url, text: "", status: "queued" as const };
     });
     onScan();
     setPages((current) => [...current, ...additions]);
+    privacyDialog.current?.close();
   }
 
   function paste(event: ClipboardEvent) {
@@ -143,6 +151,15 @@ export function PostingImageInput({ enabled, label, fieldId, onScan, onApply, ch
         }} />
       </div>
       {error && <p role="alert" className="field-error">{error}</p>}
+      {selection.length > 0 && <dialog className="clear-dialog" ref={privacyDialog}
+        aria-labelledby={id + "-privacy"} onClose={() => setSelection([])}>
+        <header><h2 id={id + "-privacy"}>이미지 {selection.length}장에 개인정보가 없나요?</h2></header>
+        <p>담당자 이름·전화번호·이메일이 없거나 가려진 이미지만 첨부해 주세요. 네이버 클로바가 읽은 글은 공고에 바로 들어갑니다.</p>
+        <div className="form-actions">
+          <button type="button" className="secondary-button" onClick={() => privacyDialog.current?.close()}>취소</button>
+          <button type="button" className="primary-button" onClick={attach}>개인정보 없는 이미지 첨부</button>
+        </div>
+      </dialog>}
       {pages.length > 0 && <dialog className="clear-dialog scan-dialog" ref={dialog} aria-labelledby={id}>
         <header>
           <h2 id={id}>{label} 이미지 확인</h2>

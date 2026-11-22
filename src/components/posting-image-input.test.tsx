@@ -22,11 +22,16 @@ describe("클로바 공고 이미지 입력", () => {
   }
   function named(label: string) { return host.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!; }
   function field(id = "posting") { return host.querySelector<HTMLTextAreaElement>("#" + id)!; }
-  async function paste(target: HTMLElement, images: File[], plain = "") {
+  async function confirmSelection() {
+    const confirm = host.querySelector<HTMLButtonElement>("dialog[open] .primary-button");
+    if (confirm) await act(() => confirm.click());
+  }
+  async function paste(target: HTMLElement, images: File[], plain = "", confirm = true) {
     const event = new Event("paste", { bubbles: true, cancelable: true });
     const items = images.map((file) => ({ kind: "file", type: file.type, getAsFile: () => file }));
     Object.defineProperty(event, "clipboardData", { value: { items, getData: () => plain } });
     await act(() => { target.dispatchEvent(event); });
+    if (confirm) await confirmSelection();
     return event;
   }
   async function input(target: HTMLTextAreaElement, value: string) {
@@ -42,7 +47,6 @@ describe("클로바 공고 이미지 입력", () => {
     vi.mocked(readPostingImage).mockImplementation((url, signal) => new Promise((resolve, reject) =>
       requests.push({ url, signal, done: resolve, fail: reject })));
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-    vi.stubGlobal("confirm", vi.fn(() => true));
     vi.spyOn(URL, "createObjectURL").mockImplementation(() => "blob:fixture-" + (++next));
     vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
     host = document.createElement("div");
@@ -84,6 +88,7 @@ describe("클로바 공고 이미지 입력", () => {
       expect(picker.multiple).toBe(true);
       Object.defineProperty(picker, "files", { configurable: true, value: [png, png] });
       await act(() => { picker.dispatchEvent(new Event("change", { bubbles: true })); });
+      await confirmSelection();
     } else { await paste(field(), [png, png]); }
     await paste(field(), [png]);
     for (const [index, text] of ["IT 운영", "경력 무관", "연봉 3,250만 원"].entries()) {
@@ -150,11 +155,10 @@ describe("클로바 공고 이미지 입력", () => {
   });
 
   it("개인정보를 가렸는지 한 묶음에 한 번 묻고 취소한 이미지는 전송하지 않는다", async () => {
-    vi.mocked(window.confirm).mockReturnValueOnce(false);
     await input(field(), "작성 중");
-    await paste(field(), [png, png]);
-    expect(window.confirm).toHaveBeenCalledTimes(1);
-    expect(window.confirm).toHaveBeenCalledWith(expect.stringContaining("이미지 2장"));
+    await paste(field(), [png, png], "", false);
+    expect(host.querySelector("dialog[open] h2")?.textContent).toContain("이미지 2장");
+    await act(() => button("취소").click());
     expect(requests).toHaveLength(0);
     expect(URL.createObjectURL).not.toHaveBeenCalled();
     expect(field().value).toBe("작성 중");
