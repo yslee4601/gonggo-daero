@@ -2245,6 +2245,20 @@ describe("공고 판정 — 11-21 통화에서 정한 근무지 규칙", () => {
     expect(verdict.evidence.map((item) => item.text)).toEqual([seoul, busan]);
   });
 
+  it.each([
+    ["[영업] 근무지: 대구 중구", "NO_EVIDENCE"],
+    ["[영업]\n근무지: 대구 중구", "CONFLICT"],
+  ])("근무지를 함께 쓴 대괄호와 독립된 직무 표제를 구분한다: %s", async (first, code) => {
+    const second = "근무지: 부산 해운대구";
+    const dev = "[개발] 근무지: 서울 강남구";
+    const verdict = await judgeWith([first, second, dev].join("\n"), [
+      place("근무지", "근무지: 대구 중구", "대구", "중구"),
+      place("근무지", second, "부산", "해운대구"),
+      place("근무지", dev, "서울", "강남구"),
+    ]);
+    expect(verdict.code).toBe(code);
+  });
+
   describe("제목의 지역이 근무지 목록 어디와도 다르면 ② (안건 2)", () => {
     const head = "[대구] 영업직 채용";
     const title = place("제목", head, "대구");

@@ -166,10 +166,13 @@ function judge(
       return region && describeRegion(region) === describeRegion(first);
     })) return judgeLocationGroup(marks, facts, dropped);
     for (const [role, group] of groups) {
-      if (!(role.startsWith("role:") || role.startsWith("tag:")) || group.length < 2) continue;
+      if (!(role.startsWith("role:") || role.startsWith("tag:"))) continue;
       // 근무지가 붙은 대괄호 표제로 나눈 직무 안에서도 명시된 두 근무지를 따로 견준다.
-      const sources = role.startsWith("tag:") ? new Set(group.map((mark) => mark.sourceName)) : explicitSources;
-      const result = judgeLocationGroup(group, facts, dropped, sources);
+      const tagged = role.startsWith("tag:");
+      const scoped = tagged ? group.filter((mark) => mark.explicitTag) : group;
+      if (scoped.length < 2) continue;
+      const sources = tagged ? new Set(scoped.map((mark) => mark.sourceName)) : explicitSources;
+      const result = judgeLocationGroup(scoped, facts, dropped, sources);
       if (result.verdict.code === "CONFLICT") return result;
     }
     // 제목이나 다른 게시본에 직무 표기가 빠진 경우, 원문에 직무가 하나면 함께 비교한다.
