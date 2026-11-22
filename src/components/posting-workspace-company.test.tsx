@@ -74,6 +74,16 @@ describe("입력 화면으로 돌아온 뒤 회사 선택", () => {
     expect(vi.mocked(api.requestJudgement).mock.lastCall![0].companyId).toBe(candidate.id);
   });
 
+  it("입력 화면에서 조건만 바꾸면 같은 회사로 새 조건을 판정한다", async () => {
+    await click("입력 화면으로");
+    const employment = host.querySelector<HTMLInputElement>("#condition-employment")!;
+    await act(() => employment.click());
+    await click("판정 보기");
+    expect(api.requestJudgement).toHaveBeenLastCalledWith(expect.objectContaining({
+      condition: "employment", companyId: candidate.id,
+    }));
+  });
+
   it.each(["posting", "comparison-posting"])("%s의 내용을 바꾸면 회사를 다시 확인한다", async (id) => {
     await click("입력 화면으로");
     if (id === "comparison-posting") await click("다른 사이트의 같은 공고 추가");
