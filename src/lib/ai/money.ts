@@ -254,7 +254,10 @@ function stretchBefore(text: string, spans: readonly AmountSpan[], index: number
   if (index > 0) {
     const previousEnd = spans[index - 1].end;
     const after = text.slice(previousEnd);
-    const attached = ALL_UNITS.map((unit) => UNIT_AFTER[unit].exec(after)?.[0].length ?? 0);
+    // 앞 조각 뒤 괄호 안의 요일 목록('(월·수·금 근무)')은 붙여 적은 단위가 아니다.
+    const attached = WEEKDAYS_AFTER.test(after)
+      ? [0]
+      : ALL_UNITS.map((unit) => UNIT_AFTER[unit].exec(after)?.[0].length ?? 0);
     from = previousEnd + Math.max(...attached);
   }
   // 조각의 첫 글자(숫자)까지 넣는다. '월250만원', '연 3,000만원'의 단위 말은 바로 뒤에 숫자가 와야 읽힌다.
@@ -283,6 +286,8 @@ export function unitWrittenAt(unit: PayUnit, text: string, spans: readonly Amoun
     if (at > 0) {
       // 앞 조각 뒤에 붙여 적은 단위('250만원/월, 300만원')도 이어 쓴다.
       const attached = text.slice(spans[at - 1].end);
+      // 앞 조각 뒤 괄호 안의 요일 목록은 단위가 아니다. 그 앞의 단위 말('시급 12,000원(월·수·금 근무), 13,000원'의 시급)을 이어 쓴다.
+      if (WEEKDAYS_AFTER.test(attached)) continue;
       if (UNIT_AFTER[unit].test(attached)) return true;
       if (ALL_UNITS.some((other) => UNIT_AFTER[other].test(attached))) return false;
     }
