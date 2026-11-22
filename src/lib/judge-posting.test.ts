@@ -1546,7 +1546,7 @@ describe("공고 판정 — 보수", () => {
     expect(verdict.code).toBe(code);
   });
 
-  it.each(["계약직", "상근직", "무기계약직"])("고용형태 %s를 별도 직무로 보지 않고 한 자리의 시간을 쓴다", async (type) => {
+  it.each(["계약직", "상근직", "무기계약직", "신입직", "경력직", "인턴직", "신입·경력직"])("고용형태·지원 자격 %s를 별도 직무로 보지 않고 한 자리의 시간을 쓴다", async (type) => {
     const salary = `급여: ${type} 월 250만원`;
     const hours = "근무시간: 주 40시간";
     const ask = fakeAsk([pay("급여", salary, "월급", 2_500_000), pay("근무시간", hours, "", 0, 40)]);

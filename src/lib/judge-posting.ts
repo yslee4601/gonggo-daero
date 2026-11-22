@@ -263,7 +263,8 @@ function bracketUnitLookup(source: string, pay = false): (quote: string) => stri
 }
 
 /** 급여·시간의 짧은 인용도 해당 게시본의 원문 줄과 모집단위 표제에 연결한다. */
-const EMPLOYMENT_TYPE = /^(?:(?:무기|기간제)?계약|비?정규|공무|임시|일용|파견|용역|도급|비?상근|전임|위촉|촉탁|별정|기간제|시간제|단시간)직$/;
+// 경력 단계와 고용형태는 급여가 적용되는 직무 이름이 아니다.
+const NON_ROLE_QUALIFIER = /^(?:(?:무기|기간제)?계약|비?정규|공무|임시|일용|파견|용역|도급|비?상근|전임|위촉|촉탁|별정|기간제|시간제|단시간|신입|신규|경력|인턴)직$/;
 
 function withPayRoles(marks: PayMark[], texts: SourceTexts): PayMark[] {
   const scoped: PayMark[] = [];
@@ -276,7 +277,7 @@ function withPayRoles(marks: PayMark[], texts: SourceTexts): PayMark[] {
       const quote = collapseSpace(mark.text);
       const matching = [...new Set(lines.filter((line) => line.includes(quote)))];
       const roles = new Set(matching.flatMap((line) => {
-        const inline = [...line.matchAll(/(?:^|[\s,;|/·])([가-힣A-Za-z0-9]+(?:직|팀|부문|분야))\s*[:：]?\s+(?=근무|주\s*\d|급여|보수|월|연봉|시급|일급)/g)].filter((match) => !EMPLOYMENT_TYPE.test(match[1]));
+        const inline = [...line.matchAll(/(?:^|[\s,;|/·])([가-힣A-Za-z0-9]+(?:직|팀|부문|분야))\s*[:：]?\s+(?=근무|주\s*\d|급여|보수|월|연봉|시급|일급)/g)].filter((match) => !NON_ROLE_QUALIFIER.test(match[1]));
         if (inline.length > 1) return ["ambiguous"];
         if (inline.length) return [`role:${JSON.stringify(inline[0][1])}`];
         const roles = fields.rolesByLine.get(line);
