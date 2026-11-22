@@ -3982,6 +3982,14 @@ describe("공고 판정 — '무기계약직'과 '계약직'·'인턴'이 따로
     expect((await judgeForms([title, role, head, "내근 | 무기계약직", "외근 | 미정"], marks)).code).toBe("NO_EVIDENCE");
   });
 
+  it.each(["계", "합 계", "소계", "총계"])("표의 인원 합계 행 %s는 고용형태를 밝히지 않은 자리가 아니다", async (total) => {
+    const title = "정규직 채용";
+    const lines = [title, "모집분야 | 고용형태 | 인원", "시설관리 | 무기계약직 | 2명", total + " | | 2명"];
+    const verdict = await judgeForms(lines, [form("제목", title, "정규직"), form("고용형태", "무기계약직", "무기계약직")]);
+    expect(verdict.code).toBe("CONFIRMED");
+    expect(verdict.headline).toBe("무기계약직");
+  });
+
   it("공통 제목의 무기계약직은 정규직과 무기계약직을 각각 적은 두 직무에 모두 적용한다", async () => {
     const lines = ["무기계약직 채용", "모집분야: 시설", "고용형태: 정규직", "모집분야: 연구", "고용형태: 무기계약직"];
     const verdict = await judgeForms(lines, [form("제목", lines[0], "무기계약직"), form("고용형태", lines[2], "정규직"), form("고용형태", lines[4], "무기계약직")]);
