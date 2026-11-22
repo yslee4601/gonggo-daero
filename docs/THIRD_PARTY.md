@@ -18,7 +18,9 @@
 
 ## 공고 이미지 OCR
 
-입력칸에 개인정보를 가린 PNG·JPG를 첨부하면 네이버 클라우드 CLOVA General OCR로 판독하고 읽은 글을 본문에 넣는다. 전송처는 첨부 전에 안내한다. 서버 환경변수 `CLOVA_OCR_INVOKE_URL`과 `CLOVA_OCR_SECRET`을 설정하고 General 도메인의 표 추출을 켠다. 로컬에서는 Git에서 제외한 `.env.local`을 사용한다. 현재 로컬 개발 서버에서만 동작한다. 공개 배포에서 입력 이미지의 개인정보를 가리는 방법과 팀의 요금 한도를 확정하기 전까지 프로덕션과 Vercel에서는 서버가 호출을 차단한다. 캡처의 픽셀을 전송하며 네이버는 서비스 플랜에 따라 글자·표 추출 요금을 책정한다. [공식 API](https://api.ncloud-docs.com/docs/ai-application-service-ocr-ocr) · [데이터 처리와 과금](https://guide.ncloud-docs.com/docs/clovaocr-faq)
+사용자가 선택한 PNG·JPG에 이름과 연락처를 가렸다고 확인하면, 네이버 클라우드 CLOVA General OCR로 캡처의 픽셀을 보내고 읽은 글을 본문에 넣는다. General 도메인에서 표 추출을 사용한다. 서버 환경변수 `CLOVA_OCR_INVOKE_URL`과 `CLOVA_OCR_SECRET`은 로컬에서는 Git에서 제외한 `.env.local`에, Vercel에서는 Production 전용 Secret에 보관한다.
+
+운영에서는 `https://gonggo-daero.vercel.app`에서 온 같은 출처의 요청을 허용한다. 로컬 개발에서는 루프백 주소를 허용한다. 미리보기에는 이미지 첨부를 표시하지 않는다. 분당 요청 제한은 서버 인스턴스 단위로 동작하며, 네이버 요금은 서비스 플랜의 글자·표 추출 사용량에 따라 계산한다. [공식 API](https://api.ncloud-docs.com/docs/ai-application-service-ocr-ocr) · [데이터 처리와 과금](https://guide.ncloud-docs.com/docs/clovaocr-faq)
 
 ## 오픈소스 라이브러리
 
