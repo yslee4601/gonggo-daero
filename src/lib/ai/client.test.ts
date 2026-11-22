@@ -80,9 +80,14 @@ describe("AI 호출 — 키와 모델", () => {
     expect(body.model).toBe("claude-test-model");
     expect(body.system).toBe("시스템 지시");
     expect(body.messages).toEqual([{ role: "user", content: "공고 글" }]);
-    expect(body.output_config).toEqual({ format: { type: "json_schema", schema: REQUEST.schema } });
-    expect(body.max_tokens).toBeGreaterThan(0);
-    expect(body.max_tokens).toBeLessThanOrEqual(4096);
+    expect((body.output_config as { format: unknown }).format).toEqual({
+      type: "json_schema",
+      schema: REQUEST.schema,
+    });
+    // 모집분야가 열여섯 곳인 긴 공고(약 8,000자)의 급여 문장은 생각을 더해 4,096토큰을 넘었다 (실제 호출, 11-22).
+    // 넉넉히 두되 한 번의 호출이 쓸 수 있는 값에는 한도를 둔다.
+    expect(body.max_tokens).toBeGreaterThanOrEqual(8000);
+    expect(body.max_tokens).toBeLessThanOrEqual(16000);
     expect(body).not.toHaveProperty("temperature");
   });
 
@@ -100,6 +105,21 @@ describe("AI 호출 — 키와 모델", () => {
       expect(body).not.toHaveProperty("tool_choice");
     },
   );
+
+  it("깊이 생각하도록 effort를 high로 보낸다 (실제 호출에서 놓치던 사례가 이 설정으로 사라졌다)", async () => {
+    let sent: { output_config?: { effort?: string } } = {};
+    const ask = createAskClaude({
+      env: { ANTHROPIC_API_KEY: "test-key" },
+      fetch: async (_url, init) => {
+        sent = JSON.parse(String(init.body));
+        return jsonResponse(200, JSON_ANSWER);
+      },
+    });
+
+    await ask(REQUEST);
+
+    expect(sent.output_config?.effort).toBe("high");
+  });
 
   it("AI_MODEL이 없으면 claude-haiku-5-5를 쓴다", async () => {
     const fetchFn = vi.fn(async () => jsonResponse(200, JSON_ANSWER));

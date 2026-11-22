@@ -184,10 +184,18 @@ describe("화면에서 판정 요청하기", () => {
     ["근거가 목록이 아닌 답", { ...serverAnswer, verdict: { ...verdict, evidence: "없음" } }],
     ["근거에 출처가 없는 답", { ...serverAnswer, verdict: { ...verdict, evidence: [{ kind: "posting", text: "문장" }] } }],
     ["질문이 글자가 아닌 답", { ...serverAnswer, verdict: { ...verdict, questions: [1, 2] } }],
+    ["첫 줄이 글자가 아닌 답", { ...serverAnswer, verdict: { ...verdict, headline: 3 } }],
   ])("%s은 판정으로 받지 않는다", async (_name, body) => {
     const outcome = await requestJudgement(draft, fakeFetch(200, body));
 
     expect(outcome).toEqual({ ok: false, message: "판정 결과를 읽지 못했어요. 잠시 뒤 다시 시도해 주세요." });
+  });
+
+  it("판정에 첫 줄이 있으면 그대로 돌려준다", async () => {
+    const withHeadline: Verdict = { ...verdict, headline: "경력 3년 이상 필수" };
+    const outcome = await requestJudgement(draft, fakeFetch(200, { ...serverAnswer, verdict: withHeadline }));
+
+    expect(outcome).toMatchObject({ ok: true, verdict: withHeadline });
   });
 
   it("가린 개수나 버린 목록이 빠진 답은 0으로 본다", async () => {

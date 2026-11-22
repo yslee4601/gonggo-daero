@@ -189,9 +189,16 @@ function verdict(
   reason: string,
   evidence: Evidence[],
   questions: string[],
+  headline: string,
 ): Verdict {
-  return { condition: "location", code, reason, evidence, questions, aiWritten: [] };
+  return { condition: "location", code, reason, evidence, questions, aiWritten: [], headline };
 }
+
+/** 첫 줄에 쓰는 말 */
+const DIFFER_HEADLINE = "근무지가 다르게 적혀 있어요";
+const CHECK_HEADLINE = "근무지를 확인해야 해요";
+const NEGOTIABLE_HEADLINE = "근무지는 협의로 정한다고 적혀 있어요";
+const WHICH_SITE_HEADLINE = "어느 사업장인지 공고만으로는 알 수 없어요";
 
 /**
  * 판정 규칙 B: 실제 근무지 (기준 문서 4-2 B).
@@ -242,6 +249,7 @@ export function judgeLocation(marks: LocationMark[], facts: CompanyFact[]): Verd
           `${summarize(stated)}입니다. 공고 안에서 근무지 표기가 서로 다릅니다.`,
           stated.map((entry) => postingEvidence(entry.mark)),
           [askWhichPlace([stated[i], stated[j]])],
+          DIFFER_HEADLINE,
         );
       }
     }
@@ -254,6 +262,7 @@ export function judgeLocation(marks: LocationMark[], facts: CompanyFact[]): Verd
       "공고의 근무지 문장 가운데 시·도나 시·군·구를 읽지 못한 것이 있어 공식 주소와 대조하지 못했습니다.",
       marks.map(postingEvidence),
       ["실제로 일하는 곳은 어디인가요?"],
+      CHECK_HEADLINE,
     );
   }
 
@@ -266,6 +275,7 @@ export function judgeLocation(marks: LocationMark[], facts: CompanyFact[]): Verd
         : "공고의 근무지 문장에서 시·군·구를 알 수 없어 공식 주소와 대조하지 못했습니다.",
       marks.map(postingEvidence),
       ["실제로 일하는 곳은 어디인가요?"],
+      CHECK_HEADLINE,
     );
   }
 
@@ -274,7 +284,7 @@ export function judgeLocation(marks: LocationMark[], facts: CompanyFact[]): Verd
   const allSites = sites.flatMap(officialEvidence);
   const unreadableHq = unreadable.some((fact) => fact.key === "hq_address");
 
-  const noSites = (question: string): Verdict =>
+  const noSites = (question: string, headline: string): Verdict =>
     verdict(
       "NO_EVIDENCE",
       unreadable.length > 0
@@ -282,6 +292,7 @@ export function judgeLocation(marks: LocationMark[], facts: CompanyFact[]): Verd
         : "대조할 회사의 확인된 공식 주소가 없어 공고의 근무지를 대조하지 못했습니다.",
       posting,
       [question],
+      headline,
     );
 
   const notFound = (placeName: string): Verdict =>
@@ -290,13 +301,19 @@ export function judgeLocation(marks: LocationMark[], facts: CompanyFact[]): Verd
       `공고의 근무지(${placeName})를 확인된 공식 사업장 주소에서 찾지 못했습니다.`,
       [...posting, ...allSites],
       [`공고에 적힌 ${placeName} 근무지는 어떤 사업장인가요?`],
+      `공고의 근무지는 ${placeName} · 확인된 공식 사업장 목록에 없어요`,
     );
 
   /** 8. '본사', '협의'라고만 적은 경우 (시·도만 함께 적은 경우도 여기로 온다) */
   const judgeVague = (): Verdict => {
-    if (sites.length === 0) return noSites("실제 근무지는 어디인가요?");
-
     const kinds = new Set(vague.map((entry) => entry.label));
+    if (sites.length === 0) {
+      return noSites(
+        "실제 근무지는 어디인가요?",
+        kinds.has("협의") ? NEGOTIABLE_HEADLINE : "공고의 근무지는 본사 · 공식 주소와는 대조하지 못했어요",
+      );
+    }
+
     // 사업장이 여러 곳이면 어느 곳인지 알 수 없다.
     if (sites.length >= 2) {
       // '본사'·'협의'가 맨 뒤에 오게 적는다 (받침이 없어 '라고'가 맞는다).
@@ -306,6 +323,7 @@ export function judgeLocation(marks: LocationMark[], facts: CompanyFact[]): Verd
         `공고는 근무지를 ${wrote.join(", ")}라고만 적었고, 확인된 공식 사업장은 ${sites.length}곳(${listPlaces(sites)})입니다. 어느 사업장인지 공고만으로는 알 수 없습니다.`,
         [...posting, ...allSites],
         ["실제 근무지는 어느 사업장인가요?"],
+        WHICH_SITE_HEADLINE,
       );
     }
 
@@ -318,6 +336,7 @@ export function judgeLocation(marks: LocationMark[], facts: CompanyFact[]): Verd
           : "공고는 근무지를 '협의'라고만 적어, 일하는 곳이 정해져 있지 않습니다.",
         posting,
         ["실제 근무지는 어디인가요?"],
+        NEGOTIABLE_HEADLINE,
       );
     }
     if (onlySite.isHq) {
@@ -326,6 +345,7 @@ export function judgeLocation(marks: LocationMark[], facts: CompanyFact[]): Verd
         `공고의 근무지는 '본사'이고, 공식 자료의 본사 주소는 ${describeRegion(onlySite.region)}입니다.`,
         [...posting, ...allSites],
         [],
+        `본사 · 공식 본사 주소는 ${describeRegion(onlySite.region)}`,
       );
     }
     return verdict(
@@ -335,6 +355,7 @@ export function judgeLocation(marks: LocationMark[], facts: CompanyFact[]): Verd
         : "공고는 근무지를 '본사'라고만 적었는데, 확인된 공식 자료에 본사 주소가 없습니다.",
       [...posting, ...allSites],
       ["본사는 어디에 있나요?"],
+      CHECK_HEADLINE,
     );
   };
 
@@ -349,6 +370,7 @@ export function judgeLocation(marks: LocationMark[], facts: CompanyFact[]): Verd
         `${summarize(shown)}입니다. 일하는 곳이 정해져 있는지 공고만으로는 알 수 없습니다.`,
         [...posting, ...allSites],
         [askWhichPlace(inOrder(stated[0], negotiable))],
+        NEGOTIABLE_HEADLINE,
       );
     }
 
@@ -365,6 +387,7 @@ export function judgeLocation(marks: LocationMark[], facts: CompanyFact[]): Verd
         }, 두 표기가 같은 곳인지 확인하지 못했습니다.`,
         [...posting, ...allSites],
         [askWhichPlace(inOrder(stated[0], hqMark))],
+        CHECK_HEADLINE,
       );
     }
 
@@ -377,6 +400,7 @@ export function judgeLocation(marks: LocationMark[], facts: CompanyFact[]): Verd
         `${summarize(shown)}입니다. 공식 자료의 본사 주소(${hqPlace})로 보면 두 표기가 서로 다른 곳을 가리킵니다.`,
         [...posting, ...hqSites.flatMap(officialEvidence)],
         [askWhichPlace(inOrder(differing, hqMark))],
+        DIFFER_HEADLINE,
       );
     }
     const unconfirmed = stated.find((entry, index) => blocksConfirm(entry, toHq[index]));
@@ -386,6 +410,7 @@ export function judgeLocation(marks: LocationMark[], facts: CompanyFact[]): Verd
         `${summarize(shown)}입니다. 공고의 지역 표기가 공식 자료의 본사 주소(${hqPlace})와 같은 곳인지 확인하지 못했습니다.`,
         [...posting, ...allSites],
         [askWhichPlace(inOrder(unconfirmed, hqMark))],
+        CHECK_HEADLINE,
       );
     }
     // 지역 표기가 본사 주소와 어긋나지 않는다. 시·도만 적었으면 '본사'로 판정한다.
@@ -402,7 +427,9 @@ export function judgeLocation(marks: LocationMark[], facts: CompanyFact[]): Verd
     ? askWhichPlace(inOrder(unresolved, primary))
     : `공고에 적힌 ${placeName} 근무지는 어떤 사업장인가요?`;
 
-  if (sites.length === 0) return noSites(askAboutPlace);
+  if (sites.length === 0) {
+    return noSites(askAboutPlace, `공고의 근무지는 ${placeName} · 공식 주소와는 대조하지 못했어요`);
+  }
 
   // 사업장마다, 공고의 문장들이 그 사업장과 어떤 사이인지 본다.
   const analysis = sites.map((site) => {
@@ -425,6 +452,7 @@ export function judgeLocation(marks: LocationMark[], facts: CompanyFact[]): Verd
     .map((item) => item.site);
   if (matched.length > 0) {
     const unit = isSpecific(primary.region) ? "시·군·구" : "지역";
+    const sameAs = (what: string) => `${placeName} · ${what}와 같은 ${unit}`;
     const matchedEvidence = matched.flatMap(officialEvidence);
     const hq = sites.find((site) => site.isHq);
     if (matched.some((site) => site.isHq)) {
@@ -433,6 +461,7 @@ export function judgeLocation(marks: LocationMark[], facts: CompanyFact[]): Verd
         `공고의 근무지(${placeName})는 공식 자료의 본사 주소와 같은 ${unit}입니다.`,
         [...posting, ...matchedEvidence],
         [],
+        sameAs("공식 본사 주소"),
       );
     }
     if (hq) {
@@ -441,6 +470,7 @@ export function judgeLocation(marks: LocationMark[], facts: CompanyFact[]): Verd
         `공고의 근무지(${placeName})는 공식 자료의 사업장 주소와 같은 ${unit}입니다. 본사와 다른 사업장입니다(본사는 ${describeRegion(hq.region)}).`,
         [...posting, ...matchedEvidence, ...officialEvidence(hq)],
         [],
+        `${sameAs("공식 사업장 주소")} (본사와 다른 사업장)`,
       );
     }
     return verdict(
@@ -448,6 +478,7 @@ export function judgeLocation(marks: LocationMark[], facts: CompanyFact[]): Verd
       `공고의 근무지(${placeName})는 공식 자료의 사업장 주소와 같은 ${unit}입니다.`,
       [...posting, ...matchedEvidence],
       [],
+      sameAs("공식 사업장 주소"),
     );
   }
 
@@ -459,6 +490,7 @@ export function judgeLocation(marks: LocationMark[], facts: CompanyFact[]): Verd
       `${summarize(stated)}입니다. 공식 주소(${describeRegion(clash.site.region)})로 보면 두 표기가 서로 다른 곳을 가리킵니다.`,
       [...posting, ...officialEvidence(clash.site)],
       [askWhichPlace(inOrder(stated[clash.same], stated[clash.different]))],
+      DIFFER_HEADLINE,
     );
   }
 
@@ -473,6 +505,7 @@ export function judgeLocation(marks: LocationMark[], facts: CompanyFact[]): Verd
       `${confirmed.mark.where} 표기(${confirmed.label})는 공식 주소와 같은 시·군·구입니다. ${unsure.mark.where}의 '${unsure.label}'가 전남광주통합특별시를 뜻하는지는 확인이 필요합니다.`,
       [...posting, ...officialEvidence(blocked.site)],
       [askWhichPlace(inOrder(confirmed, unsure))],
+      CHECK_HEADLINE,
     );
   }
   if (blocked) {
@@ -481,6 +514,7 @@ export function judgeLocation(marks: LocationMark[], facts: CompanyFact[]): Verd
       `${summarize(stated)}입니다. 공고의 지역 표기가 모두 같은 곳을 가리키는지 확인하지 못했습니다.`,
       [...posting, ...allSites],
       [askWhichPlace(inOrder(stated[blocked.same], stated[blocked.unconfirmed]))],
+      CHECK_HEADLINE,
     );
   }
 
@@ -492,6 +526,7 @@ export function judgeLocation(marks: LocationMark[], facts: CompanyFact[]): Verd
         `${summarize(stated)}입니다. 공고의 지역 표기가 모두 같은 곳을 가리키는지 확인하지 못했습니다.`,
         [...posting, ...allSites],
         [askAboutPlace],
+        CHECK_HEADLINE,
       );
     }
 
@@ -512,6 +547,7 @@ export function judgeLocation(marks: LocationMark[], facts: CompanyFact[]): Verd
           `공고의 근무지(${placeName})에 시·도가 적혀 있지 않아, 공식 주소(${sitePlace})와 같은 곳인지 알 수 없습니다.`,
           [...posting, ...allSites],
           [`공고에 적힌 ${placeName} 근무지는 ${sitePlace}에 있나요?`],
+          CHECK_HEADLINE,
         );
       }
       if (doubtful.why === "renamed") {
@@ -521,6 +557,7 @@ export function judgeLocation(marks: LocationMark[], facts: CompanyFact[]): Verd
           `공고의 근무지(${placeName})와 공식 주소(${sitePlace})는 2026년 7월 행정구역 개편으로 이름이 바뀐 같은 곳일 수 있지만, 확인하지 못했습니다.`,
           [...posting, ...allSites],
           [`공고에 적힌 ${placeName} 근무지는 공식 주소의 ${sitePlace}와 같은 곳인가요?`],
+          CHECK_HEADLINE,
         );
       }
       return verdict(
@@ -528,6 +565,7 @@ export function judgeLocation(marks: LocationMark[], facts: CompanyFact[]): Verd
         `공고의 근무지(${placeName})가 공식 주소(${sitePlace})와 같은 시·군·구인지 확인하지 못했습니다.`,
         [...posting, ...allSites],
         [askAboutPlace],
+        CHECK_HEADLINE,
       );
     }
     // 7-4. 공식 사업장 목록에 없는 지역
@@ -546,5 +584,6 @@ export function judgeLocation(marks: LocationMark[], facts: CompanyFact[]): Verd
     `공고는 근무지를 '${placeName}'까지만 적었고, 확인된 공식 사업장은 ${listPlaces(sites)}입니다. 시·군·구까지는 공고만으로 알 수 없습니다.`,
     [...posting, ...allSites],
     ["실제 근무지는 어느 사업장인가요?"],
+    WHICH_SITE_HEADLINE,
   );
 }

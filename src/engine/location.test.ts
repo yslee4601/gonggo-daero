@@ -1252,3 +1252,134 @@ describe("판정 규칙 B: 실제 근무지 — 공통", () => {
     }
   });
 });
+
+describe("판정 규칙 B: 실제 근무지 — 첫 줄", () => {
+  const SEONGNAM = mark("근무지", "근무지: 경기 성남시 분당구", { sido: "경기", sigungu: "성남시 분당구" });
+  const HWASEONG = mark("근무지", "근무지: 경기 화성시 ○○면", { sido: "경기", sigungu: "화성시" });
+
+  it("공식 본사 주소와 같으면 첫 줄은 '{근무지} · 공식 본사 주소와 같은 시·군·구'이다", () => {
+    const verdict = judgeLocation([SEONGNAM], [HQ_SEONGNAM]);
+
+    expect(verdict.code).toBe("CONFIRMED");
+    expect(verdict.headline).toBe("경기 성남시 분당구 · 공식 본사 주소와 같은 시·군·구");
+  });
+
+  it("본사가 아닌 사업장과 같으면 첫 줄에 본사와 다른 사업장이라고 적는다", () => {
+    const verdict = judgeLocation([HWASEONG], [HQ_SEONGNAM, SITE_HWASEONG]);
+
+    expect(verdict.code).toBe("CONFIRMED");
+    expect(verdict.headline).toBe("경기 화성시 · 공식 사업장 주소와 같은 시·군·구 (본사와 다른 사업장)");
+  });
+
+  it("본사 주소 없이 사업장 주소와 같으면 첫 줄은 '{근무지} · 공식 사업장 주소와 같은 시·군·구'이다", () => {
+    const verdict = judgeLocation([HWASEONG], [SITE_HWASEONG]);
+
+    expect(verdict.code).toBe("CONFIRMED");
+    expect(verdict.headline).toBe("경기 화성시 · 공식 사업장 주소와 같은 시·군·구");
+  });
+
+  it("'본사'라고만 적었고 공식 본사 주소가 있으면 첫 줄은 '본사 · 공식 본사 주소는 {주소}'다", () => {
+    const verdict = judgeLocation([mark("근무지", "근무지: 본사", { vague: "본사" })], [HQ_SEONGNAM]);
+
+    expect(verdict.code).toBe("CONFIRMED");
+    expect(verdict.headline).toBe("본사 · 공식 본사 주소는 경기 성남시 분당구");
+  });
+
+  it("②의 첫 줄은 '근무지가 다르게 적혀 있어요'다", () => {
+    const verdict = judgeLocation(
+      [
+        mark("제목", "[부산] 회계 담당자", { sido: "부산" }),
+        SEONGNAM,
+      ],
+      [HQ_SEONGNAM],
+    );
+
+    expect(verdict.code).toBe("CONFLICT");
+    expect(verdict.headline).toBe("근무지가 다르게 적혀 있어요");
+  });
+
+  it("'본사'라고만 적었는데 사업장이 여러 곳이면 ③이고 첫 줄은 어느 사업장인지 알 수 없다고 쓴다", () => {
+    const verdict = judgeLocation(
+      [mark("근무지", "근무지: 본사", { vague: "본사" })],
+      [HQ_SEONGNAM, SITE_HWASEONG],
+    );
+
+    expect(verdict.code).toBe("NOT_COMPARABLE");
+    expect(verdict.headline).toBe("어느 사업장인지 공고만으로는 알 수 없어요");
+  });
+
+  it("시·도까지만 적어 ③이면 첫 줄은 어느 사업장인지 알 수 없다고 쓴다", () => {
+    const verdict = judgeLocation(
+      [mark("근무지", "근무지: 경기", { sido: "경기" })],
+      [HQ_SEONGNAM, SITE_HWASEONG],
+    );
+
+    expect(verdict.code).toBe("NOT_COMPARABLE");
+    expect(verdict.headline).toBe("어느 사업장인지 공고만으로는 알 수 없어요");
+  });
+
+  it("회사의 공식 주소가 없으면 첫 줄은 '공고의 근무지는 {근무지} · 공식 주소와는 대조하지 못했어요'다", () => {
+    const verdict = judgeLocation([SEONGNAM], []);
+
+    expect(verdict.code).toBe("NO_EVIDENCE");
+    expect(verdict.headline).toBe("공고의 근무지는 경기 성남시 분당구 · 공식 주소와는 대조하지 못했어요");
+  });
+
+  it("'본사'라고만 적었고 회사의 공식 주소가 없으면 첫 줄의 근무지는 '본사'다", () => {
+    const verdict = judgeLocation([mark("근무지", "근무지: 본사", { vague: "본사" })], []);
+
+    expect(verdict.code).toBe("NO_EVIDENCE");
+    expect(verdict.headline).toBe("공고의 근무지는 본사 · 공식 주소와는 대조하지 못했어요");
+  });
+
+  it("공식 사업장 목록에 없는 지역이면 첫 줄은 '공고의 근무지는 {근무지} · 확인된 공식 사업장 목록에 없어요'다", () => {
+    const verdict = judgeLocation(
+      [mark("근무지", "근무지: 부산 해운대구", { sido: "부산", sigungu: "해운대구" })],
+      [HQ_SEONGNAM],
+    );
+
+    expect(verdict.code).toBe("NO_EVIDENCE");
+    expect(verdict.headline).toBe("공고의 근무지는 부산 해운대구 · 확인된 공식 사업장 목록에 없어요");
+  });
+
+  it("근무지 문장이 없으면 첫 줄은 '근무지를 확인해야 해요'다", () => {
+    expect(judgeLocation([], [HQ_SEONGNAM]).headline).toBe("근무지를 확인해야 해요");
+  });
+
+  it("지역을 읽지 못한 문장이 있으면 첫 줄은 '근무지를 확인해야 해요'다", () => {
+    const verdict = judgeLocation(
+      [mark("근무지", "근무지: 어딘가", { sido: "어딘가" })],
+      [HQ_SEONGNAM],
+    );
+
+    expect(verdict.code).toBe("NO_EVIDENCE");
+    expect(verdict.headline).toBe("근무지를 확인해야 해요");
+  });
+
+  it("'본사'라고만 적었는데 공식 본사 주소가 없으면 첫 줄은 '근무지를 확인해야 해요'다", () => {
+    const verdict = judgeLocation([mark("근무지", "근무지: 본사", { vague: "본사" })], [SITE_HWASEONG]);
+
+    expect(verdict.code).toBe("NO_EVIDENCE");
+    expect(verdict.headline).toBe("근무지를 확인해야 해요");
+  });
+
+  it.each([
+    ["사업장 한 곳", [HQ_SEONGNAM]],
+    ["공식 주소 없음", []],
+  ])("'협의'라고만 적으면(%s) 첫 줄은 '근무지는 협의로 정한다고 적혀 있어요'다", (_, facts) => {
+    const verdict = judgeLocation([mark("근무지", "근무지: 협의", { vague: "협의" })], facts);
+
+    expect(verdict.code).toBe("NO_EVIDENCE");
+    expect(verdict.headline).toBe("근무지는 협의로 정한다고 적혀 있어요");
+  });
+
+  it("지역과 '협의'가 함께 적혀 있어도 첫 줄은 '근무지는 협의로 정한다고 적혀 있어요'다", () => {
+    const verdict = judgeLocation(
+      [SEONGNAM, mark("본문", "실제 근무 지역은 협의", { vague: "협의" })],
+      [HQ_SEONGNAM],
+    );
+
+    expect(verdict.code).toBe("NO_EVIDENCE");
+    expect(verdict.headline).toBe("근무지는 협의로 정한다고 적혀 있어요");
+  });
+});
