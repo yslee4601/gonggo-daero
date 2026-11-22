@@ -204,7 +204,10 @@ function judge(
 }
 
 /** 줄 맨 앞의 대괄호 표제. 앞에 글머리표나 번호가 붙어 있어도 된다 ('■ [영업]', '1. [개발] 계약직', '【영업】'). */
-const BRACKET_HEADING = /^(?:[-*•·ㆍ■□▶▷◆◇○●※]\s*|\d+[.)]\s*)?[[【［]([^\]】］]+)[\]】］]\s*(.*)$/;
+const HEADING_BULLET = /^(?:[-*•·ㆍ■□▶▷◆◇○●※]\s*|\d+[.)]\s*)/;
+function bracketHeading(line: string) {
+  return /^[[【［]([^\]】］]+)[\]】］]\s*(.*)$/.exec(line.replace(HEADING_BULLET, ""));
+}
 
 /** 제목 줄임을 알리는 말 ('[회사명] 2026년 하반기 채용', '[회사명] 청년인턴 모집 공고') */
 const TITLE_WORD = /채용|모집|공고|공채|선발|초빙/;
@@ -301,7 +304,7 @@ function bracketUnitLookup(
 
   // 먼저 대괄호 표제를 모두 읽는다.
   const headings = lines.map(({ line }) => {
-    const heading = BRACKET_HEADING.exec(line);
+    const heading = bracketHeading(line);
     if (!heading) return undefined;
     const name = heading[1].replace(/\s/g, "");
     return { line, name, shown: collapseSpace(heading[1]), rest: heading[2].trim(), role: ROLE_LABEL.test(name) };
@@ -455,9 +458,12 @@ function bracketUnitLookup(
     if (!key || row.preamble || (row.cells && !row.unit)) continue;
     // 단순 안내 표제는 경력 요건을 생략한 자리가 아니다. 표의 행이나 그 표제에 딸린 자격 칸은 센다.
     if (valueColumn === ENTRY_COLUMN) {
-      const field = /^(?:\[([^\]]+)\]|([^:：]+)[:：])/.exec(row.line);
-      const label = field && withoutNote((field[1] ?? field[2]).replace(/\s/g, ""));
-      if (row.cells || (label && ENTRY_COLUMN.test(label))) explicitEntryUnits.add(key);
+      const heading = bracketHeading(row.line);
+      const content = heading?.[2] ?? row.line.replace(HEADING_BULLET, "");
+      const labels = [heading?.[1] ?? "", content.split(/[:：]/, 1)[0]];
+      if (row.cells || labels.some((label) => ENTRY_COLUMN.test(withoutNote(label.replace(/\s/g, ""))))) {
+        explicitEntryUnits.add(key);
+      }
     }
     if (!row.parent) {
       standalone.add(key);
@@ -541,7 +547,7 @@ function payBracketRows(source: string) {
   let nameOnNextLine = false; // '[모집분야]'만 적힌 줄 다음 줄이 모집단위 이름이다
   return source.split(/\r?\n/).map((raw) => {
     const line = collapseSpace(raw);
-    const heading = BRACKET_HEADING.exec(line);
+    const heading = bracketHeading(line);
     if (heading) {
       const name = heading[1].replace(/\s/g, "");
       const rest = heading[2].trim();
