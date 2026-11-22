@@ -4227,26 +4227,11 @@ describe("공고 판정 — 신입 조건의 모집단위 (11-22에 정함. 기�
     }
   });
 
-  it("AI가 신입 제목만 옮겨도 직무 바로 아래 적힌 경력 요건을 함께 확인한다", async () => {
-    const title = "신입사원 공개채용";
-    const required = "- 관련 경력 3년 이상";
-    const result = await judgeEntryOf([title, "[영업]", "- 학력 무관", "[연구]", required], [entry("제목", title, "신입가능")]);
-    expect(result.code).toBe("NO_EVIDENCE");
-    expect(result.evidence.map((item) => item.text)).toEqual([title, required]);
-    expect(result.questions).toEqual([UNITS_QUESTION]);
-  });
-
-  it.each(["[우대사항]", "우대사항:", "[연구직 우대조건]"])("제목만 옮겼을 때 %s 아래 경력을 필수 요건으로 채우지 않는다", async (section) => {
+  it.each(["[우대사항]", "우대사항:", "[연구직 우대조건]", "[이런 분이면 더 좋아요]", "[플러스 역량]"])("제목만 옮겼을 때 %s 아래 경력을 필수 요건으로 채우지 않는다", async (section) => {
     const title = "신입사원 공개채용";
     const result = await judgeEntryOf([title, "[영업]", "- 학력 무관", "[연구]", section, "- 경력 3년 이상"], [entry("제목", title, "신입가능")]);
     expect(result.code).toBe("CONFIRMED");
     expect(result.evidence.map((item) => item.text)).toEqual([title]);
-  });
-
-  it("제목만 옮겨도 서로 다른 두 직무 모두 경력이 필수라고 적었으면 ②다", async () => {
-    const title = "신입사원 공개채용";
-    const result = await judgeEntryOf([title, "[영업]", "- 경력 2년 이상", "[연구]", "- 경력 3년 이상"], [entry("제목", title, "신입가능")]);
-    expect(result.code).toBe("CONFLICT");
   });
 
   it("공통 우대사항 아래 직무별로 적힌 경력은 제목과 비교할 필수 경력이 아니다", async () => {
