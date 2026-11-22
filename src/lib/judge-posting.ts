@@ -364,6 +364,10 @@ function bracketUnitLookup(
         // 표 안의 행인데 모집분야 칸이 비었거나(위 칸과 합친 행) 칸 수가 머리 줄과 다르면(맨 앞의 빈 칸이 지워진 행)
         // 그 행만의 자리로 센다. 모집단위 밖의 표기로 세면 '이 행의 형태가 모든 모집단위와 어긋난다'는 틀린 ②가 난다
         // (#33 여섯 번째 검토). 게시본과 줄 번호를 함께 써서 다른 게시본의 익명 행과 합치지 않는다.
+        const labels = values.map((value) => value.replace(/\s/g, "")).filter(Boolean);
+        if (labels.length && labels.every((label) => /^(?:계|합계|소계|총계)$/.test(label))) {
+          return { line, unit: "", role: "", cells };
+        }
         const unit = values.some((value) => value !== "")
           ? JSON.stringify(values.length === 1 ? values[0] : values)
           : JSON.stringify(["표의 행", sourceName, index]);
