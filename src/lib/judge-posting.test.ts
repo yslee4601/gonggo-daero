@@ -3820,12 +3820,33 @@ describe("공고 판정 — '무기계약직'과 '계약직'·'인턴'이 따로
   it.each([
     ["[인재상]", "도전하는 사람", "모집분야: 시설관리", "고용형태: 무기계약직"],
     ["모집분야: 시설관리", "고용형태: 무기계약직", "[인재상]", "도전하는 사람"],
+    ["[함께하는 방법]", "모집 안내", "[모집분야] 시설관리", "고용형태: 무기계약직"],
+    ["[모집분야] 시설관리", "고용형태: 무기계약직", "[면접 전 참고]", "온라인으로 진행"],
     ["[회사 소개]", "회사 개요", "모집분야: 시설관리", "고용형태: 무기계약직", "[면접 안내]", "대면 면접"],
   ])("모집분야 앞뒤의 공고 안내를 다른 자리로 세지 않는다 (%s)", async (...body) => {
     const title = "정규직 직원 채용";
     const verdict = await judgeForms([title, ...body], [form("제목", title, "정규직"), form("고용형태", "고용형태: 무기계약직", "무기계약직")]);
     expect(verdict.code).toBe("CONFIRMED");
     expect(verdict.headline).toBe("무기계약직");
+  });
+
+  it.each(["모집분야: 영업", "[모집분야] 영업"])("영업 안에서 신입에만 적은 무기계약직은 경력까지 확정하지 않는다 (%s)", async (role) => {
+    const title = "정규직 채용";
+    const term = "고용형태: 무기계약직";
+    const verdict = await judgeForms([title, role, "[신입]", term, "[경력]", "자격: 3년 이상"], [
+      form("제목", title, "정규직"), form("고용형태", term, "무기계약직"),
+    ]);
+    expect(verdict.code).toBe("NO_EVIDENCE");
+    expect(verdict.reason).toBe(UNITS_REASON);
+  });
+
+  it.each(["모집분야: 영업", "[모집분야] 영업"])("직무 아래 표에 명시한 두 행만 실제 모집단위로 센다 (%s)", async (role) => {
+    const title = "정규직 채용";
+    const head = "직무 | 고용형태";
+    const formText = "무기계약직";
+    const marks = [form("제목", title, "정규직"), form("고용형태", formText, "무기계약직")];
+    expect((await judgeForms([title, role, head, "내근 | 무기계약직", "외근 | 무기계약직"], marks)).code).toBe("CONFIRMED");
+    expect((await judgeForms([title, role, head, "내근 | 무기계약직", "외근 | 미정"], marks)).code).toBe("NO_EVIDENCE");
   });
 
   it("공통 제목의 무기계약직은 정규직과 무기계약직을 각각 적은 두 직무에 모두 적용한다", async () => {
