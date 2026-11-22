@@ -1,8 +1,10 @@
+import { readClovaPage } from "../clova-ocr";
+
 /**
  * AI API를 부르는 유일한 파일 (기준 문서 8장). 서버에서만 쓴다.
  * 화면 코드(클라이언트 컴포넌트)에서 이 파일을 불러오지 않는다. 키가 브라우저로 가면 안 된다.
  *
- * - 키는 환경변수 ANTHROPIC_API_KEY, 모델은 AI_MODEL에서만 읽는다.
+ * - Claude는 ANTHROPIC_API_KEY와 AI_MODEL, 로컬 CLOVA OCR은 도메인 호출 주소와 키를 서버 환경변수에서 읽는다.
  * - 키·요청·공고 글을 기록(로그)에 남기지 않는다. 오류에는 상태 코드와 오류 종류만 담는다.
  * - SDK 없이 fetch로 Messages API를 부른다. 새 라이브러리를 들이지 않기 위해서다.
  * - 답은 JSON 틀(output_config.format)로 받는다. 도구 강제 호출(tool_choice)은 일부 모델
@@ -142,3 +144,37 @@ export function createAskClaude(options: AskClaudeOptions = {}): AskModel {
 
 /** 실제 서비스에서 쓰는 AI 호출 */
 export const askClaude: AskModel = (request) => createAskClaude()(request);
+
+export function clovaConfigured() {
+  return process.env.NODE_ENV !== "production" && process.env.VERCEL !== "1"
+    && Boolean(process.env.CLOVA_OCR_INVOKE_URL && process.env.CLOVA_OCR_SECRET);
+}
+
+export function isLocalOcrHost(host: string | null) {
+  return host !== null && /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(host);
+}
+
+export async function recognizeClova(bytes: Uint8Array<ArrayBuffer>, format: "png" | "jpg", signal: AbortSignal) {
+  const endpoint = new URL(process.env.CLOVA_OCR_INVOKE_URL!);
+  if (endpoint.protocol !== "https:" || !endpoint.hostname.endsWith(".apigw.ntruss.com") || endpoint.username || endpoint.password) {
+    throw new Error("invalid OCR endpoint");
+  }
+  if (!endpoint.pathname.endsWith("/general")) endpoint.pathname = endpoint.pathname.replace(/\/$/, "") + "/general";
+  const form = new FormData();
+  form.set("message", JSON.stringify({
+    version: "V2", requestId: crypto.randomUUID(), timestamp: Date.now(), lang: "ko",
+    enableTableDetection: true, images: [{ name: "posting", format }],
+  }));
+  form.set("file", new Blob([bytes], { type: format === "jpg" ? "image/jpeg" : "image/png" }), "posting." + format);
+  const response = await fetch(endpoint, {
+    method: "POST",
+    headers: { "X-OCR-SECRET": process.env.CLOVA_OCR_SECRET! },
+    body: form,
+    redirect: "error",
+    cache: "no-store",
+    signal: AbortSignal.any([signal, AbortSignal.timeout(45_000)]),
+  });
+  if (!response.ok) throw new Error("OCR request failed");
+  const result = await response.json();
+  return readClovaPage(result.images[0]);
+}

@@ -3,6 +3,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as api from "@/lib/judge-api";
+import * as ocr from "./read-posting-image";
 import { PostingWorkspace } from "./posting-workspace";
 
 const candidate = { id: "pha", name: "피에이치에이" };
@@ -37,6 +38,12 @@ async function click(label: string) {
 async function selectSample(label: string) {
   await click("예시 공고");
   await click(label);
+}
+
+async function selectImage() {
+  const picker = host.querySelector<HTMLInputElement>('input[type="file"]')!;
+  Object.defineProperty(picker, "files", { configurable: true, value: [new File(["fixture"], "공고.png", { type: "image/png" })] });
+  await act(() => { picker.dispatchEvent(new Event("change", { bubbles: true })); });
 }
 
 describe("입력 화면으로 돌아온 뒤 회사 선택", () => {
@@ -136,6 +143,44 @@ describe("입력 화면으로 돌아온 뒤 회사 선택", () => {
     expect(host.querySelector(".draft-company")).toBeNull();
     await click("판정 보기");
     expect(vi.mocked(api.requestJudgement).mock.lastCall![0].companyId).toBeUndefined();
+  });
+
+  it("OCR로 본문에 글을 보태면 기존 글을 보존하고 회사는 다시 확인한다", async () => {
+    vi.spyOn(ocr, "readPostingImage").mockResolvedValue({ text: "추가 모집 부문", needsReview: false });
+    vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:posting-fixture");
+    vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+    await click("입력 화면으로");
+    const original = host.querySelector<HTMLTextAreaElement>("#posting")!.value;
+    await selectImage();
+    await click("개인정보 없는 이미지 첨부");
+    expect(host.querySelector(".draft-company")).toBeNull();
+    await click("판정 보기");
+    const input = vi.mocked(api.requestJudgement).mock.lastCall![0];
+    expect(input.posting).toBe(original + "\n\n추가 모집 부문");
+    expect(input.companyId).toBeUndefined();
+  });
+
+  it.each(["개인정보", "원본"])("판정 중에 연 %s 확인창이 결과 화면을 막지 않는다", async (kind) => {
+    await click("입력 화면으로");
+    if (kind === "원본") {
+      vi.spyOn(ocr, "readPostingImage").mockResolvedValue({ text: "추가 모집 부문", needsReview: false });
+      vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:posting-fixture");
+      vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+      await selectImage();
+      await click("개인정보 없는 이미지 첨부");
+    }
+    const pending = Promise.withResolvers<api.JudgeOutcome>();
+    vi.mocked(api.requestJudgement).mockReturnValueOnce(pending.promise);
+    await click("판정 보기");
+    if (kind === "개인정보") await selectImage();
+    else await act(() => host.querySelector<HTMLButtonElement>('button[aria-label="기준 공고 이미지 확인"]')!.click());
+    expect(host.querySelector("dialog[open]")).not.toBeNull();
+    const outcome = await mockJudgement(vi.mocked(api.requestJudgement).mock.lastCall![0]);
+    await act(async () => { pending.resolve(outcome); });
+    expect(host.querySelector("#result-title")).not.toBeNull();
+    expect(host.querySelector("dialog[open]")).toBeNull();
+    await click("입력 화면으로");
+    expect(host.querySelector<HTMLFormElement>("form.posting-form")!.hidden).toBe(false);
   });
 
   it("회사 다시 고르기로 선택을 풀면 재제출에서도 선택 전 상태를 유지한다", async () => {
