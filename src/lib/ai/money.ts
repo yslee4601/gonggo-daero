@@ -3,7 +3,7 @@
  * AI가 답한 숫자를 그대로 믿지 않고, 여기서 문장에서 직접 읽은 값과 맞을 때만 쓴다.
  * AI를 부르지 않는 순수 함수만 둔다.
  */
-import type { PayUnit } from "@/engine/pay";
+import { combinedBonusTerms, type PayMark, type PayUnit } from "@/engine/pay";
 
 /** 숫자 하나: '2,250,000'처럼 쉼표로 묶은 것, 또는 '250', '2.5' */
 const NUM = String.raw`\d{1,3}(?:,\d{3})+(?!\d)|\d+(?:\.\d+)?`;
@@ -171,7 +171,7 @@ const FIXED_PAY = new RegExp(
 // 비율이나 금액과 그 뒤의 괄호('400%(월 기본급 기준)'), 조사. '별도'·'제외'가 사이에 있으면 걸리지 않는다.
 // 함께 적은 항목 이름에 '별도'·'제외'·'미포함'이 붙어 있으면('성과급별도') 그 항목은 들어 있지 않다는 말이라 받지 않는다.
 const BONUS_INCLUDED =
-  /상여금?(?:\s*(?:[·ㆍ,+/]|및)\s*(?![가-힣]*(?:별도|제외|미포함|불포함))[가-힣]+){0,3}(?:\s*등)?\s*(?:\([^)]*\)\s*)?(?:(?:연\s*)?\d[\d,.]*\s*(?:%|만\s*원|원)\s*(?:\([^)]*\)\s*)?)?(?:[을를이가]\s*)?포함(?!\s*(?:하지\s*(?:않|아니)|하지는\s*않|되(?:어\s*있)?지\s*(?:않|아니)|하지\s*못|안\s*(?:됨|되|함|한)|아님))/;
+  /상여금?(?:\s*(?:[·ㆍ,+/]|및)\s*(?![가-힣]*(?:별도|제외|미포함|불포함))[가-힣]+){0,3}(?:\s*등)?\s*(?:\([^)]*\)\s*)?(?:(?:연\s*)?\d[\d,.]*\s*(?:%|만\s*원|원)\s*(?:\([^)]*\)\s*)?)?(?:[을를이가]\s*)?포함(?!\s*(?:하지\s*(?:않|아니)|하지는\s*않|되(?:어\s*있)?지\s*(?:않|아니)|하지\s*못|안\s*(?:됨|되|함|한)|아님))/g;
 /**
  * 매월 정기로 준다고 적은 상여금. 최저임금 비교에 넣는 돈이라 견주는 금액에서 빼지 않는다.
  * 따로 쓰인 '월'만 받는다. '격월 상여금', '12월 상여금'의 '월'은 매월이 아니다.
@@ -220,19 +220,23 @@ export function bonusIncludedIn(
     text = text.slice(start, end);
     payAmount = { start: payAmount.start - start, end: payAmount.end - start };
   }
-  const included = BONUS_INCLUDED.exec(text);
-  if (!included) return undefined;
-  // '상여금 포함 시 3,500만원'은 그 말 뒤에 적힌 금액에만 상여금이 들어 있다는 말이다. 앞에 적힌 금액에는 붙이지 않는다.
-  // 견주는 금액의 자리를 모르면 어느 금액의 말인지 알 수 없어 받지 않는다.
-  const conditional = BONUS_IF.test(text.slice(included.index + included[0].length));
-  if (conditional && (payAmount === undefined || payAmount.start < included.index)) return undefined;
-  const after = text.slice(included.index + included[0].length);
-  const monthlyAfter = /^\s*[,·;:(（-]?\s*(?:매월|매달)\s*(?:정기\s*)?지급(?!\s*(?:하지|되지|안|없|아님|제외))/.test(after);
-  if (MONTHLY_BEFORE_BONUS.test(text.slice(0, included.index)) || MONTHLY_IN_BONUS.test(included[0]) || monthlyAfter) return "매월";
   const withoutPay = payAmount
     ? text.slice(0, payAmount.start) + " ".repeat(payAmount.end - payAmount.start) + text.slice(payAmount.end)
     : text;
-  return BONUS_TERMS.test(withoutPay) ? "방식적힘" : "방식모름";
+  const terms: PayMark["includesBonus"][] = [];
+  for (const included of text.matchAll(BONUS_INCLUDED)) {
+    const end = included.index + included[0].length;
+    const after = text.slice(end);
+    if (BONUS_IF.test(after) && (payAmount === undefined || payAmount.start < included.index)) continue;
+    const before = text.slice(0, included.index);
+    // 주기나 비율은 이번 '상여금 … 포함'에 적힌 것만 본다. 앞의 다른 상여금 설명을 이어받지 않는다.
+    const previousBonus = before.lastIndexOf("상여");
+    const local = withoutPay.slice(previousBonus < 0 ? 0 : previousBonus + "상여".length, end);
+    const monthlyAfter = /^\s*[,·;:(（-]?\s*(?:매월|매달)\s*(?:정기\s*)?지급(?!\s*(?:하지|되지|안|없|아님|제외))/.test(after);
+    if (MONTHLY_BEFORE_BONUS.test(before) || MONTHLY_IN_BONUS.test(included[0]) || monthlyAfter) terms.push("매월");
+    else terms.push(BONUS_TERMS.test(local) ? "방식적힘" : "방식모름");
+  }
+  return combinedBonusTerms(terms);
 }
 
 /** 같은 급여란에 기본급과 별도의 매월 상여액을 나란히 명시했는지 확인한다. */
