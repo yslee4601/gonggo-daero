@@ -715,21 +715,23 @@ const ENTRY_COLUMN = {
  */
 function entryWithinUnits(marks: EntryMark[], texts: SourceTexts, verdict: Verdict): Verdict {
   const stated = marks.filter((mark) => mark.value !== "표기없음");
-  const { byUnit, outside } = marksByUnit(stated, marks, texts, ENTRY_COLUMN);
-  const named = [...byUnit.keys()];
-  if (named.length < 2) return verdict;
+  const { byUnit, outside, declaredKeys } = marksByUnit(stated, marks, texts, ENTRY_COLUMN);
+  const named = new Set([...byUnit.keys(), ...declaredKeys]);
+  if (named.size < 2) return verdict;
   for (const unit of named) {
     const within = judgeEntry(byUnit.get(unit) ?? []);
     if (within.code === "CONFLICT") return within;
   }
-  if (outside.length > 0 && named.every((unit) => judgeEntry([...outside, ...(byUnit.get(unit) ?? [])]).code === "CONFLICT")) {
+  if (outside.length > 0 && [...named].every((unit) => judgeEntry([...outside, ...(byUnit.get(unit) ?? [])]).code === "CONFLICT")) {
     return verdict;
   }
   return {
     condition: "entry",
     code: "NO_EVIDENCE",
     headline: "지원할 모집단위의 신입 지원 여부를 확인해야 해요",
-    reason: ENTRY_UNITS_REASON,
+    reason: named.size > byUnit.size
+      ? "경력 요건이 적혀 있지 않은 모집단위가 있습니다. 지원할 자리에도 경력이 필요한지 확인해 주세요."
+      : ENTRY_UNITS_REASON,
     evidence: stated.map(postingEvidence),
     questions: [ENTRY_UNITS_QUESTION],
     aiWritten: [],
