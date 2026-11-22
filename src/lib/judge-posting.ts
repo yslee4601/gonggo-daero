@@ -991,17 +991,24 @@ function districtInItem(item: string) {
  * 시·도 이름이 하나뿐이어도 '서울 강남구 또는 송파구'는 두 곳이다. AI가 강남구만 답하면 공식 주소와 견주어 ①이 나올 수 있다.
  * AI가 읽은 이름과 다른 이름이 나열하는 말 뒤에 적혀 있을 때만 센다. '경기 성남시 분당구'처럼 이어 적은 시와 구는 한 곳이다.
  */
+/** 줄 맨 앞의 글머리표나 번호 ('- ', '· ', '■ ', '1. ') */
+const LINE_BULLET = /^\s*(?:[-*•·ㆍ○●■□◦▶▷◆◇※]\s*|\d+[.)]\s*)/;
+/** 문장 맨 앞의 근무지 칸 이름 ('근무지: ', '[근무지] ', '근무 위치 : ', '【근무장소】') */
+const WORKPLACE_LABEL =
+  /^\s*(?:[[【［]\s*)?(?:근무\s*(?:지역|지|장소|처|위치)|소재지)\s*(?:[\]】］]\s*[:：]?|[:：])\s*/;
+
 function severalDistrictsWritten(marks: LocationMark[]): string[] | undefined {
   for (const mark of marks) {
     const own = (mark.sigungu ?? "").split(/\s+/).filter(Boolean);
     if (own.length === 0) continue;
     const others: string[] = [];
     const items = lineOf(mark).split(/(?<=[.!?])\s+/).flatMap((sentence) => {
-      const [first, ...rest] = sentence.split(DISTRICT_SEPARATOR);
+      // 나누기 전에 문장 앞의 글머리표와 근무지 칸 이름을 지운다 ('- 근무지: ', '[근무지] ', '· 근무 위치: ').
+      // 가운뎃점 글머리표는 나열하는 말이기도 해서, 먼저 지우지 않으면 칸 이름이 붙은 첫 지명을 읽지 못한다.
+      const [first, ...rest] = sentence.replace(LINE_BULLET, "").replace(WORKPLACE_LABEL, "").split(DISTRICT_SEPARATOR);
       if (!rest.length) return [];
-      // 나열의 첫 지명도 후보가 된다. 근무지 표지와 지점 표기를 빼고 구·군·시 이름으로 끝나는 항목만 받는다.
-      const head = first.trim().replace(/^(?:근무지(?:역)?|근무\s*장소|근무처)\s*[:：]\s*/, "")
-        .replace(/\s*(?:\([^()]*\)|\s(?:본사|지사|지점))$/, "").trim();
+      // 나열의 첫 지명도 후보가 된다. 지점 표기를 빼고 구·군·시 이름으로 끝나는 항목만 받는다.
+      const head = first.trim().replace(/\s*(?:\([^()]*\)|\s(?:본사|지사|지점))$/, "").trim();
       return /[구군시]$/.test(head) ? [head, ...rest] : rest;
     });
     for (const item of items) {

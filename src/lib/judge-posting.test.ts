@@ -1993,6 +1993,29 @@ describe("공고 판정 — AI가 근무지 줄의 앞부분만 옮긴 경우 (�
     expect(verdict.reason).not.toContain("마포구");
   });
 
+  it.each([
+    "- 근무지: 송파구 또는 서울 강남구",
+    "[근무지] 송파구 또는 서울 강남구",
+    "· 근무지: 송파구 또는 서울 강남구",
+    "■ 근무 위치: 송파구 또는 서울 강남구",
+    "1. 근무장소 : 송파구 또는 서울 강남구",
+    "○ 송파구 또는 서울 강남구에서 근무합니다.",
+  ])("줄 앞에 글머리표나 칸 이름이 붙어 있어도 나열의 첫 지명을 읽는다 (%s) (#39 검토)", async (row) => {
+    const verdict = await judgeWith([row], [place("근무지", "서울 강남구", "서울", "강남구")], [GANGNAM_HQ]);
+
+    expect(verdict.code).toBe("NO_EVIDENCE");
+    expect(verdict.reason).toContain("송파구");
+  });
+
+  it.each([
+    "- 근무지: 서울 강남구 (본사), 주 5일 근무",
+    "[근무지] 서울 강남구, 지하철역 도보 5분",
+  ])("글머리표나 칸 이름이 붙은 한 곳짜리 근무지는 전과 같이 ①이다 (%s)", async (row) => {
+    const verdict = await judgeWith([row], [place("근무지", "서울 강남구", "서울", "강남구")], [GANGNAM_HQ]);
+
+    expect(verdict.code).toBe("CONFIRMED");
+  });
+
   it("시를 생략하고 분당구만 옮긴 근무지는 같은 분당구를 두 번 세지 않는다", async () => {
     const row = "근무지: 경기 성남시 분당구 (판교), 주 5일 근무.";
     const verdict = await judgeWith([row], [place("근무지", "경기 성남시 분당구", "경기", "분당구")],
