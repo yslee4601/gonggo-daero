@@ -414,22 +414,17 @@ function bracketUnitLookup(
       declaredUnit = line;
       nameOnNextLine = false;
     }
-    const preamble = index < firstRoleLine && !bracketsAfterRoleLine && !declaredUnit && !role;
+    const preamble = index < firstRoleLine && !declaredUnit && !role;
     return { line, unit: unitNow(), role, preamble };
   });
   function keyOf(row: (typeof rows)[number]): string {
     const unit = row.unit ? `role:${row.unit}` : "";
     return row.role && unit && row.role !== unit ? `${row.role}|${unit}` : row.role || unit;
   }
-  // 직무 표제뿐인 마지막 자리도 포함한다. 세부 모집단위가 이어지면 바깥 표제만으로 한 자리를 더 세지 않는다.
-  const parents = new Set<string>();
-  for (const { role, unit } of rows) {
-    if (role && unit && role !== `role:${unit}`) {
-      parents.add(role);
-      parents.add(`role:${unit}`);
-    }
-  }
-  const declaredKeys = new Set(rows.filter((row) => !row.preamble).map(keyOf).filter((key) => key && !parents.has(key)));
+  // 모집분야가 명시된 줄에 이어지는 일반 항목(예: [인재상])은 새 자리를 선언하지 않는다.
+  // 실제 고용형태 인용에 걸린 대괄호나 표의 행은 별도로 세부 단위를 구분한다.
+  const declaredKeys = new Set(rows.filter((row) => !row.preamble)
+    .map((row) => (!row.cells && row.role) || keyOf(row)).filter(Boolean));
   const keysOf = (quote: string) => [...new Set(linesQuoting(rows, quote).map(keyOf).filter(Boolean))].sort();
   function unitsFor(rawQuote: string): string[] {
     // AI가 옮긴 글의 띄어쓰기가 원문과 달라도 같은 줄을 찾는다 (줄은 띄어쓰기를 하나로 줄여 둔다).
@@ -668,7 +663,12 @@ function employmentWithinUnits(marks: EmploymentMark[], texts: SourceTexts, verd
   const { byUnit, outside, unitsOf, declaredKeys } = marksByUnit(stated, marks, texts, FORM_COLUMN);
   const specificIndefinite = verdict.code === "CONFIRMED" && stated.some((mark) => mark.value === "정규직")
     && stated.some((mark) => mark.value === "무기계약직") && !outside.some((mark) => mark.value === "무기계약직");
-  const named = specificIndefinite ? [...new Set([...byUnit.keys(), ...declaredKeys])] : [...byUnit.keys()];
+  const named = [...byUnit.keys()];
+  if (specificIndefinite) {
+    for (const unit of declaredKeys) {
+      if (!named.some((key) => key === unit || key.startsWith(unit + "|") || key.endsWith("|" + unit))) named.push(unit);
+    }
+  }
   if (named.length < 2) return verdict;
   if (apart(verdict)) {
     // 한 모집단위 안에서 맞지 않는 표기가 있으면 그 표기들만 근거로 알린다. 어긋나는 것(②)을 먼저 본다.
@@ -693,7 +693,7 @@ function employmentWithinUnits(marks: EmploymentMark[], texts: SourceTexts, verd
   } else {
     // 엔진의 ①: 모든 모집단위에 함께 적힌 형태가 하나라도 있으면 그대로 둔다 (한 모집단위에만 서로 맞는 줄이 더 있어도 된다.
     // 공고 끝의 공통 조건 줄은 마지막 모집단위에 붙어 읽힌다). 함께 적힌 형태가 없으면(영업은 인턴, 개발은 계약직) 같은 자리의 표기가 아니다.
-    const formsOf = (unit: string) => new Set((byUnit.get(unit) ?? []).map((mark) => mark.value));
+    const formsOf = (unit: string) => new Set([...outside, ...(byUnit.get(unit) ?? [])].map((mark) => mark.value));
     // 엔진이 '정규직'과 '무기계약직'을 한 자리의 표기로 보아 첫 줄을 '무기계약직'으로 낸 ①은, '무기계약직'이 모든 모집단위에
     // (또는 제목처럼 모집단위 밖에) 적혀 있을 때만 그대로 둔다. 한 모집단위에만 적혀 있으면 다른 모집단위에 지원하는
     // 사람에게 틀린 안내가 된다. 아래의 '모집단위마다 다르다'(④)로 보낸다 (#35 네 번째 검토).

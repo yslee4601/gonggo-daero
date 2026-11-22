@@ -3950,9 +3950,20 @@ describe("공고 판정 — '무기계약직'과 '계약직'·'인턴'이 따로
     expect(verdict.code).toBe("NO_EVIDENCE");
   });
 
-  it("첫 모집분야 앞의 인재상은 무기계약직 표기가 빠진 다른 자리가 아니다", async () => {
-    const lines = ["정규직 직원 채용", "[인재상]", "도전하는 사람", "모집분야: 시설관리", "고용형태: 무기계약직"];
-    const verdict = await judgeForms(lines, [form("제목", lines[0], "정규직"), form("고용형태", lines[4], "무기계약직")]);
+  it.each([
+    ["[인재상]", "도전하는 사람", "모집분야: 시설관리", "고용형태: 무기계약직"],
+    ["모집분야: 시설관리", "고용형태: 무기계약직", "[인재상]", "도전하는 사람"],
+    ["[회사 소개]", "회사 개요", "모집분야: 시설관리", "고용형태: 무기계약직", "[면접 안내]", "대면 면접"],
+  ])("모집분야 앞뒤의 공고 안내를 다른 자리로 세지 않는다 (%s)", async (...body) => {
+    const title = "정규직 직원 채용";
+    const verdict = await judgeForms([title, ...body], [form("제목", title, "정규직"), form("고용형태", "고용형태: 무기계약직", "무기계약직")]);
+    expect(verdict.code).toBe("CONFIRMED");
+    expect(verdict.headline).toBe("무기계약직");
+  });
+
+  it("공통 제목의 무기계약직은 정규직과 무기계약직을 각각 적은 두 직무에 모두 적용한다", async () => {
+    const lines = ["무기계약직 채용", "모집분야: 시설", "고용형태: 정규직", "모집분야: 연구", "고용형태: 무기계약직"];
+    const verdict = await judgeForms(lines, [form("제목", lines[0], "무기계약직"), form("고용형태", lines[2], "정규직"), form("고용형태", lines[4], "무기계약직")]);
     expect(verdict.code).toBe("CONFIRMED");
     expect(verdict.headline).toBe("무기계약직");
   });
@@ -4093,7 +4104,7 @@ describe("공고 판정 — 보수: 상여금이 들어 있다고 적힌 금액 
     ).verdict;
 
   it.each([false, true])("기본급과 별도의 매월 상여금이 있으면 합산 급여를 묻는다 (부분 인용 %s)", async (partial) => {
-    const base = "월 기본급 200만 원";
+    const base = "월  기본급\t200만 원";
     const line = base + ", 매월 상여금 30만 원";
     const verdict = (await judgePosting(
       { posting: [line, HOURS].join("\n"), condition: "pay", asOf: AS_OF },
@@ -4102,6 +4113,13 @@ describe("공고 판정 — 보수: 상여금이 들어 있다고 적힌 금액 
     expect(verdict.code).toBe("NOT_COMPARABLE");
     expect(verdict.questions.join(" ")).toContain("상여금");
     expect(verdict.evidence.map((e) => e.text)).toContain(line);
+  });
+
+  it.each([
+    ["연봉 3,000만원(상여금 포함), 연봉 3,000만원(매월 상여금 포함)", "CONFIRMED"],
+    ["연봉 3,000만원(매월 상여금 포함), 연봉 3,000만원(명절 상여금 포함)", "NOT_COMPARABLE"],
+  ])("한 인용문에 반복된 같은 금액의 상여 방식을 함께 읽는다 (%s)", async (line, code) => {
+    expect((await judgePayOf(line, "연봉", 30_000_000)).code).toBe(code);
   });
 
   it("'연봉 3,000만 원(상여금 포함)'은 코드가 문장에서 '상여금 포함'을 읽어 ③으로 둔다", async () => {

@@ -1343,6 +1343,17 @@ describe("판정 규칙 D: 보수 — 상여금이 들어 있다고 적힌 금�
     expect(verdict.evidence.map((e) => e.text)).toContain("매월 상여 포함");
   });
 
+  it("같은 월급 두 줄에 이어 동등한 시급을 골라도 별도 상여액을 적은 원문을 보존한다", () => {
+    const base = "월 기본급 250만 8천원, 매월 상여금 20만원";
+    const verdict = judgePay([
+      paid("제목", "월급", 2_508_000, "월급 250만 8천원"),
+      { ...paid("급여", "월급", 2_508_000, base), separateMonthlyBonus: "기본급" },
+      paid("본문", "시급", 12_000, "시급 12,000원"), HOURS_40,
+    ], [], AS_OF);
+    expect(verdict.code).toBe("NOT_COMPARABLE");
+    expect(verdict.evidence.map((item) => item.text)).toContain(base);
+  });
+
   it("두 게시본의 같은 연봉은 두 번째 게시본의 상여금 근거를 보존한다", () => {
     const second = "연봉 3,000만원 (상여금 포함)";
     const verdict = judgePay([paid("급여", "연봉", 30_000_000, "연봉 3,000만원"),
