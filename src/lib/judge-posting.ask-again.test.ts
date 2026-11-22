@@ -123,10 +123,10 @@ describe("공고 판정 — 고용형태: AI가 형태 문장을 하나도 옮�
     expect(verdict.code).toBe("CONFIRMED");
   });
 
-  it("첫 호출이 10초 넘게 걸렸으면 다시 묻지 않는다 (화면이 기다리는 시간 안에 답해야 한다)", async () => {
+  it("첫 호출이 5초 넘게 걸렸으면 다시 묻지 않는다 (화면이 기다리는 시간 안에 답해야 한다)", async () => {
     const ask = askInTurn(TITLE_ONLY, FORM);
     // 첫 호출 앞뒤로 시각을 한 번씩 읽는다.
-    vi.spyOn(Date, "now").mockReturnValueOnce(1_000).mockReturnValueOnce(12_000);
+    vi.spyOn(Date, "now").mockReturnValueOnce(1_000).mockReturnValueOnce(6_500);
 
     const { verdict } = await judgeEmploymentWith(ask);
 
