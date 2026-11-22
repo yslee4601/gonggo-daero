@@ -3,7 +3,7 @@
  * AI가 뽑았다는 문장을 가린 원문에서 글자 그대로 찾고, 없으면 버린다.
  * 값은 정해진 목록 안의 것만 받는다. 판정은 하지 않는다 (src/engine이 한다).
  */
-import { EMPLOYMENT_WORDS, type EmploymentMark, type EmploymentValue } from "@/engine/employment";
+import { EMPLOYMENT_WORDS, formPosition, type EmploymentMark, type EmploymentValue } from "@/engine/employment";
 import type { EntryMark, EntryValue } from "@/engine/entry";
 import type { LocationMark } from "@/engine/location";
 import { normalizeSido } from "@/engine/region";
@@ -435,20 +435,7 @@ function withoutInternDescriptions(marks: EmploymentMark[], dropped: Dropped[]):
  * (예: '계약직(정규직 전환 가능)'을 AI가 정규직이라고 답한 경우).
  */
 function statesForm(value: EmploymentValue, text: string): boolean {
-  const words = EMPLOYMENT_WORDS[value];
-  if (words === undefined) return true;
-  const compact = text.replace(/\s/g, "");
-  // 다른 말 안에 든 글자는 그 형태를 적은 것이 아니다: '정규직 전환'·'정규직으로 전환'·'비정규직'의 정규직, '무기계약직'의 계약직.
-  // '무기계약직 전환'의 무기계약직도 바뀐 뒤의 형태다. 그 말뿐인 문장은 무기계약직으로도 '기타'로도 받지 않는다.
-  const checked =
-    value === "정규직"
-      ? compact.replaceAll("비정규직", "").replace(/정규직(?:으로)?전환/g, "")
-      : value === "계약직"
-        ? compact.replaceAll("무기계약직", "")
-        : value === "무기계약직" || value === "기타"
-          ? compact.replace(/무기계약직?(?:으로)?전환/g, "")
-          : compact;
-  return words.some((word) => checked.includes(word));
+  return !EMPLOYMENT_WORDS[value] || Number.isFinite(formPosition(value, text));
 }
 
 /** '무기계약직'과 한 문장에 함께 적혀도 같은 자리를 달리 부른 말로 보는 것 (예: '공무직(무기계약직)') */
@@ -595,7 +582,12 @@ export function verifyPay(candidates: readonly unknown[], texts: SourceTexts, as
       const possible = byUnit.length ? byUnit : matching;
       const exact = possible.filter(({ span }) => span.amount === amount);
       const candidates = exact.length ? exact : possible;
-      const index = candidates.length === 1 ? candidates[0].i : -1;
+      // 같은 금액을 다시 풀어 쓴 조각은 보존하고, 범위·단위·수습 여부가 갈리면 하나를 고르지 않는다.
+      const signatures = candidates.length > 1 ? candidates.map(({ span, i }) => JSON.stringify([
+        span.amount, span.max, isProbationSpan(checked.text, spans, i),
+        PAY_UNITS.filter((u) => unitWrittenAt(u as PayUnit, checked.text, spans, i)),
+      ])) : [];
+      const index = new Set(signatures).size <= 1 && candidates.length ? candidates[0].i : -1;
       if (index === -1) removed("amount");
       else {
         // 범위는 낮은 금액으로 견준다. AI가 높은 금액을 답해도 낮은 금액을 쓴다.

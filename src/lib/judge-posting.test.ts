@@ -1546,6 +1546,23 @@ describe("공고 판정 — 보수", () => {
     expect(verdict.code).toBe(code);
   });
 
+  it.each(["계약직", "상근직", "무기계약직"])("고용형태 %s를 별도 직무로 보지 않고 한 자리의 시간을 쓴다", async (type) => {
+    const salary = `급여: ${type} 월 250만원`;
+    const hours = "근무시간: 주 40시간";
+    const ask = fakeAsk([pay("급여", salary, "월급", 2_500_000), pay("근무시간", hours, "", 0, 40)]);
+    const { verdict } = await judgePosting({ posting: salary + "\n" + hours, condition: "pay", asOf: AS_OF }, { ask });
+    expect(verdict.code).toBe("CONFIRMED");
+  });
+
+  it.each([true, false])("같은 월급을 받는 두 직무의 시간이 다르면 순서와 무관하게 ③이다 (%s)", async (reverse) => {
+    const rows = ["개발직 월 250만원 (주 40시간)", "경비직 월 250만원 (주 20시간)"];
+    if (reverse) rows.reverse();
+    const ask = fakeAsk(rows.map((row) => pay("급여", row, "월급", 2_500_000, row.includes("40시간") ? 40 : 20)));
+    const { verdict } = await judgePosting({ posting: rows.join("\n"), condition: "pay", asOf: AS_OF }, { ask });
+    expect(verdict.code).toBe("NOT_COMPARABLE");
+    expect(verdict.reason).toContain("다르게 적혀");
+  });
+
   it("같은 줄에 두 직무가 있어도 경비직 시간을 개발직 급여에 쓰지 않는다", async () => {
     const posting = "개발직 월 225만원, 경비직 주 40시간";
     const ask = fakeAsk([pay("급여", posting, "월급", 2_250_000, 40)]);

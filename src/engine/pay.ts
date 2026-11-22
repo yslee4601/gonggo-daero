@@ -143,6 +143,9 @@ function closeMonthly(a: number | undefined, b: number | undefined): boolean {
  */
 function samePay(a: Paid, b: Paid, monthlyHours: number): boolean {
   if (a.unit === b.unit) return a.amount === b.amount && highOf(a) === highOf(b);
+  // 서로 다른 직무에 적힌 두 단위는 환산액이 비슷하다는 이유만으로 같은 급여로 합치지 않는다.
+  const ar = a.workRoles, br = b.workRoles;
+  if (ar === null || br === null || (ar?.length ?? 0) !== (br?.length ?? 0) || ar?.some((r) => !br?.includes(r))) return false;
   return (
     closeMonthly(monthlyOf(a.unit, a.amount, monthlyHours), monthlyOf(b.unit, b.amount, monthlyHours)) &&
     closeMonthly(monthlyOf(a.unit, highOf(a), monthlyHours), monthlyOf(b.unit, highOf(b), monthlyHours))
@@ -175,8 +178,11 @@ function merged(kept: Paid, mark: Paid): Paid {
   const order = KEEP_ORDER.indexOf(mark.unit) - KEEP_ORDER.indexOf(kept.unit);
   const takeNew = order < 0 || (order === 0 && mark.includesFixedPay === true && !kept.includesFixedPay);
   const [chosen, other] = takeNew ? [mark, kept] : [kept, mark];
-  if (chosen.includesFixedPay || !other.includesFixedPay) return chosen;
-  return { ...chosen, includesFixedPay: true, fixedPayFrom: other.fixedPayFrom ?? other };
+  // 금액이 같아 한 줄로 보여 줘도 그 금액이 적용되는 모든 직무의 시간을 확인한다.
+  const workRoles = chosen.workRoles === other.workRoles ? chosen.workRoles
+    : chosen.workRoles && other.workRoles ? [...new Set([...chosen.workRoles, ...other.workRoles])] : null;
+  if (chosen.includesFixedPay || !other.includesFixedPay) return { ...chosen, workRoles };
+  return { ...chosen, workRoles, includesFixedPay: true, fixedPayFrom: other.fixedPayFrom ?? other };
 }
 
 /** 같은 공고의 직무·공통 조건에서 확인한 시간만 사용한다. */

@@ -51,6 +51,17 @@ export const EMPLOYMENT_WORDS: Partial<Record<EmploymentValue, readonly string[]
   ],
 };
 
+/** 원문에 적힌 현재 고용형태의 위치. 다른 형태의 일부나 전환 대상은 같은 길이로 가린다. */
+export function formPosition(value: EmploymentValue, text: string): number {
+  const skip = value === "정규직" ? /비정규직|(?:정규직|정직원)(?:으로)?전환/g
+    : value === "계약직" ? /무기계약직/g
+    : value === "무기계약직" || value === "기타" ? /무기계약직?(?:으로)?전환/g : undefined;
+  const compact = text.replace(/\s/g, "");
+  const source = skip ? compact.replace(skip, (match) => "_".repeat(match.length)) : compact;
+  const starts = (EMPLOYMENT_WORDS[value] ?? []).map((word) => source.indexOf(word)).filter((at) => at >= 0);
+  return Math.min(...starts);
+}
+
 /** 이유와 질문 문장에 쓰는 말 */
 const LABELS: Record<EmploymentValue, string> = {
   정규직: "정규직",
@@ -124,15 +135,7 @@ function formsListedInOneSentence(marks: EmploymentMark[]): string[] | undefined
   }
   for (const { text, values } of sentences.values()) {
     if (values.length < 2) continue;
-    const words = text.replace(/\s/g, "");
-    function position(value: EmploymentValue) {
-      // '비정규직' 안의 '정규직'이나 '무기계약직' 안의 '계약직'은 독립된 표기가 아니다.
-      const source = value === "정규직" ? words.replaceAll("비정규직", "____") :
-        value === "계약직" ? words.replaceAll("무기계약직", "_____") : words;
-      const starts = (EMPLOYMENT_WORDS[value] ?? []).map((word) => source.indexOf(word)).filter((at) => at >= 0);
-      return Math.min(...starts);
-    }
-    return values.sort((a, b) => position(a) - position(b)).map((value) => LABELS[value]);
+    return values.sort((a, b) => formPosition(a, text) - formPosition(b, text)).map((value) => LABELS[value]);
   }
   return undefined;
 }

@@ -1277,6 +1277,13 @@ describe("원문 일치 검사 — 보수의 범위·수습·고정 수당", () 
     ]);
   });
 
+  it("같은 월 기본급을 괄호 안에 되풀이하면 한 금액으로 검증한다", () => {
+    const text = "급여: 월 250만원(기본급 250만원)";
+    const { marks, dropped } = verifyIn(text, pay(text, "월급", 2_500_000));
+    expect(marks[0]).toMatchObject({ amount: 2_500_000, unit: "월급" });
+    expect(dropped).toEqual([]);
+  });
+
   it("같은 금액이 두 단위로 적히면 단위까지 맞는 조각을 사용한다", () => {
     const text = "강사 시급 100,000원, 운영요원 일급 100,000원";
     const { marks, dropped } = verifyIn(text, pay(text, "일급", 100_000), pay(text, "시급", 100_000));

@@ -593,8 +593,7 @@ describe("판정 규칙 C: 고용형태·전환 — 첫 줄 ('비정규직')", (
     expect(verdict.headline).toBe("계약직·비정규직");
   });
 
-  it("한 문장의 형태 목록은 후보가 온 순서와 관계없이 원문 순서대로 보여 준다", () => {
-    const text = "인턴, 정규직";
+  it.each(["인턴, 정규직", "정규직 전환형 인턴, 정규직 채용"])("현재 형태는 전환 대상을 건너뛰고 원문 순서대로 보여 준다 (%s)", (text) => {
     const marks = [mark("고용형태", "정규직", text), mark("고용형태", "인턴", text)];
     const verdict = judgeEmployment(marks);
     expect(verdict.headline).toContain("인턴·정규직");
