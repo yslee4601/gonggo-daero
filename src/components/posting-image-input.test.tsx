@@ -144,17 +144,12 @@ describe("공고 이미지 입력", () => {
     expect(field.value).toBe("");
   });
 
-  it("단계별 안내에서 조건을 보고 돌아오면 적용한 이미지와 글이 남는다", async () => {
-    await act(() => host.querySelector<HTMLInputElement>('input[value="guided"]')!.click());
-    const field = host.querySelector<HTMLTextAreaElement>("#posting")!;
-    await paste(field, png);
-    const worker = await imageLoaded();
-    await act(() => worker.onmessage?.({ data: { type: "done", text: "정규직" } }));
-    await act(() => named("기준 공고 이미지 확인").click());
-    await act(() => button("기준 공고에 추가").click());
-    await act(() => button("조건 선택으로").click());
-    await act(() => button("이전 단계").click());
-    expect(named("기준 공고 이미지 확인")).toBeTruthy();
-    expect(host.querySelector<HTMLTextAreaElement>("#posting")?.value).toBe("정규직");
+  it("입력 방식 선택 없이 한 화면에서 조건을 고르고 비교 공고를 추가할 수 있다", async () => {
+    expect(host.textContent).not.toMatch(/입력 방식|나란히 비교|단계별 안내/);
+    expect(host.querySelector("#posting")).toBeTruthy();
+    expect(host.querySelectorAll('input[name="condition"]')).toHaveLength(4);
+    await act(() => button("다른 사이트의 같은 공고 추가").click());
+    expect(host.querySelector<HTMLElement>("#optional-posting")?.hidden).toBe(false);
+    expect(named("비교 공고 이미지 첨부")).toBeTruthy();
   });
 });

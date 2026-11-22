@@ -1,34 +1,11 @@
 import type { Condition, Verdict, VerdictCode } from "@/types";
 
-export const views = [
-  {
-    id: "quick",
-    label: "빠른 입력",
-    title: "채용공고 확인",
-    description: "공고 글을 붙여넣거나 이미지를 첨부하고, 확인할 조건을 하나 골라 주세요",
-  },
-  {
-    id: "compare",
-    label: "나란히 비교",
-    title: "같은 공고 비교",
-    description: "같은 채용공고가 여러 사이트에 올라왔다면 게시본을 나란히 넣어 보세요",
-  },
-  {
-    id: "guided",
-    label: "단계별 안내",
-    title: "채용공고 확인",
-    description: "공고를 먼저 넣고 확인할 조건을 고르는 순서로 진행해요",
-  },
-] as const;
-
 export const conditions = [
   { id: "entry", title: "신입 지원 여부", description: "경력 요건과 신입 지원 여부" },
   { id: "location", title: "실제 근무지", description: "출근할 사업장 주소" },
   { id: "employment", title: "고용형태·전환", description: "계약 기간과 정규직 전환 조건" },
   { id: "pay", title: "보수", description: "급여와 근무시간" },
 ] as const;
-
-export type View = (typeof views)[number]["id"];
 
 type Example = {
   id: string;

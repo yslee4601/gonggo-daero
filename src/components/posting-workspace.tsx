@@ -14,7 +14,7 @@ import {
   type JudgeOutcome,
 } from "@/lib/judge-api";
 import type { Condition } from "@/types";
-import { conditions, demoScenarios, examples, views, type View } from "./posting-options";
+import { conditions, demoScenarios, examples } from "./posting-options";
 
 type Draft = { posting: string; comparison: string; condition: Condition | null };
 type TextField = "posting" | "comparison";
@@ -28,30 +28,6 @@ const emptyDraft: Draft = { posting: "", comparison: "", condition: null };
 
 function focusAfterRender(id: string) {
   requestAnimationFrame(() => document.getElementById(id)?.focus());
-}
-
-function ViewPicker({ selected, onChange }: { selected: View; onChange: (view: View) => void }) {
-  return (
-    <fieldset className="view-picker">
-      <legend className="sr-only">입력 방식</legend>
-      <span className="view-caption" aria-hidden="true">입력 방식</span>
-      <div className="view-options">
-        {views.map((view) => (
-          <label key={view.id} className="view-option">
-            <input
-              className="sr-only"
-              type="radio"
-              name="view"
-              value={view.id}
-              checked={selected === view.id}
-              onChange={() => onChange(view.id)}
-            />
-            <span>{view.label}</span>
-          </label>
-        ))}
-      </div>
-    </fieldset>
-  );
 }
 
 function ResultConditions({ selected, availableConditions, judging, disabledFor, onSelect }: {
@@ -143,11 +119,9 @@ function PostingField({
 }
 
 function PostingEditor({
-  draft, hidden, compare, expanded, canLoadExample, onToggle, onChange, onLoad, onScan, issue,
+  draft, expanded, canLoadExample, onToggle, onChange, onLoad, onScan, issue,
 }: {
   draft: Draft;
-  hidden: boolean;
-  compare: boolean;
   expanded: boolean;
   canLoadExample: boolean;
   onToggle: () => void;
@@ -158,26 +132,24 @@ function PostingEditor({
 }) {
   const sample = postingSamples.find((item) => item.posting === draft.posting);
   return (
-    <section className="posting-editor" aria-labelledby="posting-title" hidden={hidden}>
+    <section className="posting-editor" aria-labelledby="posting-title">
       <div className="section-header">
         <h2 id="posting-title">채용공고 넣기</h2>
         <ExamplePicker canLoad={canLoadExample} onLoad={onLoad} />
       </div>
       <div className="posting-fields">
         <PostingField name="posting" value={draft.posting} issue={issue} onChange={onChange} onScan={onScan} />
-        {!compare && (
-          <button
-            type="button"
-            className="comparison-toggle"
-            aria-expanded={expanded}
-            aria-controls="optional-posting"
-            onClick={onToggle}
-          >
-            <span className="disclosure-icon" aria-hidden="true" />
-            {expanded ? "비교 공고 접기" : draft.comparison.trim() ? "비교 공고 입력됨 · 펼치기" : "다른 사이트의 같은 공고 추가"}
-          </button>
-        )}
-        <div className="optional-posting" id="optional-posting" hidden={!compare && !expanded}>
+        <button
+          type="button"
+          className="comparison-toggle"
+          aria-expanded={expanded}
+          aria-controls="optional-posting"
+          onClick={onToggle}
+        >
+          <span className="disclosure-icon" aria-hidden="true" />
+          {expanded ? "비교 공고 접기" : draft.comparison.trim() ? "비교 공고 입력됨 · 펼치기" : "다른 사이트의 같은 공고 추가"}
+        </button>
+        <div className="optional-posting" id="optional-posting" hidden={!expanded}>
           <PostingField name="comparison" value={draft.comparison} onChange={onChange} onScan={onScan} />
         </div>
       </div>
@@ -252,31 +224,12 @@ function DraftStatus({ draft, conditionTitle }: { draft: Draft; conditionTitle?:
   );
 }
 
-function StepList({ current, onChange }: { current: 1 | 2; onChange: (step: 1 | 2) => void }) {
-  return (
-    <nav className="steps" aria-label="입력 단계">
-      <ol>
-        {([1, 2] as const).map((step) => (
-          <li key={step}>
-            <button type="button" aria-current={step === current ? "step" : undefined} onClick={() => onChange(step)}>
-              <span className="step-number" aria-hidden="true">{step}</span>
-              {step === 1 ? "공고 입력" : "조건 선택"}
-            </button>
-          </li>
-        ))}
-      </ol>
-    </nav>
-  );
-}
-
 export function PostingWorkspace() {
   const form = useRef<HTMLFormElement>(null);
   const [editorVersion, setEditorVersion] = useState(0);
-  const [view, setView] = useState<View>("quick");
   const [draft, setDraft] = useState<Draft>(emptyDraft);
   const [issues, setIssues] = useState<Issues>({});
   const [comparisonOpen, setComparisonOpen] = useState(false);
-  const [step, setStep] = useState<1 | 2>(1);
   const [judging, setJudging] = useState(false);
   const inFlight = useRef(false);
   const [retryAt, setRetryAt] = useState(0);
@@ -300,7 +253,6 @@ export function PostingWorkspace() {
     pending.cancel();
   }
 
-  const selectedView = views.find((option) => option.id === view) ?? views[0];
   const conditionTitle = conditions.find((option) => option.id === draft.condition)?.title;
   const example = examples.find((item) => item.id === scenario?.exampleId);
   const currentExample = examples.find((example) =>
@@ -310,21 +262,6 @@ export function PostingWorkspace() {
     item.exampleId === currentExample?.id && item.condition === draft.condition
   );
   const sample = postingSamples.find((item) => item.posting === draft.posting);
-  const guided = view === "guided";
-  const firstStep = guided && step === 1;
-
-  function changeView(next: View) {
-    dropPending();
-    if (next === "guided") setStep(1);
-    setView(next);
-    setJudged(null);
-    setResultCache(new Map());
-    setResultIssue(undefined);
-    setScenario(null);
-    setIssues({});
-    if (draft.comparison.trim()) setComparisonOpen(true);
-  }
-
   function updateText(field: TextField, value: string) {
     dropPending();
     setDraft((current) => ({ ...current, [field]: value }));
@@ -352,34 +289,14 @@ export function PostingWorkspace() {
     return true;
   }
 
-  function moveToStep(next: 1 | 2) {
-    // 단계를 옮기면 보고 있는 화면이 바뀐다. 기다리던 판정이 늦게 와서 화면을 바꾸지 않게 버린다.
-    dropPending();
-    if (next === 2 && reviewPendingImage()) return;
-    if (next === 2 && !draft.posting.trim()) {
-      setIssues({ posting: "기준 공고를 붙여넣어 주세요" });
-      setStep(1);
-      focusAfterRender("posting");
-      return;
-    }
-    setStep(next);
-    setIssues({});
-    focusAfterRender(next === 1 ? "posting" : "condition-title");
-  }
-
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (firstStep) {
-      moveToStep(2);
-      return;
-    }
     if (reviewPendingImage()) return;
     const posting = draft.posting.trim() ? undefined : "기준 공고를 붙여넣어 주세요";
     const condition = draft.condition ? undefined : "확인할 조건을 하나 선택해 주세요";
 
     if (posting || condition) {
-      setIssues({ posting, condition: guided && posting ? undefined : condition });
-      if (guided && posting) setStep(1);
+      setIssues({ posting, condition });
       focusAfterRender(posting ? "posting" : "condition-entry");
       return;
     }
@@ -465,7 +382,7 @@ export function PostingWorkspace() {
     setJudged(null);
     setResultCache(new Map());
     setResultIssue(undefined);
-    focusAfterRender(guided && step === 2 ? "condition-title" : "posting");
+    focusAfterRender("posting");
   }
 
   const result = scenario ?? judged?.verdict;
@@ -485,7 +402,7 @@ export function PostingWorkspace() {
   }
 
   return (
-    <div className="app-shell" data-view={view}>
+    <div className="app-shell">
       <header className="site-header">
         <div className="page-width header-content">
           <div className="wordmark">
@@ -515,22 +432,20 @@ export function PostingWorkspace() {
             {showingResult && <p className="posting-caption">{postingTitle}</p>}
             <h1 id={scenario ? "demo-title" : judged ? "result-title" : undefined}
               tabIndex={showingResult ? -1 : undefined}>
-              {showingResult ? "공고 한눈에" : selectedView.title}
+              {showingResult ? "공고 한눈에" : "채용공고 확인"}
             </h1>
-            {!showingResult && <p>{selectedView.description}</p>}
+            {!showingResult && <p>공고 글을 붙여넣거나 이미지를 첨부하고, 확인할 조건을 하나 골라 주세요</p>}
           </div>
-          {result ? (
+          {result && (
             <ResultConditions selected={result.condition} availableConditions={availableConditions}
               judging={!scenario && judging}
               disabledFor={(condition) => !scenario && (judging ||
                 (Boolean(retryAt) && !resultCache.has(condition + ":" + (judged?.input.companyId ?? ""))))}
               onSelect={selectCondition} />
-          ) : <ViewPicker selected={view} onChange={changeView} />}
+          )}
         </div>
 
         <div className="workspace">
-          {guided && !showingResult && <StepList current={step} onChange={moveToStep} />}
-
           {scenario ? (
             <section className="demo-results" aria-labelledby="demo-title">
               <DemoResults key={scenario.exampleId + scenario.condition} verdict={scenario} />
@@ -550,8 +465,6 @@ export function PostingWorkspace() {
             <PostingEditor
               key={editorVersion}
               draft={draft}
-              hidden={guided && step !== 1}
-              compare={view === "compare"}
               expanded={comparisonOpen}
               canLoadExample={Boolean(currentExample || (sample && !draft.comparison.trim())) || (!draft.posting.trim() && !draft.comparison.trim())}
               onToggle={() => setComparisonOpen(!comparisonOpen)}
@@ -560,21 +473,15 @@ export function PostingWorkspace() {
               onScan={dropPending}
               issue={issues.posting}
             />
-            {(!guided || step === 2) && (
-              <ConditionPicker selected={draft.condition} issue={issues.condition} onChange={(condition) => {
-                dropPending();
-                setDraft((current) => ({ ...current, condition }));
-                setIssues((current) => ({ ...current, condition: undefined, submit: undefined }));
-              }} />
-            )}
+            <ConditionPicker selected={draft.condition} issue={issues.condition} onChange={(condition) => {
+              dropPending();
+              setDraft((current) => ({ ...current, condition }));
+              setIssues((current) => ({ ...current, condition: undefined, submit: undefined }));
+            }} />
             {(retryNotice || issues.submit) && <p className="field-error" role="alert">{retryNotice ?? issues.submit}</p>}
             <div className="form-actions">
-              {guided && step === 2 && (
-                <button type="button" className="secondary-button" onClick={() => moveToStep(1)}>이전 단계</button>
-              )}
-              <button type="submit" className="primary-button" disabled={!firstStep && !draftScenario && (judging || Boolean(retryAt))} aria-busy={judging}>
-                {firstStep ? "조건 선택으로"
-                  : draftScenario ? "예시 판정 보기"
+              <button type="submit" className="primary-button" disabled={!draftScenario && (judging || Boolean(retryAt))} aria-busy={judging}>
+                {draftScenario ? "예시 판정 보기"
                   : judging ? "판정하는 중…" : "판정 보기"}
               </button>
             </div>

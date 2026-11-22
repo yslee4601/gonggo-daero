@@ -75,15 +75,15 @@ function ImageAttachment({ file, label, onRemove, onApply }: {
 
   return (
     <>
-      <div className="scan-attachment">
-        <button type="button" className="scan-thumbnail" aria-label={label + " 이미지 확인"}
+      <div className="scan-file-chip">
+        <button type="button" className="scan-file-thumb" aria-label={label + " 이미지 확인"}
           title="원본 이미지와 읽어낸 글 확인" data-pending-scan={applied ? undefined : true}
           onClick={() => dialog.current?.showModal()}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img ref={thumbnail} alt="" />
           <span className="scan-caption" role="status">{applied ? "추가됨" : busy ? "읽는 중…" : "글 확인"}</span>
         </button>
-        <button type="button" className="scan-remove" aria-label={label + " 첨부 이미지 제거"}
+        <button type="button" className="scan-file-remove" aria-label={label + " 첨부 이미지 제거"}
           onClick={onRemove}>×</button>
       </div>
       <dialog className="clear-dialog scan-dialog" ref={dialog} aria-labelledby={id}>
