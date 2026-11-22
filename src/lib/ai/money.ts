@@ -3,7 +3,7 @@
  * AI가 답한 숫자를 그대로 믿지 않고, 여기서 문장에서 직접 읽은 값과 맞을 때만 쓴다.
  * AI를 부르지 않는 순수 함수만 둔다.
  */
-import type { PayUnit } from "@/engine/pay";
+import { combinedBonusTerms, type PayMark, type PayUnit } from "@/engine/pay";
 
 /** 숫자 하나: '2,250,000'처럼 쉼표로 묶은 것, 또는 '250', '2.5' */
 const NUM = String.raw`\d{1,3}(?:,\d{3})+(?!\d)|\d+(?:\.\d+)?`;
@@ -162,6 +162,110 @@ const FIXED_PAY = new RegExp(
   "i",
 );
 
+/**
+ * 금액에 상여금이 들어 있다고 적은 말: '상여금 포함', '상여 포함', '상여금을 포함', '상여금 600% 포함',
+ * '상여금(연 400%) 포함', '분기 상여금 150만원 포함'. '상여금 별도', '상여금 미포함'은 아니다.
+ * 성과급·퇴직금은 읽지 않는다 (11-22에 두 사람이 정한 것은 상여금까지다).
+ */
+// '상여금' 뒤 '포함' 앞에 올 수 있는 것: 함께 적은 다른 항목('·성과급', ', 식대', ' 및 수당'), '등', 괄호 설명,
+// 비율이나 금액과 그 뒤의 괄호('400%(월 기본급 기준)'), 조사. '별도'·'제외'가 사이에 있으면 걸리지 않는다.
+// 함께 적은 항목 이름에 '별도'·'제외'·'미포함'이 붙어 있으면('성과급별도') 그 항목은 들어 있지 않다는 말이라 받지 않는다.
+const BONUS_INCLUDED =
+  /상여금?(?:\s*(?:[·ㆍ,+/]|및)\s*(?![가-힣]*(?:별도|제외|미포함|불포함))[가-힣]+){0,3}(?:\s*등)?\s*(?:\([^)]*\)\s*)?(?:(?:연\s*)?\d[\d,.]*\s*(?:%|만\s*원|원)\s*(?:\([^)]*\)\s*)?)?(?:[을를이가]\s*)?포함(?!\s*(?:하지\s*(?:않|아니)|하지는\s*않|되(?:어\s*있)?지\s*(?:않|아니)|하지\s*못|안\s*(?:됨|되|함|한)|아님))/g;
+/**
+ * 매월 정기로 준다고 적은 상여금. 최저임금 비교에 넣는 돈이라 견주는 금액에서 빼지 않는다.
+ * 따로 쓰인 '월'만 받는다. '격월 상여금', '12월 상여금'의 '월'은 매월이 아니다.
+ */
+const MONTHLY_BEFORE_BONUS = /(?:매월|매달|(?<![가-힣\d])월)\s*(?:정기\s*)?(?:지급(?:하는|되는)?\s*)?(?:정기\s*)?$/;
+const MONTHLY_IN_BONUS = /^상여금?\s*\(\s*(?:매월|매달)\s*(?:정기\s*)?(?:지급)?\s*\)/;
+/**
+ * 상여금의 비율·금액·주기가 적혀 있는가.
+ * 뒤에 적은 것('상여금 600%', '상여금(연 400%)', '상여금 연 400만원')과 앞에 적은 것('분기 상여금', '명절 상여',
+ * '6월·12월 상여금', '연 400% 상여금', '600%의 상여금', '연 400만원 상여금')을 모두 본다.
+ */
+const BONUS_TERMS =
+  /상여금?\s*\(?\s*(?:연|분기|반기|격월|\d)|(?:분기|반기|격월|명절|설|추석|연\s*\d+\s*회|\d+\s*월|\d[\d,.]*\s*(?:%|만\s*원|원))\s*(?:의\s*)?상여/;
+
+/** '포함' 바로 뒤에 오면 조건을 다는 말 ('상여금 포함 시 3,500만원', '상여금을 포함하면', '포함할 경우') */
+// 따로 쓴 '시'만 받는다. '시간외수당', '시급'의 '시'는 조건이 아니다 ('상여금 포함 시간외수당 별도').
+const IF_NOUN = String.raw`(?:시|경우|때)(?:에는|에도|에만|에라도|에|엔|라면|라도|만|도|는)?(?![가-힣])`;
+const BONUS_IF = new RegExp(String.raw`^\s*(?:(?:하|되)면|(?:한|된|했|됐)다면|(?:하였|되었|했|됐)으면|(?:할|한|하는|될|된|되는|했을|됐을|하였을|되었을)?\s*${IF_NOUN})`);
+
+/** 바로 뒤의 급여 금액을 꾸미는 표현 ('상여금을 포함한 세전 연봉', '상여금 포함하여 총 3,400만원'). */
+const INCLUDED_AMOUNT_PREFIX = /^\s*(?:(?:한|된|하는|되는|하여서?|해서?|되어서?|돼서?)\s*)?(?:(?:세전|세후|총액?|연봉|월급|시급|일급|연|월)\s*[:：]?\s*)*(?=\d)/;
+
+/**
+ * 문장이 금액에 상여금이 들어 있다고 적었는지 (11-22 두 사람이 정함).
+ * - "방식모름": 들어 있다고만 적고 액수와 지급 주기를 적지 않았다 ('연봉 3,000만 원(상여금 포함)').
+ * - "방식적힘": 비율·금액·주기가 적혀 있다 ('상여금 600% 포함', '분기 상여금 150만원 포함'). 상여금을 뺀 금액은 계산하지 않는다.
+ * - "매월": 매월 준다고 적힌 상여금이다. 최저임금 비교에 넣는 돈이라 전과 같이 견준다 (이유에만 그렇게 적는다).
+ * - undefined: 그런 말이 없다. 들어 있지 않다는 말('상여금이 포함되지 않습니다', '상여금 포함 아님')도 여기에 든다.
+ * payAmount는 최저임금과 견주는 급여 금액이 문장에 적힌 자리다. 그 금액은 상여금 액수가 아니다
+ * ('연봉 3,000만원 상여금 포함'의 3,000만원을 상여금 액수로 읽으면 '액수가 적혀 있다'는 틀린 이유가 붙는다).
+ */
+export function bonusIncludedIn(
+  text: string,
+  payAmount?: { start: number; end: number },
+): "방식모름" | "방식적힘" | "매월" | undefined {
+  if (!text.includes("상여")) return undefined;
+  const amounts = amountSpansIn(text);
+  let sourceOffset = 0;
+  if (payAmount) {
+    // 새 급여·기간과 함께 적힌 다음 금액에서 구간을 나눈다. '상여금 포함 시 월 260만원'은 하나의 조건이다.
+    let start = 0, end = text.length;
+    for (let i = 1; i < amounts.length; i++) {
+      const next = amounts[i], previous = amounts[i - 1];
+      const gap = text.slice(previous.end, next.start);
+      const boundary = /(?:[,，;；)\n]|이후|수습\s*(?:종료\s*)?후)\s*(?:(?:이후|이전|수습\s*후)\s*)?(?:(?:연봉|월급|시급|일급|월)\s*)?$/.exec(gap);
+      if (!boundary || /^\s*(?:의\s*)?상여/.test(text.slice(next.end))) continue;
+      const at = previous.end + boundary.index;
+      if (next.start <= payAmount.start) start = at;
+      else { end = at; break; }
+    }
+    text = text.slice(start, end);
+    sourceOffset = start;
+    payAmount = { start: payAmount.start - start, end: payAmount.end - start };
+  }
+  const withoutPay = payAmount
+    ? text.slice(0, payAmount.start) + " ".repeat(payAmount.end - payAmount.start) + text.slice(payAmount.end)
+    : text;
+  const terms: PayMark["includesBonus"][] = [];
+  for (const included of text.matchAll(BONUS_INCLUDED)) {
+    const end = included.index + included[0].length;
+    const after = text.slice(end);
+    if (BONUS_IF.test(after) && (payAmount === undefined || payAmount.start < included.index)) continue;
+    // '월 250만원 (상여금 포함 연봉 3,400만원)'의 설명은 연봉에 붙는다. 비율과 지급 횟수는 급여 금액이 아니다.
+    const prefix = INCLUDED_AMOUNT_PREFIX.exec(after);
+    if (payAmount && prefix) {
+      const target = end + prefix[0].length;
+      if (target !== payAmount.start && amounts.some((span) => span.start === sourceOffset + target)) continue;
+    }
+    const before = text.slice(0, included.index);
+    // 주기나 비율은 이번 '상여금 … 포함'에 적힌 것만 본다. 앞의 다른 상여금 설명을 이어받지 않는다.
+    const previousBonus = before.lastIndexOf("상여");
+    const local = withoutPay.slice(previousBonus < 0 ? 0 : previousBonus + "상여".length, end);
+    const monthlyAfter = /^\s*[,·;:(（-]?\s*(?:매월|매달)\s*(?:정기\s*)?지급(?!\s*(?:하지|되지|안|없|아님|제외))/.test(after);
+    if (MONTHLY_BEFORE_BONUS.test(before) || MONTHLY_IN_BONUS.test(included[0]) || monthlyAfter) terms.push("매월");
+    else terms.push(BONUS_TERMS.test(local) ? "방식적힘" : "방식모름");
+  }
+  return combinedBonusTerms(terms);
+}
+
+/** 같은 급여란에 기본급과 별도의 매월 상여액을 나란히 명시했는지 확인한다. */
+export function separateMonthlyBonus(text: string, selected: number): "기본급" | "상여금" | undefined {
+  if (!text.includes("기본급") || !text.includes("상여")) return undefined;
+  const spans = amountSpansIn(text);
+  for (let i = 1; i < spans.length; i++) {
+    const base = spans[i - 1], bonus = spans[i];
+    if (selected !== base.start && selected !== bonus.start) continue;
+    if (!/(?:월\s*기본급|기본급\s*월)\s*[:：]?\s*$/.test(text.slice(0, base.start))) continue;
+    if (!/^\s*(?:[,，+＋·]|및|와|과)?\s*(?:매월|매달)\s*(?:정기\s*)?상여금?\s*[:：]?\s*$/.test(text.slice(base.end, bonus.start))) continue;
+    if (/^\s*(?:미지급|미포함|포함|제외|지급\s*(?:안|하지|없))/.test(text.slice(bonus.end))) continue;
+    return selected === base.start ? "기본급" : "상여금";
+  }
+  return undefined;
+}
+
 /** 문장이 급여에 고정 연장수당 같은 수당이 들어 있다고 적었는지 */
 export function statesFixedPay(text: string): boolean {
   return FIXED_PAY.test(text);
@@ -257,7 +361,11 @@ function stretchBefore(text: string, spans: readonly AmountSpan[], index: number
     const previousEnd = spans[index - 1].end;
     const between = text.slice(previousEnd, spans[index].start);
     const weekdays = WEEKDAYS_AFTER.exec(between);
-    if (weekdays) {
+    const bonusNote = /^\s*\((?:[^()]|\([^()]*\))*\)\s*[,，;；]/.exec(between);
+    if (bonusNote?.[0].includes("상여")) {
+      // 앞 금액의 지급 주기('매월 상여금 포함')는 다음 금액의 급여 단위가 아니다.
+      from = previousEnd + bonusNote[0].length;
+    } else if (weekdays) {
       // 다음 금액이 괄호 안에 있으면 요일만 건너뛰고 그 뒤의 '토요일 일급' 같은 단위는 남긴다.
       const close = between.indexOf(")");
       from = previousEnd + (close === -1 ? weekdays[0].length : close + 1);
