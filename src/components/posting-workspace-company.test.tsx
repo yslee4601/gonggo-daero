@@ -1,0 +1,107 @@
+// @vitest-environment happy-dom
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import * as api from "@/lib/judge-api";
+import { PostingWorkspace } from "./posting-workspace";
+
+const candidate = { id: "pha", name: "피에이치에이" };
+const sampleTitle = "피에이치에이 · 레이더 S/W개발";
+let root: Root;
+let host: HTMLDivElement;
+
+function mockJudgement(input: api.JudgeDraft): Promise<api.JudgeOutcome> {
+  return Promise.resolve({
+    ok: true,
+    verdict: {
+      condition: input.condition, code: "NO_EVIDENCE", reason: "근무지 확인 필요",
+      evidence: [], questions: [], aiWritten: [],
+    },
+    notes: {
+      masked: { name: 0, phone: 0, email: 0 }, discarded: 0, aiFailed: false, tooLong: false,
+      company: input.companyId === candidate.id
+        ? { status: "matched", ...candidate, by: "chosen" }
+        : { status: "candidates", candidates: [candidate] },
+    },
+  });
+}
+
+async function click(label: string) {
+  const button = Array.from(host.querySelectorAll<HTMLElement>("button, summary"))
+    .find((element) => element.textContent?.trim() === label);
+  if (!button) throw new Error(`화면에 '${label}' 단추가 없습니다.`);
+  await act(async () => { button.click(); });
+}
+
+async function selectSample(label: string) {
+  await click("예시 공고");
+  await click(label);
+}
+
+describe("입력 화면으로 돌아온 뒤 회사 선택", () => {
+  beforeEach(async () => {
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    vi.spyOn(api, "requestJudgement").mockImplementation(mockJudgement);
+    host = document.createElement("div");
+    document.body.append(host);
+    root = createRoot(host);
+    await act(() => root.render(<PostingWorkspace />));
+    await click("내 공고 입력");
+    await selectSample(sampleTitle);
+    await click("판정 보기");
+    await click(candidate.name);
+    expect(host.textContent).toContain("회사 다시 고르기");
+  });
+
+  afterEach(async () => {
+    await act(() => root.unmount());
+    host.remove();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it("같은 공고를 다시 제출할 때 선택한 회사로 판정한다", async () => {
+    await click("입력 화면으로");
+    await click("판정 보기");
+    expect(api.requestJudgement).toHaveBeenLastCalledWith(expect.objectContaining({ companyId: candidate.id }));
+    expect(host.textContent).toContain("회사 다시 고르기");
+  });
+
+  it("같은 예시를 다시 불러와도 회사 선택을 유지한다", async () => {
+    await click("입력 화면으로");
+    await selectSample(sampleTitle);
+    await click("판정 보기");
+    expect(vi.mocked(api.requestJudgement).mock.lastCall![0].companyId).toBe(candidate.id);
+  });
+
+  it.each(["posting", "comparison-posting"])("%s의 내용을 바꾸면 회사를 다시 확인한다", async (id) => {
+    await click("입력 화면으로");
+    if (id === "comparison-posting") await click("다른 사이트의 같은 공고 추가");
+    const field = host.querySelector<HTMLTextAreaElement>(`#${id}`)!;
+    // 브라우저에서 사용자가 입력하듯 DOM 값을 바꾼 뒤 input 이벤트를 보낸다.
+    const setValue = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!;
+    await act(() => {
+      setValue.call(field, "수정한 공고 본문");
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await click("판정 보기");
+    const input = vi.mocked(api.requestJudgement).mock.lastCall![0];
+    expect(input[id === "posting" ? "posting" : "comparison"]).toBe("수정한 공고 본문");
+    expect(input.companyId).toBeUndefined();
+  });
+
+  it("다른 예시를 불러오면 앞 공고의 회사를 보내지 않는다", async () => {
+    await click("입력 화면으로");
+    await selectSample("태준제약 · 임상팀");
+    await click("판정 보기");
+    expect(vi.mocked(api.requestJudgement).mock.lastCall![0].companyId).toBeUndefined();
+  });
+
+  it("회사 다시 고르기로 선택을 풀면 재제출에서도 선택 전 상태를 유지한다", async () => {
+    await click("회사 다시 고르기");
+    await click("입력 화면으로");
+    await click("판정 보기");
+    expect(vi.mocked(api.requestJudgement).mock.lastCall![0].companyId).toBeUndefined();
+    expect(host.textContent).toContain("어느 회사의 채용공고인가요?");
+  });
+});
