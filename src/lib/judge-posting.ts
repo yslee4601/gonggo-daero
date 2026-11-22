@@ -263,6 +263,8 @@ function isSectionLabel(name: string): boolean {
 
 /** 표의 머리 칸 가운데 고용형태 열을 알리는 이름 ('고용형태', '채용형태', '근무형태', '채용구분'). 띄어쓰기를 뺀 글자로 견준다. */
 const FORM_COLUMN = /형태$|^(?:채용|고용)구분$/;
+/** 줄 자체에서 전체 직무에 적용되는 고용형태라고 명시한 단일 항목. */
+const COMMON_FORM = /^(?:\[(?:공통|공통사항)\]\s*)?(?:모든|전체|전)\s*(?:모집\s*(?:단위|분야)|직무|직종|부문)(?:의|에)?\s*(?:공통(?:으로)?\s*)?(?:고용|채용|근로|근무)\s*형태(?:\s*[:：]|는|가)/;
 
 /**
  * 공고 글에서 대괄호 표제와 표의 행으로 나눈 모집단위를 읽는다. 돌려주는 함수는 문장(quote)이 적힌 모집단위들을 준다(없으면 빈 목록).
@@ -364,8 +366,9 @@ function bracketUnitLookup(
         // 표 안의 행인데 모집분야 칸이 비었거나(위 칸과 합친 행) 칸 수가 머리 줄과 다르면(맨 앞의 빈 칸이 지워진 행)
         // 그 행만의 자리로 센다. 모집단위 밖의 표기로 세면 '이 행의 형태가 모든 모집단위와 어긋난다'는 틀린 ②가 난다
         // (#33 여섯 번째 검토). 게시본과 줄 번호를 함께 써서 다른 게시본의 익명 행과 합치지 않는다.
-        const labels = values.map((value) => value.replace(/\s/g, "")).filter(Boolean);
-        if (labels.length && labels.every((label) => /^(?:계|합계|소계|총계)$/.test(label))) {
+        // 칸을 합친 웹 표를 복사하면 빈 칸이 빠진다. 열 위치가 모호할 때는 첫 칸의 명시적인 합계 표지를 본다.
+        const labels = (values.length ? values : cells.slice(0, 1)).filter(Boolean);
+        if (labels.length && labels.every((value) => /^(?:계|합계|소계|총계)$/.test(value.replace(/\s/g, "")))) {
           return { line, unit: "", role: "", cells };
         }
         const unit = values.some((value) => value !== "")
@@ -454,7 +457,12 @@ function bracketUnitLookup(
     }
     return units;
   }
-  const keysOf = (quote: string) => [...new Set(linesQuoting(rows, quote).map(keyOf).filter(Boolean))].sort();
+  const keysOf = (quote: string) => {
+    const matching = linesQuoting(rows, quote);
+    if (valueColumn === FORM_COLUMN && matching.some(({ line }) =>
+      COMMON_FORM.test(line) && !/[,，;；]|다만|제외|예외/.test(line))) return [];
+    return [...new Set(matching.map(keyOf).filter(Boolean))].sort();
+  };
   function unitsFor(rawQuote: string): string[] {
     // AI가 옮긴 글의 띄어쓰기가 원문과 달라도 같은 줄을 찾는다 (줄은 띄어쓰기를 하나로 줄여 둔다).
     // AI가 여러 줄을 한 인용으로 옮기기도 한다('모집분야: 영업' 줄과 '고용형태: 정규직' 줄). 줄마다 찾는다.

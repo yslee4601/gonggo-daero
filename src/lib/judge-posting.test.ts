@@ -3851,8 +3851,21 @@ describe("공고 판정 — '무기계약직'과 '계약직'·'인턴'이 따로
 
   it.each(["계", "합 계", "소계", "총계"])("표의 인원 합계 행 %s는 고용형태를 밝히지 않은 자리가 아니다", async (total) => {
     const title = "정규직 채용";
-    const lines = [title, "모집분야 | 고용형태 | 인원", "시설관리 | 무기계약직 | 2명", total + " | | 2명"];
-    const verdict = await judgeForms(lines, [form("제목", title, "정규직"), form("고용형태", "무기계약직", "무기계약직")]);
+    const marks = [form("제목", title, "정규직"), form("고용형태", "무기계약직", "무기계약직")];
+    for (const row of [total + " | | 2명", total + "\t2명"]) {
+      const lines = [title, "모집분야\t고용형태\t인원", "시설관리\t무기계약직\t2명", row];
+      const verdict = await judgeForms(lines, marks);
+      expect(verdict.code).toBe("CONFIRMED");
+      expect(verdict.headline).toBe("무기계약직");
+    }
+  });
+
+  it.each([false, true])("원문이 모든 모집단위의 형태로 명시하면 마지막 직무에만 적용하지 않는다 (부분 인용 %s)", async (partial) => {
+    const title = "정규직 직원 채용";
+    const regular = "고용형태: 정규직";
+    const common = "모든 모집단위 고용형태: 무기계약직";
+    const verdict = await judgeForms([title, "[모집분야] 시설", regular, "[모집분야] 연구", regular, "[공통사항]", common],
+      [form("제목", title, "정규직"), form("고용형태", regular, "정규직"), form("고용형태", partial ? "무기계약직" : common, "무기계약직")]);
     expect(verdict.code).toBe("CONFIRMED");
     expect(verdict.headline).toBe("무기계약직");
   });
@@ -4009,6 +4022,17 @@ describe("공고 판정 — 보수: 상여금이 들어 있다고 적힌 금액 
     expect(verdict.code).toBe("NOT_COMPARABLE");
     expect(verdict.questions.join(" ")).toContain("상여금");
     expect(verdict.evidence.map((e) => e.text)).toContain(line);
+  });
+
+  it.each([
+    ["연봉  3,000만원(상여금 포함)", "NOT_COMPARABLE"],
+    ["연봉  3,000만원(매월 상여금 포함)", "CONFIRMED"],
+    ["연봉  3,000만원(매월 상여금 포함, 명절 상여금 포함)", "NOT_COMPARABLE"],
+  ])("금액만 옮겨도 같은 급여 원문에서 포함된 상여금과 근거를 확인한다 (%s)", async (line, code) => {
+    const verdict = (await judgePosting({ posting: [line, HOURS].join("\n"), condition: "pay", asOf: AS_OF },
+      { ask: fakeAsk([pay("급여", "연봉  3,000만원", "연봉", 30_000_000), pay("근무시간", HOURS, "", 0, 40)]) })).verdict;
+    expect(verdict.code).toBe(code);
+    expect(verdict.evidence.map((item) => item.text)).toContain(line);
   });
 
   it.each([
