@@ -16,7 +16,7 @@ import {
 import type { Condition } from "@/types";
 import { conditions, demoScenarios, examples } from "./posting-options";
 
-type Draft = { posting: string; comparison: string; condition: Condition | null };
+type Draft = Omit<JudgeDraft, "condition"> & { condition: Condition | null };
 type TextField = "posting" | "comparison";
 type Issues = { posting?: string; condition?: string; submit?: string };
 type Example = (typeof examples)[number];
@@ -266,7 +266,11 @@ export function PostingWorkspace({ imageInput = true }: { imageInput?: boolean }
   function updateText(field: TextField, value: string, append = false) {
     dropPending();
     if (append || !value.trim()) setImageSources((sources) => ({ ...sources, [field]: append }));
-    setDraft((current) => ({ ...current, [field]: append && current[field].trim() ? current[field] + "\n\n" + value : value }));
+    setDraft((current) => ({
+      ...current,
+      [field]: append && current[field].trim() ? current[field] + "\n\n" + value : value,
+      companyId: undefined,
+    }));
     setIssues((current) => ({
       ...current,
       submit: undefined,
@@ -278,7 +282,11 @@ export function PostingWorkspace({ imageInput = true }: { imageInput?: boolean }
     dropPending();
     setImageSources({});
     setEditorVersion((version) => version + 1);
-    setDraft({ posting: example.posting, comparison: example.comparison ?? "", condition: example.condition });
+    const comparison = example.comparison ?? "";
+    setDraft((current) => ({
+      posting: example.posting, comparison, condition: example.condition,
+      companyId: current.posting === example.posting && current.comparison === comparison ? current.companyId : undefined,
+    }));
     setComparisonOpen(Boolean(example.comparison));
     setIssues({});
     focusAfterRender("posting");
@@ -313,7 +321,7 @@ export function PostingWorkspace({ imageInput = true }: { imageInput?: boolean }
 
   function showResult(next: Judged) {
     setJudged(next);
-    setDraft((current) => ({ ...current, condition: next.input.condition }));
+    setDraft(next.input);
     setResultIssue(undefined);
     focusAfterRender("result-title");
   }
@@ -379,7 +387,7 @@ export function PostingWorkspace({ imageInput = true }: { imageInput?: boolean }
   }
 
   function returnToForm() {
-    // 회사를 골라 다시 받던 판정이 늦게 와서 결과 화면을 다시 띄우지 않게 버린다. 고른 회사도 잊는다.
+    // 진행 중인 요청만 취소한다. 입력에는 마지막으로 표시한 판정의 회사 선택이 남는다.
     dropPending();
     setScenario(null);
     setJudged(null);

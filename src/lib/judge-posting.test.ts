@@ -1922,6 +1922,52 @@ describe("공고 판정 — AI가 근무지 줄의 앞부분만 옮긴 경우 (�
   const judgeWith = async (lines: string[], candidates: unknown[], facts: CompanyFact[] = []) =>
     (await judgePosting({ posting: lines.join("\n"), condition: "location", facts, asOf: AS_OF }, { ask: fakeAsk(candidates) })).verdict;
 
+  it("같은 줄의 교육 장소를 별개 근무지 인용에 붙이지 않는다", async () => {
+    const quote = "근무지: 서울 강남구 지점 및 본사";
+    const verdict = await judgeWith([`${quote}. 교육은 서울 강남구 본사에서 진행합니다.`], [
+      { ...place("근무지", quote, "서울", "강남구"), vague: "본사" },
+    ]);
+    expect(verdict.code).toBe("NO_EVIDENCE");
+    expect(verdict.headline).toBe("근무지를 확인해야 해요");
+  });
+
+  it.each([
+    ["근무지: 서울 강남구 본사", true],
+    ["근무지: 서울 강남구 본사(주 2회 또는 3회 출근)", true],
+    ["근무지: 서울 강남구 지점 또는 본사", false],
+    ["근무지: 서울 강남구 지점 / 본사", false],
+  ] as const)("한 줄의 지역과 본사가 별도 인용이어도 원문의 근무지를 따른다 (%s)", async (line, combined) => {
+    const verdict = await judgeWith([line], [
+      place("근무지", "서울 강남구", "서울", "강남구"),
+      { ...place("근무지", "본사", ""), vague: "본사" },
+    ]);
+    expect(verdict.code).toBe("NO_EVIDENCE");
+    expect(verdict.headline?.includes("서울 강남구 본사")).toBe(combined);
+    expect(verdict.evidence.map(({ text }) => text)).toEqual(["서울 강남구", "본사"]);
+  });
+
+  it.each([
+    ["근무지: 서울 강남구 / 상세 근무지: 서울특별시 강남구 본사", true],
+    ["근무지: 서울 강남구 / 상세 근무지: 서울특별시 강남구 본사 / 근무시간: 9시", true],
+    ["근무지: 서울 강남구 / 상세 근무지: 서울특별시 강남구 본사 / 근무시간: 9시 또는 10시", true],
+    ["근무지: 서울 강남구 / 상세 근무지: 서울특별시 강남구 본사 / 부산 지점", false],
+    ["근무지: 서울 강남구 / 상세 근무지: 서울특별시 강남구 본사 / 근무시간: 9시 / 대체 근무지: 부산", false],
+    ["근무지: 서울 강남구\n상세 근무지: 서울특별시 강남구 본사", false],
+    ["근무지: 서울 강남구 지점 / 상세 근무지: 서울특별시 강남구 본사", false],
+    ["근무지: 서울 강남구 / 상세 근무지: 서울특별시 강남구 본사 또는 지점", false],
+  ] as const)("지역과 상세 근무지를 따로 인용해도 원문에서 같은 본사인지 확인한다 (%s)", async (line, combined) => {
+    const first = line.split(/ \/ |\n/)[0];
+    const detail = "상세 근무지: 서울특별시 강남구 본사";
+    const verdict = await judgeWith(["가상기업 직원 채용", line], [
+      place("근무지", first, "서울", "강남구"),
+      { ...place("근무지", detail, "서울특별시", "강남구"), vague: "본사" },
+    ]);
+    expect(verdict.code).toBe("NO_EVIDENCE");
+    expect(verdict.headline?.includes("서울 강남구 본사")).toBe(combined);
+    expect(verdict.questions[0].includes("공고에 적힌 본사는 서울 강남구에 있나요?")).toBe(combined);
+    expect([...new Set(verdict.evidence.map((item) => item.text))]).toEqual([first, detail]);
+  });
+
   it("제목 [대구], 근무지 줄 '서울, 부산, 대구'에서 AI가 '서울, 부산'까지만 옮겨도 ②를 내지 않는다", async () => {
     const head = "[대구] 영업관리 채용";
     const verdict = await judgeWith(

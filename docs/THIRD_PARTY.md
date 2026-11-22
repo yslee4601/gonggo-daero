@@ -32,7 +32,7 @@
 | TypeScript (`typescript`) | 5.9.3 | Apache-2.0 | https://github.com/microsoft/TypeScript | 개발 도구 (타입 검사) | 2026-11-20 |
 | parse5 | 8.1.1 | MIT | https://github.com/inikulin/parse5 | 평가용 공고 HTML에서 칸과 글자 읽기 | 2026-11-22 |
 | Vitest (`vitest`) | 5.1.1 | MIT | https://github.com/vitest-dev/vitest | 개발 도구 (테스트) | 2026-11-20 |
-| Happy DOM (`happy-dom`) | 21.0.4 | MIT | https://github.com/capricorn86/happy-dom | 개발 도구 (공고 입력 화면 테스트) | 2026-11-23 |
+| Happy DOM (`happy-dom`) | 21.0.4 | MIT | https://github.com/capricorn86/happy-dom | 개발 도구 (공고 이미지 첨부와 회사 선택 후 재제출 테스트) | 2026-11-23 |
 | ESLint (`eslint`) | 9.39.5 | MIT | https://github.com/eslint/eslint | 개발 도구 (코드 검사) | 2026-11-20 |
 | eslint-config-next | 16.4.6 | MIT | https://github.com/vercel/next.js/tree/canary/packages/eslint-config-next | 개발 도구 (코드 검사 규칙) | 2026-11-20 |
 | 타입 정의 (`@types/node`, `@types/react`, `@types/react-dom`) | 24.19.2 / 19.3.0 / 19.3.0 | MIT | https://github.com/DefinitelyTyped/DefinitelyTyped | 개발 도구 (타입 정의) | 2026-11-20 |
