@@ -4007,6 +4007,128 @@ describe("공고 판정 — 신입 조건의 모집단위 (11-22에 정함. 기�
     expect(verdict.code).toBe("CONFLICT");
   });
 
+  it.each([[["연구"]], [["연구", "물류"]]])("경력 요건을 밝히지 않은 자리가 있으면 공통 제목과의 충돌을 단정하지 않는다 (%j)", async (roles) => {
+    const title = "2026년 신입사원 공개채용";
+    const requirement = "지원자격: 경력 3년 이상";
+    const verdict = await judgeEntryOf(
+      [title, "모집분야: 영업", "지원자격: 학력 무관", ...roles.flatMap((role) => [`모집분야: ${role}`, requirement])],
+      [entry("제목", title, "신입가능"), entry("지원자격", requirement, "경력만")],
+    );
+    expect(verdict.code).toBe("NO_EVIDENCE");
+    expect(verdict.reason).toContain("경력 요건이 적혀 있지 않은 모집단위");
+    expect(verdict.questions).toEqual([UNITS_QUESTION]);
+  });
+
+  it.each(["채용 프로세스", "사업 소개", "이런 분과 일하고 싶어요"])("안내 표제 [%s]만으로 경력 표기가 빈 모집단위를 만들지 않는다", async (section) => {
+    const title = "신입사원 공개채용";
+    const require = "지원자격: 경력 3년 이상";
+    const verdict = await judgeEntryOf(
+      [title, "[연구개발]", require, `[${section}]`, "서류전형 후 면접 진행"],
+      [entry("제목", title, "신입가능"), entry("지원자격", require, "경력만")],
+    );
+    expect(verdict.code).toBe("CONFLICT");
+  });
+
+  it.each([
+    [["[모집분야] 영업", "지원자격: 학력 무관", "[모집분야] 연구", "지원자격: 경력 3년 이상"]],
+    [["모집분야 | 지원자격", "영업 | 학력 무관", "연구 | 경력 3년 이상"]],
+    [["[영업]", "지원자격: 학력 무관", "[연구]", "지원자격: 경력 3년 이상"]],
+    [["[영업]", "담당업무: 국내 영업", "[연구]", "지원자격: 경력 3년 이상"]],
+    [["[영업]", "■ 지원자격: 학력 무관", "[연구]", "■ 지원자격: 경력 3년 이상"]],
+    [["[영업]", "자격 요건", "학력 무관", "[연구]", "자격 요건", "경력 3년 이상"]],
+    [["[영업]", "지원자격 | 학력 무관", "[연구]", "지원자격 | 경력 3년 이상"]],
+    [["[영업]", "| 지원자격 | 학력 무관 |", "[연구]", "| 지원자격 | 경력 3년 이상 |"]],
+    [["[영업]", "지원자격\t학력 무관", "[연구]", "지원자격\t경력 3년 이상"]],
+    [["[영업]", "1) 【지원자격】 학력 무관", "[연구]", "1) 【지원자격】 경력 3년 이상"]],
+  ])("자리나 자격 칸을 명시한 모집단위는 경력 표기가 없어도 센다 (%j)", async (rows) => {
+    const title = "신입사원 공개채용";
+    const verdict = await judgeEntryOf([title, ...rows], [
+      entry("제목", title, "신입가능"), entry("지원자격", "경력 3년 이상", "경력만"),
+    ]);
+    expect(verdict.code).toBe("NO_EVIDENCE");
+  });
+
+  it.each(["[공통]", "[공통사항]", "■ 【공통사항】"])("전체 지원자격 %s와 제목이 어긋나면 모집단위가 여럿이어도 ②다", async (heading) => {
+    const title = "신입사원 공개채용";
+    const require = "지원자격: 관련 경력 3년 이상";
+    const verdict = await judgeEntryOf(
+      [title, "모집분야: 영업", "담당업무: 국내 영업", "모집분야: 연구", "담당업무: 연구 개발", heading, require],
+      [entry("제목", title, "신입가능"), entry("지원자격", require, "경력만")],
+    );
+    expect(verdict.code).toBe("CONFLICT");
+    expect(verdict.evidence.map((item) => item.text)).toEqual([title, require]);
+  });
+
+  it.each([
+    "지원자격\t관련 경력 3년 이상", "지원자격(필수): 관련 경력 3년 이상", "전체 직무: 관련 경력 3년 이상",
+    "지원자격: 관련 경력 3년 이상인 분", "지원자격: 경력 3년 이상자", "지원자격: 3년 이상 경력자",
+    "지원자격: 경력 3년 이상 지원 가능", "지원자격: 경력이 3년 이상이신 분",
+    "지원자격: 관련 경력 3~5년", "지원자격: 관련 경력 3～5년", "지원자격: 3년 이상의 경력을 가진 분",
+    "지원자격: 경력 3년 이상 소지자", "지원자격: 관련 경력 3년 이상을 지닌 분",
+  ])("전체 자격을 칸으로 적은 공고에서도 공통 경력을 읽는다 (%s)", async (requirement) => {
+    const title = "신입사원 공개채용";
+    const verdict = await judgeEntryOf(
+      [title, "모집분야: 영업", "모집분야: 연구", "[공통사항]", requirement],
+      [entry("제목", title, "신입가능"), entry("지원자격", requirement.split(/[:：\t]/).at(-1)!.trim(), "경력만")],
+    );
+    expect(verdict.code).toBe("CONFLICT");
+  });
+
+  it("공통 자격과 한 직무의 명시적인 요건이 어긋나면 해당 문장으로 ②다", async () => {
+    const allow = "지원자격: 신입 지원 가능";
+    const require = "지원자격: 경력 3년 이상";
+    const verdict = await judgeEntryOf(
+      ["직원 채용", "모집분야: 영업", allow, "모집분야: 연구", "담당업무: 연구 개발", "[공통사항]", "[지원자격]", require],
+      [entry("지원자격", allow, "신입가능"), entry("지원자격", require, "경력만")],
+    );
+    expect(verdict.code).toBe("CONFLICT");
+    expect(verdict.evidence.map((item) => item.text)).toEqual([allow, require]);
+  });
+
+  it.each(["※ 연구직은 관련 경력 3년 이상", "연구직: 관련 경력 3년 이상", "지원자격: 연구직은 관련 경력 3년 이상", "지원자격: 관련 경력 3년 이상 (연구직만)"])("공통사항 안에서도 한 직무에만 붙인 요건은 전체에 적용하지 않는다 (%s)", async (require) => {
+    const title = "신입사원 공개채용";
+    const verdict = await judgeEntryOf(
+      [title, "모집분야: 영업", "담당업무: 국내 영업", "모집분야: 연구", "담당업무: 연구 개발", "[공통사항]", "지원자격: 학사 이상", require],
+      [entry("제목", title, "신입가능"), entry("지원자격", require, "경력만")],
+    );
+    expect(verdict.code).toBe("NO_EVIDENCE");
+  });
+
+  it.each([
+    ["연구개발", "※ 연구원은 관련 경력 3년 이상"],
+    ["R&D", "연구 지원자는 관련 경력 3년 이상"],
+    ["소프트웨어 개발", "지원자격: 개발팀은 관련 경력 3년 이상"],
+    ["소프트웨어 개발", "지원자격: 경력 3년 이상 (개발자 대상)"],
+  ])("모집분야와 호칭이 달라도 일부 직무 자격을 공통으로 보지 않는다 (%s, %s)", async (role, requirement) => {
+    const title = "신입사원 공개채용";
+    const verdict = await judgeEntryOf(
+      [title, "모집분야: 영업", "담당업무: 국내 영업", `모집분야: ${role}`, "[공통사항]", "지원자격: 학사 이상", requirement],
+      [entry("제목", title, "신입가능"), entry("지원자격", requirement, "경력만")],
+    );
+    expect(verdict.code).toBe("NO_EVIDENCE");
+  });
+
+  it("공통 안내가 끝나고 새 직무가 시작되면 그 직무의 요건만으로 전체 충돌을 만들지 않는다", async () => {
+    const title = "신입사원 공개채용";
+    const require = "지원자격: 경력 3년 이상";
+    const verdict = await judgeEntryOf(
+      [title, "모집분야: 영업", "[공통사항]", "학력 무관", "모집분야: 연구", require],
+      [entry("제목", title, "신입가능"), entry("지원자격", require, "경력만")],
+    );
+    expect(verdict.code).toBe("NO_EVIDENCE");
+  });
+
+  it("경력 요건이 빈 자리가 있어도 다른 한 자리 안의 두 요건이 충돌하면 그 두 줄로 ②다", async () => {
+    const allow = "지원자격: 신입 지원 가능";
+    const require = "지원자격: 관련 경력 3년 이상";
+    const verdict = await judgeEntryOf(
+      ["직원 채용", "모집분야: 영업", "지원자격: 학력 무관", "모집분야: 연구", allow, require],
+      [entry("지원자격", allow, "신입가능"), entry("지원자격", require, "경력만")],
+    );
+    expect(verdict.code).toBe("CONFLICT");
+    expect(verdict.evidence.map((item) => item.text)).toEqual([allow, require]);
+  });
+
   it("제목은 '신입'이고 모집단위 한 곳만 경력을 요구하면 ④다 (제목이 모든 모집단위와 어긋나지는 않는다)", async () => {
     const title = "2026년 신입사원 공개채용";
     const verdict = await judgeEntryOf(
