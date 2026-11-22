@@ -148,9 +148,6 @@ export function locationRoleLookup(source: string, quotedWorkplaces: ReadonlySet
       inWorkplaceCell: Boolean(row?.workplaceCell && (row.workplaceCell.includes(quote) || quote.includes(row.workplaceCell))),
     };
   }
-  /** 문장이 적힌 자리 모두. 같은 줄이 여러 모집단위에 똑같이 적혀 있으면 둘 이상이다 (고용형태 판정에서 쓴다). */
-  function rolesOf(rawQuote: string): string[] {
-    return [...new Set(linesQuoting(locatedRows, collapseSpace(rawQuote)).map(({ role }) => role))];
-  }
-  return { namedRoles, contextFor, rolesOf, rowRoles: locatedRows.map((row) => row.role) };
+  // rowRoles: 줄마다 읽은 모집단위 (글의 줄 순서대로). 급여와 고용형태 판정이 줄 번호로 맞춰 쓴다.
+  return { namedRoles, contextFor, rowRoles: locatedRows.map((row) => row.role) };
 }

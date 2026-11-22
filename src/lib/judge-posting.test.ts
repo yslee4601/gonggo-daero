@@ -1008,6 +1008,17 @@ describe("공고 판정 — 고용형태·전환", () => {
     const TABS = ["모집분야\t인원\t고용형태", "영업\t2명\t정규직", "개발\t1명\t계약직"];
     const PIPES = ["| 모집분야 | 고용형태 |", "| --- | --- |", "| 영업 | 정규직 |", "| 개발 | 계약직 |"];
 
+    it("모집단위를 알리는 열이 둘이면(모집분야, 직무) 두 열의 값을 모두 모집단위의 열쇠에 넣는다 (④ · CodeRabbit)", async () => {
+      // 모집분야 열만 보면 '영업 | 내근'과 '영업 | 외근'이 같은 자리가 되어 틀린 ②가 난다.
+      const verdict = await judgeTable(
+        ["모집분야 | 직무 | 고용형태", "영업 | 내근 | 정규직", "영업 | 외근 | 계약직"],
+        [["영업 | 내근 | 정규직", "정규직"], ["영업 | 외근 | 계약직", "계약직"]],
+      );
+
+      expect(verdict.code).toBe("NO_EVIDENCE");
+      expect(verdict.reason).toBe(UNITS_REASON);
+    });
+
     it.each([
       ["탭으로 나눈 표, AI가 행을 옮김", TABS, [["영업\t2명\t정규직", "정규직"], ["개발\t1명\t계약직", "계약직"]]],
       ["탭으로 나눈 표, AI가 칸의 값만 옮김", TABS, [["정규직", "정규직"], ["계약직", "계약직"]]],
@@ -1585,6 +1596,67 @@ describe("공고 판정 — 고용형태·전환", () => {
       expect(verdict.reason).toBe(UNITS_REASON);
     });
 
+    it.each([
+      [["[신입]", "모집인원: 3명", "모집분야: 영업", "고용형태: 인턴", "[경력]", "모집인원: 1명", "모집분야: 영업", "고용형태: 정규직"]],
+      [["[신입] 영업 3명", "모집분야: 영업", "고용형태: 인턴", "[경력] 영업 1명", "모집분야: 영업", "고용형태: 정규직"]],
+      [["[서울지점]", "근무지: 서울 강남구", "모집분야: 영업", "고용형태: 인턴", "[부산지점]", "근무지: 부산 해운대구", "모집분야: 영업", "고용형태: 정규직"]],
+    ])("대괄호 표제와 '모집분야:' 줄 사이에 다른 줄이 있어도 두 자리의 형태를 견주지 않는다 (④ · #33 다섯 번째 검토): %j", async (lines) => {
+      // 표제와 '모집분야:' 줄이 붙어 있는지로 가르던 것을 그만두었다. 대괄호 이름은 글의 첫 '모집분야:' 줄에서 한 번만 지운다.
+      // 그래서 이름을 잃는 모집단위는 많아야 하나이고, 서로 다른 대괄호 아래의 같은 '모집분야: 영업'은 다른 자리로 남는다.
+      const verdict = await judgeEmploymentOf(
+        ["2026년 하반기 직원 채용", ...lines],
+        [candidate("고용형태", "고용형태: 인턴", "인턴"), candidate("고용형태", "고용형태: 정규직", "정규직")],
+      );
+
+      expect(verdict.code).toBe("NO_EVIDENCE");
+      expect(verdict.reason).toBe(UNITS_REASON);
+    });
+
+    it("같은 줄이 서로 다른 자리에 되풀이돼도, 글에 없는 '모집분야와 대괄호의 짝'을 만들지 않는다 (④ · CodeRabbit)", async () => {
+      // '고용형태: 정규직'은 (영업, 신입)과 (개발, 경력)에 적혀 있다. 모집분야 목록과 대괄호 목록을 따로 모아 곱하면
+      // (개발, 신입)에도 정규직이 적힌 것으로 세어, 그 자리의 계약직과 어긋난다는 틀린 ②가 났다.
+      const verdict = await judgeEmploymentOf(
+        [
+          "2026년 하반기 직원 채용",
+          "모집분야: 영업",
+          "[신입]",
+          "고용형태: 정규직",
+          "[경력]",
+          "담당업무: 법인 영업",
+          "모집분야: 개발",
+          "[경력]",
+          "고용형태: 정규직",
+          "[신입]",
+          "고용형태: 계약직",
+        ],
+        [candidate("고용형태", "고용형태: 정규직", "정규직"), candidate("고용형태", "고용형태: 계약직", "계약직")],
+      );
+
+      expect(verdict.code).toBe("NO_EVIDENCE");
+      expect(verdict.reason).toBe(UNITS_REASON);
+    });
+
+    it("표의 행을 근무지 읽기와 고용형태 읽기가 둘 다 같은 이름으로 읽어도 한 자리다. 두 번째 게시본의 '[영업]'과 견준다 (② · CodeRabbit)", async () => {
+      const { verdict } = await judgePosting(
+        {
+          posting: ["직원 채용", "모집분야 | 고용형태 | 근무지", "영업 | 정규직 | 서울 강남구", "개발 | 정규직 | 경기 성남시"].join("\n"),
+          comparison: ["[영업] 계약직 (영업)", "[개발] 계약직 (개발)"].join("\n"),
+          condition: "employment",
+          asOf: AS_OF,
+        },
+        {
+          ask: fakeAsk([
+            candidate("고용형태", "영업 | 정규직 | 서울 강남구", "정규직"),
+            candidate("고용형태", "개발 | 정규직 | 경기 성남시", "정규직"),
+            { ...candidate("고용형태", "[영업] 계약직 (영업)", "계약직"), source: "comparison" },
+            { ...candidate("고용형태", "[개발] 계약직 (개발)", "계약직"), source: "comparison" },
+          ]),
+        },
+      );
+
+      expect(verdict.code).toBe("CONFLICT");
+    });
+
     it("두 번째 게시본의 대괄호 모집단위도 읽는다", async () => {
       const { verdict } = await judgePosting(
         {
@@ -1821,6 +1893,24 @@ describe("공고 판정 — 같은 시·도의 여러 구를 적은 문장을 AI
     );
     expect(verdict.questions).toEqual([`근무지 문장에 적힌 ${written} 가운데 실제로 일하는 곳은 어디인가요?`]);
     expect(verdict.evidence.map((item) => item.kind)).toEqual(["posting", "official"]);
+  });
+
+  it.each([
+    ["근무지: 서울 강남구 또는 송파구에서 근무합니다", "강남구, 송파구"],
+    ["근무지: 서울 강남구 또는 송파구로 배치됩니다", "강남구, 송파구"],
+    ["근무지: 서울 강남구, 송파구의 매장", "강남구, 송파구"],
+  ])("나열된 구 이름 뒤에 조사가 붙어 있어도 읽는다: '%s' (④ · CodeRabbit)", async (text, written) => {
+    const verdict = await judgeWith(text, "강남구");
+
+    expect(verdict.code).toBe("NO_EVIDENCE");
+    expect(verdict.reason).toContain(`시·군·구 이름이 여러 개 적혀 있습니다(${written})`);
+  });
+
+  it.each([
+    "근무지: 서울 강남구, 본사 인근 지구에서 근무",
+    "근무지: 서울 강남구, 필요한 도구는 지급",
+  ])("조사가 붙은 다른 말은 구 이름이 아니다: '%s' (①)", async (text) => {
+    expect((await judgeWith(text, "강남구")).code).toBe("CONFIRMED");
   });
 
   it("'경기 성남시 분당구 또는 경기 성남시 수정구'에서 분당구만 답해도 ④다", async () => {
