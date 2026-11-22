@@ -22,6 +22,7 @@ import {
   regionOf,
   type Region,
 } from "@/engine/region";
+import { EMPLOYMENT_WORDS } from "@/engine/employment";
 import type { AskModel } from "./ai/client";
 import { CITY_NAMES } from "./ai/administrative-areas";
 import { extractCandidates } from "./ai/extract";
@@ -1325,6 +1326,54 @@ function judgeDeduped(
   return { verdict: withoutDuplicateEvidence(verdict), dropped };
 }
 
+/** 엔진이 고용형태로 받는 말 전부 (정규직, 계약직, 인턴, 비정규직, 무기계약, 시간제, 위촉 등). 목록을 따로 두지 않는다. */
+const FORM_WORDS = [...new Set(Object.values(EMPLOYMENT_WORDS).flat())];
+
+/** 글에 고용형태를 가리키는 말이 있는가. 원문 일치 검사처럼 띄어쓰기를 뺀 글에서 찾는다. */
+function hasFormWord(text: string): boolean {
+  const compact = text.replace(/\s/g, "");
+  return FORM_WORDS.some((word) => compact.includes(word));
+}
+
+/**
+ * 첫 호출이 이 시간 안에 끝났을 때만 한 번 더 묻는다. 화면은 45초까지만 기다린다. AI 호출 하나가 기다리는 시간은 지금 20초이고
+ * PR #33이 40초로 늘린다. 40초일 때도 두 번을 합쳐 45초 안에 들어오게 3초로 둔다.
+ * 형태를 하나도 옮기지 않은 답은 짧아서 보통 1~2초에 온다.
+ */
+const ASK_AGAIN_WITHIN_MS = 3_000;
+
+/** AI가 옮긴 고용형태 후보 가운데 원문 일치 검사를 지나고 형태가 읽힌 것이 있는가 */
+function hasStatedForm(candidates: readonly unknown[], texts: SourceTexts, asOf: string): boolean {
+  return verifyEmployment(candidates, texts, asOf).marks.some((mark) => mark.value !== "표기없음");
+}
+
+/**
+ * 고용형태: AI가 형태가 적힌 문장을 하나도 옮기지 않았는데 글에는 형태를 가리키는 말이 있으면 한 번만 더 묻는다.
+ * 실제 호출에서 '사무보조 채용 / 고용형태: 계약직 / 복리후생: 정규직과 동일한 복지 제공'을 넣으면, AI가 세 번에 한 번꼴로
+ * 제목만 '표기없음'으로 옮기고 끝냈다(11-22, 30번 가운데 11번). 그러면 '공고에서 고용형태 표기를 찾지 못했습니다'가 나온다.
+ * - 두 번째 답에 형태가 있을 때만 그 답을 쓴다. 없으면 첫 답을 쓴다(전과 같은 판정).
+ * - 두 번째 호출이 실패해도 첫 답을 쓴다. 판정 실패로 만들지 않는다.
+ * - 첫 호출이 오래 걸렸으면 다시 묻지 않는다.
+ * 원문 일치 검사와 판정은 바꾸지 않는다. 같은 글을 같은 지시문으로 한 번 더 물을 뿐이다.
+ */
+async function askedAgainIfNoForm(
+  ask: AskModel,
+  input: JudgePostingInput,
+  texts: SourceTexts,
+  first: unknown[],
+  elapsedMs: number,
+): Promise<unknown[]> {
+  if (input.condition !== "employment" || elapsedMs > ASK_AGAIN_WITHIN_MS) return first;
+  if (!hasFormWord(`${texts.posting}\n${texts.comparison ?? ""}`)) return first;
+  if (hasStatedForm(first, texts, input.asOf)) return first;
+  try {
+    const second = await extractCandidates(ask, input.condition, texts);
+    return hasStatedForm(second, texts, input.asOf) ? second : first;
+  } catch {
+    return first;
+  }
+}
+
 export async function judgePosting(
   input: JudgePostingInput,
   deps: JudgePostingDeps,
@@ -1360,7 +1409,9 @@ export async function judgePosting(
 
   let candidates: unknown[];
   try {
-    candidates = await extractCandidates(deps.ask, input.condition, texts);
+    const started = Date.now();
+    const first = await extractCandidates(deps.ask, input.condition, texts);
+    candidates = await askedAgainIfNoForm(deps.ask, input, texts, first, Date.now() - started);
   } catch (error) {
     // 화면에는 쉬운 말만 내고, 까닭은 서버 기록용으로 따로 돌려준다.
     return {
