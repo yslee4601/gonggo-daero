@@ -3723,6 +3723,17 @@ describe("공고 판정 — 보수: 상여금이 들어 있다고 적힌 금액 
     expect(verdict.reason).not.toContain("상여금이나 수당이 들어 있는지는 공고만으로 알 수 없습니다");
   });
 
+  it("괄호 없이 적은 '연봉 3,000만원 상여금 포함'도 '액수와 지급 주기가 적혀 있지 않아'라고 적는다 (#35 검토)", async () => {
+    const verdict = await judgePayOf("급여: 연봉 3,000만원 상여금 포함", "연봉", 30_000_000);
+
+    expect(verdict.code).toBe("NOT_COMPARABLE");
+    expect(verdict.reason).toContain("상여금 액수와 지급 주기가 적혀 있지 않아");
+  });
+
+  it("'연봉 3,000만 원(상여금이 포함되지 않습니다)'은 상여금이 들어 있다는 말이 아니다 (전과 같이 ① · Codex)", async () => {
+    expect((await judgePayOf("급여: 연봉 3,000만 원(상여금이 포함되지 않습니다)", "연봉", 30_000_000)).code).toBe("CONFIRMED");
+  });
+
   it("'연봉 3,200만 원(퇴직금 포함)'은 읽지 않는다. 정한 것은 상여금까지다 (전과 같이 ①)", async () => {
     expect((await judgePayOf("급여: 연봉 3,200만 원(퇴직금 포함)", "연봉", 32_000_000)).code).toBe("CONFIRMED");
   });
