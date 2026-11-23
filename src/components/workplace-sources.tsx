@@ -55,6 +55,8 @@ export function WorkplaceSources({ posting, evidence }: { posting: string; evide
       <div aria-live="polite">
         {!current ? <p>공식 자료를 조회하고 있어요.</p> : !result ? <p>지금은 공식 자료를 조회할 수 없어요.</p>
           : result.dart === "ambiguous" ? <p>같은 이름의 법인을 구분하기 어려워요. 공고에 적힌 정확한 법인명을 확인해 주세요.</p>
+          : !result.sources.length && result.dart === "none" && result.factoriesAvailable
+            ? <p>이 회사명으로 대조할 주소를 찾지 못했어요. 회사 변경에서 공고에 적힌 법인명을 확인해 주세요.</p>
           : <><ul>{addresses.map((address) => {
             const matches = result.sources.filter((item) => sameBuilding(address, item.address));
             return <li key={address}><strong>{address}</strong>
@@ -62,7 +64,9 @@ export function WorkplaceSources({ posting, evidence }: { posting: string; evide
                 회사명·도로명·건물번호 일치 · <a href={item.url} target="_blank" rel="noreferrer">{item.label}</a>
                 {" · "}{item.dateLabel} {item.date}</p>)
                 : <p>조회된 자료에서 같은 건물 주소를 확인하지 못했어요.</p>}</li>;
-          })}</ul><p>사업장 주소가 일치해도 해당 직무의 배치 장소는 채용 담당자에게 확인해 주세요.</p></>}
+          })}</ul><p>사업장 주소가 일치해도 해당 직무의 배치 장소는 채용 담당자에게 확인해 주세요.</p>
+          {result.sources.some((item) => item.dateLabel === "자료 기준일" && addresses.some((address) => sameBuilding(address, item.address))) &&
+            <p>공단 자료에는 사업자번호가 없어 같은 이름의 다른 법인인지 구분하기 어려워요.</p>}</>}
         {result?.dart === "unavailable" && <p>DART 본점 주소를 일시적으로 조회하지 못했어요.</p>}
         {result && !result.factoriesAvailable && <p>공단의 등록공장 자료를 일시적으로 읽지 못했어요.</p>}
         {current && (!result || result.dart === "unavailable" || !result.factoriesAvailable) &&

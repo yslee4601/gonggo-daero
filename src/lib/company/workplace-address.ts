@@ -62,7 +62,12 @@ export function legalName(name: string) {
 }
 
 export function employerNames(posting: string): string[] {
-  const labels = Array.from(posting.matchAll(/^(?:회사명|기업명|법인명|채용회사)[ \t]*[:：][ \t]*([^\r\n]{2,50})$/gm), (m) => legalName(m[1]));
+  const labels = Array.from(posting.matchAll(/^(?:회사명|기업명|법인명|채용회사)[ \t]*[:：][ \t]*([^\r\n]{2,100})$/gm), (m) => {
+    const name = legalName(m[1].replace(/\s*[（(](?:코스닥|코스피|코넥스)\s*상장(?:사|기업)?[)）]\s*$/, ""));
+    // Parenthetical notes can be a brand, location or recruiting agency.
+    return /[()（）]|\s+\S*(?:공장|사업장|지점|연구소)$/.test(name) ? "" : name;
+  });
+  if (labels.some((label) => !validEmployerName(label))) return [];
   if (labels.length) return [...new Set(labels)].filter(validEmployerName).slice(0, 8);
   const companies = new Set<string>();
   const marker = /([가-힣A-Za-z0-9][가-힣A-Za-z0-9&.-]{1,39})(?:㈜|\(주\))(?=$|[\s,·/])|(?:㈜|\(주\)|주식회사)[ \t]*([가-힣A-Za-z0-9][가-힣A-Za-z0-9&.-]{1,39})/g;
@@ -72,7 +77,7 @@ export function employerNames(posting: string): string[] {
       // may be the rest of that name, so let the user supply the full spelling.
       const before = line.slice(0, match.index).trimEnd();
       const after = line.slice(match.index + match[0].length).trimStart();
-      if (match[2] && /(?:에서|으로|은|는)$/.test(match[2])) return [];
+      if (match[2] && /(?:에서|으로|에게|께서|은|는|의|을|를|와|과)$/.test(match[2])) return [];
       if (match[1] && /[가-힣A-Za-z0-9]$/.test(before)) return [];
       if (match[2] && /^[가-힣A-Za-z0-9]/.test(after) &&
         !/^(?:채용|모집|직원|신입|경력|정규직|계약직|및|또는|[가-힣]*공장)(?:\s|$|[(:·])/.test(after)) return [];

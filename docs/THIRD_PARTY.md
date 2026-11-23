@@ -19,6 +19,7 @@
 ## 근무지 대조에 추가한 공개 자료
 
 - [금융감독원 DART 기업개황](https://dart.fss.or.kr/dsae001/main.do)의 공개 검색 화면에서 회사명으로 법인을 조회하고, 같은 공시회사명의 주소 필드를 읽는다. 화면에는 조회일과 해당 법인의 원문을 연결한다. 법인명만 전송한다. 명칭이 모호하거나 조회에 실패하면 공시 주소를 확정하지 않는다. HTML 해석에는 기존 MIT 라이선스의 parse5 8.1.1을 사용한다.
+  - 2026-11-23 확인한 [robots.txt](https://dart.fss.or.kr/robots.txt)의 제한 목록에 현재 조회 경로 두 개는 없었다. 웹 화면의 자동 이용을 명시적으로 허용하는 조건은 확인 전이다. [OpenDART 기업개황 API](https://opendart.fss.or.kr/guide/detail.do?apiGrpCd=DS001&apiId=2019002)는 주소 필드와 인증키를 명시한다. 그 [이용약관](https://opendart.fss.or.kr/intro/terms.do)은 오픈API에 적용된다.
 - [한국산업단지공단 전국등록공장현황](https://www.data.go.kr/data/15105482/fileData.do)은 공공데이터포털에서 무료로 제공하며 이용허락범위는 제한 없음이다. 2025-12-31 스냅샷에서 법인 표기와 도로명·건물번호가 있는 130,463개 회사명·주소 조합만 추출했다. 공고의 주소와 맞는 항목에 기준일과 원문 링크를 표시한다. 공장의 실제 채용·배치 여부는 이 자료로 알 수 없다.
 - 갱신용 원본은 [공단 배포 ZIP](https://www.data.go.kr/cmm/cmm/fileDownload.do?atchFileId=FILE_000000007694518&fileDetailSn=1)이다. 이 버전은 저장소 루트에서 `python scripts/build-factory-index.py <원본 ZIP 경로>`로 재생성한다. 새 기준일을 도입할 때는 원본 해시, 파일명과 화면의 기준일을 함께 갱신한다.
 
