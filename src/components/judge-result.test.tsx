@@ -81,6 +81,7 @@ const AI_LINE =
   "공고에서 문장을 찾는 일은 AI가 했어요. 찾은 문장이 공고에 그대로 있는지 확인하고 판정한 것은 정해진 규칙(코드)이에요.";
 const NONE_LINE =
   "이 회사의 공식 주소는 공고대로에 미리 등록되어 있지 않아요.";
+const LOCATION_LINE = "근무지 칸의 도로명 주소와 AI가 인용한 문장을 공고 원문에서 확인하고, 정해진 규칙으로 판정했어요.";
 
 describe("판정과 함께 알리는 글 — 어느 회사와 대조했나", () => {
   it("고른 회사와 대조했으면 그 회사 이름을 적는다", () => {
@@ -89,23 +90,23 @@ describe("판정과 함께 알리는 글 — 어느 회사와 대조했나", () 
       "location",
     );
 
-    expect(lines).toEqual([AI_LINE, "고른 회사 '가나다전자'의 공식 자료를 찾았어요."]);
+    expect(lines).toEqual([LOCATION_LINE, "고른 회사 '가나다전자'의 공식 자료를 찾았어요."]);
   });
 
   it("고를 후보가 있으면 알리는 글에는 회사 줄을 적지 않는다 (회사 고르기 묶음에서 알린다)", () => {
     const lines = describeNotes({ ...quiet, company: CANDIDATES }, "location");
 
-    expect(lines).toEqual([AI_LINE]);
+    expect(lines).toEqual([LOCATION_LINE]);
   });
 
   it("회사를 찾지 못했으면 그렇게 적는다", () => {
-    expect(describeNotes(quiet, "location")).toEqual([AI_LINE, NONE_LINE]);
+    expect(describeNotes(quiet, "location")).toEqual([LOCATION_LINE, NONE_LINE]);
   });
 
   it("회사 줄은 AI가 한 일 바로 다음, 가린 연락처 앞에 온다", () => {
     const lines = describeNotes({ ...quiet, masked: { phone: 1, email: 0, name: 0 } }, "location");
 
-    expect(lines).toEqual([AI_LINE, NONE_LINE, "AI에 보내기 전에 전화번호 1개를 가렸어요."]);
+    expect(lines).toEqual([LOCATION_LINE, NONE_LINE, "AI에 보내기 전에 전화번호 1개를 가렸어요."]);
   });
 
   it("신입 지원 가능 판정에는 회사 줄을 적지 않는다", () => {

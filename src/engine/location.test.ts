@@ -345,7 +345,7 @@ describe("판정 규칙 B: 실제 근무지 — ④ 근거 부족", () => {
     const verdict = judgeLocation([mark("근무지", "근무지: 대구 달서구", { sido: "대구", sigungu: "달서구" })], []);
 
     expect(verdict.code).toBe("NO_EVIDENCE");
-    expect(verdict.reason).toBe("대조할 회사의 확인된 공식 주소가 없어 공고의 근무지를 대조하지 못했습니다.");
+    expect(verdict.reason).toBe("공고대로에 미리 검증한 회사 주소가 없어 공고에 적힌 근무지만 표시했어요.");
   });
 
   it("회사 사실이 없으면 ④ 근거 부족이고, 공고에 적힌 근무지는 그대로 보여 준다", () => {
@@ -1410,11 +1410,11 @@ describe("판정 규칙 B: 실제 근무지 — 첫 줄", () => {
     expect(verdict.headline).toBe("어느 사업장인지 공고만으로는 알 수 없어요");
   });
 
-  it("회사의 공식 주소가 없으면 첫 줄은 '공고의 근무지는 {근무지} · 공식 주소와는 대조하지 못했어요'다", () => {
+  it("미리 검증한 회사 주소가 없어도 첫 줄에는 공고에 적힌 곳을 보여준다", () => {
     const verdict = judgeLocation([SEONGNAM], []);
 
     expect(verdict.code).toBe("NO_EVIDENCE");
-    expect(verdict.headline).toBe("공고의 근무지는 경기 성남시 분당구 · 공식 주소와는 대조하지 못했어요");
+    expect(verdict.headline).toBe("공고에 적힌 근무지 · 경기 성남시 분당구");
   });
 
   it("'본사'라고만 적었고 회사의 공식 주소가 없으면 첫 줄의 근무지는 '본사'다", () => {

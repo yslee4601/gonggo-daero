@@ -41,6 +41,7 @@ export function WorkplaceSources({ posting, evidence }: { posting: string; evide
   }
   return <section className="demo-surface workplace-sources" aria-labelledby={id}>
     <h2 id={id}>공식 주소 대조</h2>
+    <p>공개 자료에서 회사명과 주소를 자동으로 대조했어요. 팀이 개별 검증하기 전의 참고 정보예요.</p>
     {editing ? <form onSubmit={(event) => { event.preventDefault(); choose(input); }}>
       <label htmlFor={id + "-name"}>어느 회사의 채용공고인가요?</label>
       {names.length > 0 && <div className="form-actions">{names.map((name) =>
@@ -58,7 +59,7 @@ export function WorkplaceSources({ posting, evidence }: { posting: string; evide
             const matches = result.sources.filter((item) => sameBuilding(address, item.address));
             return <li key={address}><strong>{address}</strong>
               {matches.length ? matches.map((item) => <p key={item.url + item.address}>
-                도로명·건물번호 일치 · <a href={item.url} target="_blank" rel="noreferrer">{item.label}</a>
+                회사명·도로명·건물번호 일치 · <a href={item.url} target="_blank" rel="noreferrer">{item.label}</a>
                 {" · "}{item.dateLabel} {item.date}</p>)
                 : <p>조회된 자료에서 같은 건물 주소를 확인하지 못했어요.</p>}</li>;
           })}</ul><p>사업장 주소가 일치해도 해당 직무의 배치 장소는 채용 담당자에게 확인해 주세요.</p></>}

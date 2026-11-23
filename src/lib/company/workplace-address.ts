@@ -11,6 +11,8 @@ export function roadAddress(text: string) {
   const region = regionOfAddress(text);
   const street = STREET.exec(text);
   if (!normalizeSido(parts[0]) || !isSpecific(region) || !street) return undefined;
+  // Two street addresses in one sentence belong to the existing list/role parser.
+  if (STREET.test(text.slice(street.index + street[0].length))) return undefined;
   return {
     region, road: street[1].replace(/\s/g, ""), number: street[2],
     town: parts.slice(1, 5).find((part) => /[읍면]$/.test(part)),
@@ -46,7 +48,9 @@ export function workplaceBlocks(text: string) {
     }
     if (block && line && line !== "지도보기") {
       const quote = line.replace(/\s*지도보기\s*$/, "").trim();
-      if (roadAddress(quote)) block.push(quote);
+      const separate = quote.split(/\s*(?:[;/|]|\s또는\s)\s*/);
+      if (separate.length > 1 && separate.every((part) => roadAddress(part))) block.push(...separate);
+      else if (roadAddress(quote)) block.push(quote);
       else block = undefined;
     }
   }
@@ -54,12 +58,12 @@ export function workplaceBlocks(text: string) {
 }
 
 export function legalName(name: string) {
-  return name.normalize("NFKC").replace(/^(?:주식회사|유한회사|\([주유]\))\s*|\s*(?:주식회사|유한회사|\([주유]\))$/g, "").trim().replace(/\s+/g, " ");
+  return name.normalize("NFKC").trim().replace(/^(?:주식회사|유한회사|\([주유]\))\s*|\s*(?:주식회사|유한회사|\([주유]\))$/g, "").trim().replace(/\s+/g, " ");
 }
 
 export function employerNames(posting: string): string[] {
   const labels = Array.from(posting.matchAll(/^(?:회사명|기업명|법인명|채용회사)[ \t]*[:：][ \t]*([^\r\n]{2,50})$/gm), (m) => legalName(m[1]));
-  const corporate = Array.from(posting.matchAll(/(?:㈜|\(주\)|주식회사)[ \t]*([가-힣A-Za-z0-9][가-힣A-Za-z0-9&.-]{1,39})/g), (m) => m[1]);
+  const corporate = Array.from(posting.matchAll(/([가-힣A-Za-z0-9][가-힣A-Za-z0-9&.-]{1,39})(?:㈜|\(주\))(?=$|[\s,·/])|(?:㈜|\(주\)|주식회사)[ \t]*([가-힣A-Za-z0-9][가-힣A-Za-z0-9&.-]{1,39})/g), (m) => m[1] ?? m[2]);
   return [...new Set(labels.length ? labels : corporate)].filter(validEmployerName).slice(0, 8);
 }
 

@@ -11,8 +11,8 @@ const questions: Record<Condition, string> = {
   pay: "이 직무의 보수는 얼마일까요?",
 };
 
-export function DemoResults({ verdict, postingDateLabel = "공고 기준일", statusLabel }: {
-  verdict: Verdict; postingDateLabel?: string; statusLabel?: string;
+export function DemoResults({ verdict, postingDateLabel = "공고 기준일" }: {
+  verdict: Verdict; postingDateLabel?: string;
 }) {
   const evidenceDialog = useRef<HTMLDialogElement>(null);
   const questionDialog = useRef<HTMLDialogElement>(null);
@@ -40,7 +40,7 @@ export function DemoResults({ verdict, postingDateLabel = "공고 기준일", st
       <article className="clear-hero">
         <div className="verdict-panel">
           {headline && <h2 className="clear-title">{headline}</h2>}
-          <strong className="verdict-badge">{statusLabel ?? verdictLabels[verdict.code]}</strong>
+          <strong className="verdict-badge">{verdictLabels[verdict.code]}</strong>
           {!headline && <h2 className="clear-title">{questions[condition]}</h2>}
           <p className="clear-reason">{verdict.reason}</p>
           {verdict.aiWritten.includes("reason") && <small>AI가 만든 설명</small>}

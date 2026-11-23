@@ -1562,7 +1562,8 @@ function judgeDeduped(
     if (addresses.length) {
       const others = candidates.filter((candidate) => {
         if (!candidate || typeof candidate !== "object" || !("text" in candidate) || typeof candidate.text !== "string"
-          || !("source" in candidate) || !("where" in candidate) || candidate.where === "제목") return true;
+          || !("source" in candidate) || !("where" in candidate) || candidate.where === "제목"
+          || ("vague" in candidate && candidate.vague)) return true;
         const quote = candidate.text;
         const source = candidate.source;
         return !addresses.some((row) => row.source === source && row.text.includes(quote) &&
@@ -1572,7 +1573,9 @@ function judgeDeduped(
       const verdict = withoutDuplicateEvidence(result.verdict);
       const block = blocks.find(({ source, quotes }) =>
         quotes.length > 1 && quotes.every((quote) => verdict.evidence.some((e) => e.sourceName === SOURCE_NAMES[source] && e.text === quote)));
-      if (block && blocks.length === 1 && verdict.code !== "CONFLICT") {
+      if (block && blocks.length === 1 && verdict.code === "NO_EVIDENCE" && !result.dropped.length &&
+        verdict.evidence.every((e) => e.kind === "posting" && block.quotes.includes(e.text)) &&
+        !block.quotes.some((text) => /협의/.test(text))) {
         const places = block.quotes.filter((item, i, all) => !all.slice(0, i).some((prior) => sameBuilding(prior, item)));
         if (places.length > 1) {
           const regions = places.map((item) => roadAddress(item)!.label);

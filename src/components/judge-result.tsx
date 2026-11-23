@@ -5,7 +5,6 @@ import type { Condition, Verdict } from "@/types";
 import { DemoResults } from "./demo-results";
 import { CompanySheet } from "./company-sheet";
 import { WorkplaceSources } from "./workplace-sources";
-import { roadAddress } from "@/lib/company/workplace-address";
 import type { PostingSample } from "../../data/samples/postings";
 
 /** 현재 공식 자료를 판정에 쓰는 조건에만 회사 선택을 제공한다. */
@@ -47,7 +46,9 @@ export function describeNotes(notes: JudgeNotes, condition: Condition): string[]
   const lines: string[] = [];
   if (!notes.aiFailed) {
     lines.push(
-      "공고에서 문장을 찾는 일은 AI가 했어요. 찾은 문장이 공고에 그대로 있는지 확인하고 판정한 것은 정해진 규칙(코드)이에요.",
+      condition === "location"
+        ? "근무지 칸의 도로명 주소와 AI가 인용한 문장을 공고 원문에서 확인하고, 정해진 규칙으로 판정했어요."
+        : "공고에서 문장을 찾는 일은 AI가 했어요. 찾은 문장이 공고에 그대로 있는지 확인하고 판정한 것은 정해진 규칙(코드)이에요.",
     );
     const company = showsCompany(notes, condition) ? describeCompany(notes.company) : undefined;
     if (company) lines.push(company);
@@ -137,16 +138,11 @@ export function JudgeResult({
   // '회사 다시 고르기' 단추는 고른 회사 줄 바로 뒤에 붙인다.
   const chosenLine = company?.status === "matched" && onChooseCompany ? describeCompany(company) : undefined;
   const lookup = Boolean(posting) && verdict.condition === "location" && company?.status !== "matched" && !notes.aiFailed && !notes.tooLong;
-  const hasLookupAddress = lookup && verdict.evidence.some((item) => item.kind === "posting" && roadAddress(item.text));
-  const shown = hasLookupAddress && verdict.headline?.endsWith(" · 공식 주소와는 대조하지 못했어요")
-    ? { ...verdict, headline: verdict.headline.split(" · ")[0],
-      reason: "공고에서 읽은 근무지예요. 공식 자료와 같은 건물인지는 도로명과 건물번호로 확인해요." } : verdict;
 
   return (
     <section className="demo-results" aria-labelledby="result-title">
       {fromImage && <p className="review-note">이 공고를 입력할 때 이미지에서 읽은 글을 사용했어요. 급여·경력 숫자는 원본 이미지와 대조해 주세요.</p>}
-      <DemoResults verdict={shown} postingDateLabel="판정일"
-        statusLabel={hasLookupAddress && shown.code === "NO_EVIDENCE" ? "④ 직무의 배치 장소 미확인" : undefined} />
+      <DemoResults verdict={verdict} postingDateLabel="판정일" />
       {lookup && <WorkplaceSources posting={posting} evidence={verdict.evidence} />}
       {notes.aiFailed && <p className="review-note" role="status">AI가 공고를 읽지 못했어요. 입력 화면으로 돌아가면 작성한 글을 그대로 다시 보낼 수 있어요.</p>}
       {error && <p className="field-error" role="alert">{error}</p>}
@@ -176,7 +172,7 @@ export function JudgeResult({
           ))}
         </div>
       )}
-      {!notes.aiFailed && !notes.tooLong && <CompanySheet verdict={shown}
+      {!notes.aiFailed && !notes.tooLong && <CompanySheet verdict={verdict}
         source={sample} title={company?.status === "matched" ? company.name : sample?.title ?? "현재 공고 요약"} />}
     </section>
   );

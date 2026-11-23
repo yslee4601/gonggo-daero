@@ -531,7 +531,7 @@ export function PostingWorkspace({ imageInput = true }: { imageInput?: boolean }
           ) : judged ? (
             <JudgeResult
               key={judged.input.posting + "\u0000" + judged.input.comparison}
-              posting={judged.input.posting}
+                posting={[judged.input.posting, judged.input.comparison].filter(Boolean).join("\n")}
               fromImage={Boolean(imageSources.posting || imageSources.comparison)}
               verdict={judged.verdict}
               notes={judged.notes}
