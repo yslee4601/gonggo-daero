@@ -374,6 +374,14 @@ button:disabled { cursor: default; }
 .evidence-source { color: var(--muted); font-size: 0.875rem; font-weight: 650; }
 .evidence-list blockquote { margin-top: 0.15rem; font-weight: 750; overflow-wrap: anywhere; }
 .demo-question p { margin-block: 0.55rem; }
+.draft-company { margin-top: 1rem; }
+.draft-company summary { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; cursor: pointer; list-style: none; }
+.draft-company summary::-webkit-details-marker { display: none; }
+.draft-company small { display: block; color: var(--muted); font-weight: 500; }
+.draft-company summary span:first-child, .draft-company button { overflow-wrap: anywhere; }
+.draft-company .form-actions { justify-content: flex-start; margin-top: 0.5rem; }
+.draft-company button { flex-direction: column; align-items: flex-start; gap: 0.2rem; max-width: 100%; text-align: left; }
+.draft-company button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
 .company-choice { margin-top: 0.85rem; }
 .question-list { margin: 0.7rem 0 0.9rem; padding: 0.2rem 0.8rem 0.2rem 2.1rem; list-style: decimal; border-radius: 0.65rem; background: var(--accent-soft); }
 .question-list li { padding-block: 0.62rem; }

@@ -10,6 +10,7 @@ import {
   createLatestOnly,
   rejudgeIssue,
   requestJudgement,
+  type CompanyCandidate,
   type JudgeDraft,
   type JudgeOutcome,
 } from "@/lib/judge-api";
@@ -200,6 +201,46 @@ function ConditionPicker({
   );
 }
 
+function DraftCompanyPicker({ options, selectedId, onChange }: {
+  options: CompanyCandidate[];
+  selectedId?: string;
+  onChange: (id?: string) => void;
+}) {
+  const disclosure = useRef<HTMLDetailsElement>(null);
+  const selected = options.find(({ id }) => id === selectedId);
+  const sameName = selected && options.some(({ id, name }) => id !== selected.id && name === selected.name);
+
+  function choose(id?: string) {
+    onChange(id);
+    if (disclosure.current) {
+      disclosure.current.open = false;
+      disclosure.current.querySelector("summary")?.focus();
+    }
+  }
+
+  return (
+    <details className="draft-company" ref={disclosure}>
+      <summary>
+        <span>선택한 회사 · <strong>{selected?.name ?? "없음"}</strong>
+          {sameName && selected.detail && <small>{selected.detail}</small>}
+        </span>
+        <span className="secondary-button">변경</span>
+      </summary>
+      <div className="form-actions" role="group" aria-label="회사 선택">
+        {options.map(({ id, name, detail }) => (
+          <button key={id} className="secondary-button" type="button" aria-pressed={id === selectedId}
+            onClick={() => choose(id)}>
+            <span>{name}</span>{detail && <small>{detail}</small>}
+          </button>
+        ))}
+        <button className="secondary-button" type="button" aria-pressed={!selectedId} onClick={() => choose()}>
+          회사 선택 없이 진행
+        </button>
+      </div>
+    </details>
+  );
+}
+
 function DraftStatus({ draft, conditionTitle }: { draft: Draft; conditionTitle?: string }) {
   const mainLength = draft.posting.trim().length;
   const otherLength = draft.comparison.trim().length;
@@ -228,6 +269,7 @@ export function PostingWorkspace({ imageInput = true }: { imageInput?: boolean }
   const form = useRef<HTMLFormElement>(null);
   const [editorVersion, setEditorVersion] = useState(0);
   const [draft, setDraft] = useState<Draft>(emptyDraft);
+  const [companyOptions, setCompanyOptions] = useState<CompanyCandidate[]>([]);
   const [imageSources, setImageSources] = useState<Partial<Record<TextField, boolean>>>({});
   const [issues, setIssues] = useState<Issues>({});
   const [comparisonOpen, setComparisonOpen] = useState(false);
@@ -265,6 +307,7 @@ export function PostingWorkspace({ imageInput = true }: { imageInput?: boolean }
   const sample = postingSamples.find((item) => item.posting === draft.posting);
   function updateText(field: TextField, value: string, append = false) {
     dropPending();
+    setCompanyOptions([]);
     if (append || !value.trim()) setImageSources((sources) => ({ ...sources, [field]: append }));
     setDraft((current) => ({
       ...current,
@@ -283,9 +326,11 @@ export function PostingWorkspace({ imageInput = true }: { imageInput?: boolean }
     setImageSources({});
     setEditorVersion((version) => version + 1);
     const comparison = example.comparison ?? "";
+    const samePosting = draft.posting === example.posting && draft.comparison === comparison;
+    if (!samePosting) setCompanyOptions([]);
     setDraft((current) => ({
       posting: example.posting, comparison, condition: example.condition,
-      companyId: current.posting === example.posting && current.comparison === comparison ? current.companyId : undefined,
+      companyId: samePosting ? current.companyId : undefined,
     }));
     setComparisonOpen(Boolean(example.comparison));
     setIssues({});
@@ -326,6 +371,15 @@ export function PostingWorkspace({ imageInput = true }: { imageInput?: boolean }
   }
 
   function showResult(next: Judged) {
+    const company = next.notes.company;
+    if (company.status === "matched") {
+      // 선택 후 응답에는 고른 회사만 온다. 입력에서도 바꿀 수 있게 직전의 후보를 함께 보관한다.
+      const previous = judged?.notes.company;
+      const options = previous?.status === "candidates" ? previous.candidates : companyOptions;
+      setCompanyOptions(options.some(({ id }) => id === company.id) ? options : [company]);
+    } else if (companyOptions.length > 0) {
+      setCompanyOptions(company.status === "candidates" ? company.candidates : []);
+    }
     closeEditorDialogs();
     setJudged(next);
     setDraft(next.input);
@@ -499,6 +553,13 @@ export function PostingWorkspace({ imageInput = true }: { imageInput?: boolean }
               setDraft((current) => ({ ...current, condition }));
               setIssues((current) => ({ ...current, condition: undefined, submit: undefined }));
             }} />
+            {companyOptions.length > 0 && (
+              <DraftCompanyPicker options={companyOptions} selectedId={draft.companyId} onChange={(companyId) => {
+                dropPending();
+                setDraft((current) => ({ ...current, companyId }));
+                setIssues((current) => ({ ...current, submit: undefined }));
+              }} />
+            )}
             {(retryNotice || issues.submit) && <p className="field-error" role="alert">{retryNotice ?? issues.submit}</p>}
             <div className="form-actions">
               <button type="submit" className="primary-button" disabled={!draftScenario && (judging || Boolean(retryAt))} aria-busy={judging}>
