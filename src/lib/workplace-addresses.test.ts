@@ -50,6 +50,15 @@ describe("잡코리아 근무지주소 칸", () => {
     const { verdict } = await postingResult(["근무지", office, "서울 강남구 테헤란로 21"].join("\n"), [], undefined, [hq]);
     expect(verdict.code).toBe("CONFIRMED");
   });
+  it.each([office, factory])("두 게시본이 같은 두 건물을 적으면 게시본 하나일 때와 동일한 질문을 낸다 (%s)", async (other) => {
+    const posting = ["근무지주소", "서울 강남구 테헤란로 21", other].join("\n");
+    const first = await postingResult(posting);
+    const both = await postingResult(posting, [], posting);
+    expect(both.verdict.code).toBe(first.verdict.code);
+    expect(both.verdict.headline).toBe(first.verdict.headline);
+    expect(both.verdict.questions).toEqual(first.verdict.questions);
+    expect(both.verdict.evidence.length).toBe(4);
+  });
   it.each([
     ["협의", " (근무지 협의)", hq, "NO_EVIDENCE"],
     ["본사", " (본사)", { ...hq, value: "경기도 용인시 처인구 중부대로 123" }, "CONFLICT"],

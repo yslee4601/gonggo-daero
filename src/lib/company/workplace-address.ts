@@ -63,8 +63,22 @@ export function legalName(name: string) {
 
 export function employerNames(posting: string): string[] {
   const labels = Array.from(posting.matchAll(/^(?:회사명|기업명|법인명|채용회사)[ \t]*[:：][ \t]*([^\r\n]{2,50})$/gm), (m) => legalName(m[1]));
-  const corporate = Array.from(posting.matchAll(/([가-힣A-Za-z0-9][가-힣A-Za-z0-9&.-]{1,39})(?:㈜|\(주\))(?=$|[\s,·/])|(?:㈜|\(주\)|주식회사)[ \t]*([가-힣A-Za-z0-9][가-힣A-Za-z0-9&.-]{1,39})/g), (m) => m[1] ?? m[2]);
-  return [...new Set(labels.length ? labels : corporate)].filter(validEmployerName).slice(0, 8);
+  if (labels.length) return [...new Set(labels)].filter(validEmployerName).slice(0, 8);
+  const companies = new Set<string>();
+  const marker = /([가-힣A-Za-z0-9][가-힣A-Za-z0-9&.-]{1,39})(?:㈜|\(주\))(?=$|[\s,·/])|(?:㈜|\(주\)|주식회사)[ \t]*([가-힣A-Za-z0-9][가-힣A-Za-z0-9&.-]{1,39})/g;
+  for (const line of posting.split(/\r?\n/)) {
+    for (const match of line.matchAll(marker)) {
+      // A legal marker establishes one end of the name. An unknown adjacent word
+      // may be the rest of that name, so let the user supply the full spelling.
+      const before = line.slice(0, match.index).trimEnd();
+      const after = line.slice(match.index + match[0].length).trimStart();
+      if (match[1] && /[가-힣A-Za-z0-9]$/.test(before)) return [];
+      if (match[2] && /^[가-힣A-Za-z0-9]/.test(after) &&
+        !/^(?:채용|모집|직원|신입|경력|정규직|계약직|및|또는|[가-힣]*공장)(?:\s|$|[(:·])/.test(after)) return [];
+      companies.add(match[1] ?? match[2]);
+    }
+  }
+  return [...companies].filter(validEmployerName).slice(0, 8);
 }
 
 export function validEmployerName(name: string): boolean {

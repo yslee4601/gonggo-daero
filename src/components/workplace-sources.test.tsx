@@ -42,6 +42,16 @@ describe("공식 주소 자동 조회", () => {
       expect(request).not.toHaveBeenCalled();
       expect(host.querySelector("input")).not.toBeNull();
     });
+  it("공백이 있는 법인명의 첫 단어만 자동 조회하지 않는다", async () => {
+    await render("주식회사 한국 에너지");
+    expect(request).not.toHaveBeenCalled();
+    expect(host.querySelector("input")).not.toBeNull();
+  });
+  it("회사명 칸에 적힌 공백은 그대로 조회한다", async () => {
+    request.mockResolvedValueOnce(source("한국 에너지"));
+    await render("법인명: 주식회사 한국 에너지");
+    expect(decodeURIComponent(String(request.mock.calls[0][0]))).toBe("/api/workplace-sources?name=한국 에너지");
+  });
   it("회사명을 변경하는 동안 이전 조회가 끝나도 예전 회사 주소를 표시하지 않는다", async () => {
     let resolveFirst!: (r: Response) => void;
     request.mockReturnValueOnce(new Promise((resolve) => { resolveFirst = resolve; }));
