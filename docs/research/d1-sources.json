@@ -94,7 +94,7 @@
       "section": "1. 직원 평균보수 일반정규직; 2. 신입사원 초임: 2025년 결산 열",
       "publishedOn": "2026-04-13",
       "retrievedOn": "2026-11-20",
-      "reviewStatus": "AI가 원문 대조함 · 사람 확인 대기",
+      "reviewStatus": "신입 초임은 2026-11-23 예소·현준 확인 · 직원 평균보수는 확인 대기",
       "sha256": "9d7f9126e6472bcdf9bf6ca771c4298bf2e02ae03a29f437c8d1951b0fdfc2d5",
       "notes": [
         "2026년 예산 열은 사용하지 않음. 신입 초임 기준은 대졸·사무직·군미필·무경력·대졸 최하위 직급, 1년 환산. 인턴 급여나 개별 직무의 확정 연봉이 아님."
@@ -435,17 +435,18 @@
           "sourceId": "kospo-profile"
         },
         {
+          "file": "data/companies/kospo.json",
           "index": 1,
           "key": "new_hire_pay",
           "sourceId": "kospo-pay"
         },
         {
-          "index": 2,
+          "index": 1,
           "key": "avg_pay",
           "sourceId": "kospo-pay"
         },
         {
-          "index": 3,
+          "index": 2,
           "key": "employees",
           "sourceId": "kospo-staff"
         }

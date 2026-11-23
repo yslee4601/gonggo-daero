@@ -30,6 +30,15 @@ export const postingSamples: readonly PostingSample[] = [
     status: "2026-09-02 접수 마감"
   },
   {
+    id: "kospo-intern",
+    title: "한국남부발전 · 체험형인턴",
+    condition: "pay",
+    posting: "한국남부발전(주) 2026년 하반기 체험형인턴 채용공고\n채용구분: 신입\n고용형태: 청년인턴(체험형)\n근무지: 인천,부산,강원,경북,경남,제주,세종",
+    url: "https://job.alio.go.kr/recruitview.do?idx=306325",
+    collectedOn: "2026-11-20",
+    status: "2026-11-11 접수 마감"
+  },
+  {
     id: "pha",
     title: "피에이치에이 · 레이더 S/W개발",
     condition: "location",

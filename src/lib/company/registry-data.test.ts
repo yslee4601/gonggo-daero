@@ -11,7 +11,6 @@ import { COMPANIES } from "./registry";
 // 공고 글은 모두 테스트용으로 지어낸 것이다.
 
 const AS_OF = "2026-11-21";
-const ADDRESS_KEYS = ["hq_address", "site_address"];
 
 function companyOf(id: string) {
   const company = COMPANIES.find((item) => item.id === id);
@@ -45,10 +44,12 @@ describe("실린 회사 자료 (사람이 원문에서 확인한 값)", () => {
     ]);
   });
 
-  it("지금 실린 사실은 주소뿐이다 (설립일·보수 같은 값은 아직 사람이 확인하지 않았다)", () => {
+  it("주소와 한국남부발전 공시 초임을 공식 자료로 싣는다", () => {
     const keys = new Set(COMPANIES.flatMap((company) => company.facts.map((fact) => fact.key)));
 
-    expect([...keys].sort()).toEqual(ADDRESS_KEYS);
+    expect([...keys].sort()).toEqual(["hq_address", "new_hire_pay", "site_address"]);
+    expect(COMPANIES.filter((company) => company.facts.some((fact) => fact.key === "new_hire_pay")).map((company) => company.id))
+      .toEqual(["kospo"]);
   });
 
   it("실린 사실마다 공식 출처, 출처 주소, 기준일, 확인한 사람과 날이 있다", () => {

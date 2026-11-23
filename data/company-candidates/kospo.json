@@ -23,16 +23,6 @@
       "checkedOn": ""
     },
     {
-      "key": "new_hire_pay",
-      "value": "2025년 결산 신입사원 초임 46,977,000원/년 (원문 46,977천원; 대졸·사무직·군미필·무경력·대졸 최하위 직급, 1년 환산; 인턴 급여 아님)",
-      "level": "official",
-      "sourceName": "한국남부발전 ALIO 직원 평균보수 (2026년 1/4분기)",
-      "sourceUrl": "https://www.alio.go.kr/item/itemReportRight.do?disclosureNo=2026041303149240",
-      "asOf": "2025-12-31",
-      "checkedBy": "",
-      "checkedOn": ""
-    },
-    {
       "key": "avg_pay",
       "value": "2025년 결산 일반정규직 1인당 평균 보수액 101,266,000원/년 (원문 101,266천원; 신입 초봉 아님)",
       "level": "official",

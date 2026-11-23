@@ -21,6 +21,16 @@
       "asOf": "2026-11-20",
       "checkedBy": "예소",
       "checkedOn": "2026-11-21"
+    },
+    {
+      "key": "new_hire_pay",
+      "value": "2025년 결산 신입사원 초임 46,977,000원/년 (대졸·사무직·군미필·무경력 기준, 1년 환산)",
+      "level": "official",
+      "sourceName": "한국남부발전 ALIO · 신입사원 초임",
+      "sourceUrl": "https://www.alio.go.kr/item/itemReportRight.do?disclosureNo=2026041303149240",
+      "asOf": "2025-12-31",
+      "checkedBy": "예소",
+      "checkedOn": "2026-11-23"
     }
   ]
 }

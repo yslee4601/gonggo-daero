@@ -12,7 +12,7 @@ const USES_COMPANY_FACTS: Record<Condition, boolean> = {
   entry: false,
   location: true,
   employment: false,
-  pay: false,
+  pay: true,
 };
 
 /**
@@ -28,10 +28,10 @@ function showsCompany(notes: JudgeNotes, condition: Condition): boolean {
  * '썼어요'라고 적지 않는다. 회사를 찾았어도 공고에 근무지 문장이 없으면 공식 자료와 대조하지 못한다.
  * 고를 후보가 있으면 글 대신 회사 고르기 묶음(CompanyChoice)에서 알린다.
  */
-function describeCompany(company: CompanyNote): string | undefined {
+function describeCompany(company: CompanyNote, condition: Condition): string | undefined {
   if (company.status === "matched") return `고른 회사 '${company.name}'의 공식 자료를 찾았어요.`;
   if (company.status === "candidates") return undefined;
-  return "이 회사의 공식 주소는 공고대로에 미리 등록되어 있지 않아요.";
+  if (condition === "location") return "이 회사의 공식 주소는 공고대로에 미리 등록되어 있지 않아요.";
 }
 
 /**
@@ -50,7 +50,7 @@ export function describeNotes(notes: JudgeNotes, condition: Condition): string[]
         ? "근무지 칸의 도로명 주소와 AI가 인용한 문장을 공고 원문에서 확인하고, 정해진 규칙으로 판정했어요."
         : "공고에서 문장을 찾는 일은 AI가 했어요. 찾은 문장이 공고에 그대로 있는지 확인하고 판정한 것은 정해진 규칙(코드)이에요.",
     );
-    const company = showsCompany(notes, condition) ? describeCompany(notes.company) : undefined;
+    const company = showsCompany(notes, condition) ? describeCompany(notes.company, condition) : undefined;
     if (company) lines.push(company);
   }
 
@@ -136,7 +136,7 @@ export function JudgeResult({
   const lines = describeNotes(notes, verdict.condition);
   const company = showsCompany(notes, verdict.condition) ? notes.company : undefined;
   // '회사 다시 고르기' 단추는 고른 회사 줄 바로 뒤에 붙인다.
-  const chosenLine = company?.status === "matched" && onChooseCompany ? describeCompany(company) : undefined;
+  const chosenLine = company?.status === "matched" && onChooseCompany ? describeCompany(company, verdict.condition) : undefined;
   // 회사명과 명시적인 근무지 칸으로 하는 공식 조회는 AI 호출 성공 여부와 독립적이다.
   const lookup = Boolean(posting) && verdict.condition === "location" && !notes.tooLong;
 
