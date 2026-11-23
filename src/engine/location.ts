@@ -350,7 +350,7 @@ export function judgeLocation(marks: LocationMark[], facts: CompanyFact[]): Verd
       "NO_EVIDENCE",
       unreadable.length > 0
         ? "이 회사의 공식 주소에서 시·도와 시·군·구를 읽지 못해 공고의 근무지를 대조하지 못했습니다."
-        : "공고대로에 미리 검증한 회사 주소가 없어 공고에 적힌 근무지만 표시했어요.",
+        : "미리 검증한 회사 주소와 대조하지 못해 공고에 적힌 근무지만 표시했어요.",
       posting,
       [question],
       headline,

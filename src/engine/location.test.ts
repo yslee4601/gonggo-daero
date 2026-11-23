@@ -345,7 +345,7 @@ describe("판정 규칙 B: 실제 근무지 — ④ 근거 부족", () => {
     const verdict = judgeLocation([mark("근무지", "근무지: 대구 달서구", { sido: "대구", sigungu: "달서구" })], []);
 
     expect(verdict.code).toBe("NO_EVIDENCE");
-    expect(verdict.reason).toBe("공고대로에 미리 검증한 회사 주소가 없어 공고에 적힌 근무지만 표시했어요.");
+    expect(verdict.reason).toBe("미리 검증한 회사 주소와 대조하지 못해 공고에 적힌 근무지만 표시했어요.");
   });
 
   it("회사 사실이 없으면 ④ 근거 부족이고, 공고에 적힌 근무지는 그대로 보여 준다", () => {

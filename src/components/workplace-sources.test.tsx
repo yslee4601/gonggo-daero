@@ -53,6 +53,14 @@ describe("공식 주소 자동 조회", () => {
     expect(host.textContent).toContain("이 회사명으로 대조할 주소를 찾지 못했어요");
     expect(host.textContent).not.toContain("같은 건물 주소를 확인하지 못했어요");
   });
+  it.each([["unavailable", true], ["none", false], ["unavailable", false]])(
+    "조회 장애로 받은 주소가 없으면 비교를 보류하고 재시도할 수 있다 (%s, %s)", async (dart, factoriesAvailable) => {
+      request.mockResolvedValueOnce(Response.json({ name: "알피바이오", dart, factoriesAvailable, sources: [] }));
+      await render("회사명: 알피바이오");
+      expect(host.querySelector("ul")).toBeNull();
+      expect(host.textContent).toContain("주소가 없어 대조하지 못했어요");
+      expect(host.textContent).toContain("다시 조회");
+    });
   it("회사명 칸에 적힌 공백은 그대로 조회한다", async () => {
     request.mockResolvedValueOnce(source("한국 에너지"));
     await render("법인명: 주식회사 한국 에너지");

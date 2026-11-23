@@ -287,7 +287,7 @@ describe("판정 주소 — 회사 사실 잇기", () => {
     });
     expect(officialEvidence(body)).toEqual([]);
     expect(body.verdict.code).toBe("NO_EVIDENCE");
-    expect(body.verdict.reason).toContain("미리 검증한 회사 주소가 없어");
+    expect(body.verdict.reason).toContain("미리 검증한 회사 주소와 대조하지 못해");
   });
 
   it("고른 회사(companyId)가 있으면 그 회사의 확인된 본사 주소로 근무지를 ① 확인한다", async () => {
