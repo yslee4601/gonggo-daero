@@ -242,13 +242,22 @@ describe("판정 결과 화면 — 회사 고르기", () => {
     expect(buttons(html)).toEqual([]);
   });
 
-  it.each(["entry", "employment", "pay"] as const)("%s 조건에는 후보가 있어도 회사 고르기가 나오지 않는다", (condition) => {
+  it.each(["entry", "employment"] as const)("%s 조건에는 후보가 있어도 회사 고르기가 나오지 않는다", (condition) => {
     const html = renderToStaticMarkup(
       <JudgeResult verdict={{ ...verdict, condition }} notes={{ ...quiet, company: CANDIDATES }} onChooseCompany={choose} />,
     );
 
     expect(html).not.toContain(CHOICE_TITLE);
     expect(html).not.toContain("가나다전자");
+  });
+
+  it("보수 조건에서 공식 자료를 연결할 회사를 고를 수 있다", () => {
+    const html = renderToStaticMarkup(
+      <JudgeResult verdict={{ ...verdict, condition: "pay" }} notes={{ ...quiet, company: CANDIDATES }} onChooseCompany={choose} />,
+    );
+
+    expect(html).toContain(CHOICE_TITLE);
+    expect(buttons(html).some((tag) => tag.includes("가나다전자"))).toBe(true);
   });
 
   it("AI가 읽지 못했으면 회사 고르기가 나오지 않는다", () => {

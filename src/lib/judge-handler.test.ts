@@ -2,6 +2,8 @@ import { describe, expect, it, vi } from "vitest";
 import type { Company } from "@/types";
 import type { AskModel } from "./ai/client";
 import { exampleCompany } from "./company/fixtures";
+import { COMPANIES } from "./company/registry";
+import { postingSamples } from "../../data/samples/postings";
 import { createJudgeLimiter, handleJudge, todayInSeoul } from "./judge-handler";
 
 // 공고 글은 지어낸 것이다.
@@ -134,6 +136,22 @@ describe("판정 주소 — 보수", () => {
     expect(body.verdict.condition).toBe("pay");
     expect(body.verdict.code).toBe("NOT_COMPARABLE");
     expect(body.verdict.reason).toContain("회사 전체 평균이고 신입 초봉이 아닙니다");
+  });
+
+  it("한국남부발전 인턴 예시는 회사 선택 후 공시 초임을 참고 근거로 보여 준다", async () => {
+    const sample = postingSamples.find(({ id }) => id === "kospo-intern")!;
+    const request = { posting: sample.posting, condition: sample.condition };
+    const testDeps = deps(async () => ({ candidates: [] }), COMPANIES);
+    const before = await (await handleJudge(post(request), testDeps)).json();
+    expect(before.verdict.code).toBe("NO_EVIDENCE");
+    expect(before.company.candidates.map(({ id }: { id: string }) => id)).toContain("kospo");
+
+    const after = await (await handleJudge(post({ ...request, companyId: "kospo" }), testDeps)).json();
+    expect(after.verdict.code).toBe("NOT_COMPARABLE");
+    expect(after.verdict.evidence).toEqual([expect.objectContaining({
+      text: expect.stringContaining("46,977,000원/년"),
+      asOf: "2025-12-31",
+    })]);
   });
 });
 
