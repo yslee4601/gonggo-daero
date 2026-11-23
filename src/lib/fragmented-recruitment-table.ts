@@ -23,6 +23,15 @@ export function fragmentedEntry(text: string, marks: EntryMark[], asOf: string):
     cells[3]?.includes("[신입]") && cells[3]?.includes("[경력]"));
   const career = rows.find(({ cells }) => cells[0] && cells[0] !== mixed?.cells[0] && cells[1] === "경력");
   if (!mixed || !career || /신입\s*(?:지원\s*)?(?:불가|제외)|경력(?:직|자)만/.test(text)) return;
+  let freshQualifications = false;
+  for (const { cells } of rows) {
+    if (cells[0] || cells[1]) freshQualifications = cells[1] === "신입";
+    for (const part of (cells[3] ?? "").split(/(\[신입\]|\[경력\])/)) {
+      if (part === "[신입]" || part === "[경력]") freshQualifications = part === "[신입]";
+      else if (freshQualifications && marks.some((mark) => mark.value === "경력만" &&
+        part.trim() && part.includes(mark.text.replace(/^\[신입\]\s*/, "")))) return;
+    }
+  }
   const rowLines = new Set(rows.map(({ line }) => line));
   const outside = text.split(/\r?\n/).filter((line) => !rowLines.has(line));
   if (outside.some((line) => /경력\s*[:：]?\s*\d+\s*년\s*이상|경력\s*필수/.test(line))) return;

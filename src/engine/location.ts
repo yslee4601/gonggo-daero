@@ -505,11 +505,15 @@ export function judgeLocation(marks: LocationMark[], facts: CompanyFact[]): Verd
   if (sites.length === 0) {
     if (unresolved) return noSites(askAboutPlace, CHECK_HEADLINE);
     // 구 단위 대조 결과와 별도로, 단일 주소 원문에 명시한 동·읍·면까지 보여 준다.
-    const localAddress = /^(?:근무지\s*[:：]?\s*)?((\S+)\s+(?:[가-힣]+시\s+)?[가-힣]+[구군시]\s+[가-힣0-9·]+[동읍면])(?:\s+[가-힣0-9·]+(?:대로|로|길)\s+\d+(?:-\d+)?)?$/.exec(primary.mark.text.trim());
-    const written = localAddress && regionOfAddress(localAddress[1]);
-    const place = stated.length === 1 && localAddress && written &&
-      written.sido === primary.region.sido && written.city === primary.region.city && written.gu === primary.region.gu
-      ? localAddress[1] : placeName;
+    const byTown = new Map<string, string>();
+    for (const { mark } of stated) {
+      const localAddress = /^(?:근무지\s*[:：]?\s*)?((?:세종(?:특별자치시|시)?|\S+\s+(?:[가-힣]+시\s+)?[가-힣]+[구군시])\s+([가-힣0-9·]+[동읍면]))(?:\s+[가-힣0-9·]+(?:대로|로|길)\s+\d+(?:-\d+)?)?$/.exec(mark.text.trim());
+      if (!localAddress) continue;
+      const written = regionOfAddress(localAddress[1]);
+      if (written.sido === primary.region.sido && written.city === primary.region.city && written.gu === primary.region.gu)
+        byTown.set(localAddress[2], localAddress[1]);
+    }
+    const place = byTown.size === 1 ? [...byTown.values()][0] : placeName;
     return noSites(place === placeName ? askAboutPlace : `${place}의 어느 사업장에서 근무하나요?`, `공고에 적힌 근무지 · ${place}`);
   }
 

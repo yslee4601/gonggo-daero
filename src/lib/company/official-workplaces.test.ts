@@ -60,6 +60,16 @@ describe("미등록 회사 공식 주소 대조", () => {
     expect(result.dart).toBe("unavailable");
     expect(result.sources.some((s) => sameBuilding(s.address, factory))).toBe(true);
   });
+  it("동명 법인의 프로필 일부가 응답하지 않으면 공장 주소를 결합하지 않는다", async () => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(new Response(table(listing("00000001") + listing("00000002"))))
+      .mockResolvedValueOnce(new Response(detail)).mockResolvedValueOnce(new Response("", { status: 503 }));
+    const result = await lookupOfficialWorkplaces("알피바이오", date, fetcher, ["employer.example"]);
+    expect(result).toMatchObject({ dart: "unavailable", sources: [] });
+    expect(result.candidates).toHaveLength(2);
+  });
+  it("빈 회사 셀은 허용하고 근무조건이 시작되면 회사 추출을 마친다", () => {
+    expect(recruitingCompanies("회사\t모집분야\n가상개발\t시설\n\t운영\n근무지\t서울시 강남구 삼성동\n근무형태\t정규직")).toEqual(["가상개발"]);
+  });
   it("회사 단서가 없으면 비우고, 여러 법인이 나오면 모두 후보로 남긴다", () => {
     expect(employerNames("㈜알피바이오 마도공장")).toEqual(["알피바이오"]);
     expect(employerNames("알피바이오(주) 생산직 모집")).toEqual(["알피바이오"]);

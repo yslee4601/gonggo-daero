@@ -1429,6 +1429,14 @@ describe("판정 규칙 B: 실제 근무지 — 첫 줄", () => {
     expect(judged("서울시 강남구 삼성동 테헤란로 1", "서울", "강남구").headline).toContain("삼성동");
     expect(judged("경기 수원시 분당구 정자동", "경기", "성남시 분당구").headline).not.toContain("정자동");
   });
+  it("같은 지역의 반복 표기와 세종 읍 주소에서 확인 가능한 상세 지명을 보존한다", () => {
+    const area = { sido: "서울", sigungu: "강남구" };
+    const title = mark("제목", "서울 강남구", area);
+    const town = mark("근무지", "서울시 강남구 삼성동", area);
+    expect(judgeLocation([title, town], []).questions[0]).toContain("삼성동");
+    expect(judgeLocation([town, mark("근무지", "서울 강남구 대치동", area)], []).headline).not.toContain("삼성동");
+    expect(judgeLocation([mark("근무지", "세종특별자치시 조치원읍", { sido: "세종" })], []).headline).toContain("조치원읍");
+  });
 
   it("'본사'라고만 적었고 회사의 공식 주소가 없으면 첫 줄의 근무지는 '본사'다", () => {
     const verdict = judgeLocation([mark("근무지", "근무지: 본사", { vague: "본사" })], []);

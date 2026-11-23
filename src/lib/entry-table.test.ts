@@ -52,6 +52,24 @@ it("신입 행의 학사 요건과 별도 경력 행의 필수 경력을 구분�
   expect(verdict.code).toBe("CONFIRMED");
 });
 
+it("우대 문구와 무관 문구는 같은 셀의 다른 필수 조건을 지우지 않는다", async () => {
+  const row = "모집부문\t구분\t자격요건\n개발\t신입/경력\t";
+  const entries: [string, string][] = [["신입/경력", "신입가능"], ["경력 3년 이상 필수", "경력만"]];
+  expect((await run(row + "경력 3년 이상 필수 (석사 우대)", entries)).verdict.code).toBe("CONFLICT");
+  expect(mixedEntryTable(row + "운전 경력 무관 · 개발 경력 3년 이상", [], asOf)?.code).toBe("NO_EVIDENCE");
+});
+
+it("분리된 표의 신입 자격에 명시한 필수 경력은 경력직 행과 구분한다", async () => {
+  const text = wrapped.replace("[신입] 공통 요건", "[신입] 경력 3년 이상 필수");
+  expect((await run(text, [["신입 및 경력", "신입가능"], ["[신입] 경력 3년 이상 필수", "경력만"]])).verdict.code).toBe("CONFLICT");
+});
+
+it("관련 경력 상한만 있으면 신입 지원 여부를 확정하지 않고 하한이 있으면 유지한다", async () => {
+  for (const [text, code] of [["관련 경력 3년 이하", "NO_EVIDENCE"], ["관련 경력 3년 이상 5년 이하", "CONFIRMED"]]) {
+    expect((await run(text, [[text, "경력만"]])).verdict.code).toBe(code);
+  }
+});
+
 it("병합된 모집표와 공통사항·전형방법 세 장에서 5개 부문의 신입 표시와 경력 하한을 구분한다", async () => {
   const rows = [
     ["신영", "부동산 개발", "신입", "0명", "사업성 검토", "· 경력: 15년 이하"],

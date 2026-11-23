@@ -71,6 +71,10 @@ export function recruitingCompanies(posting: string): string[] {
       companyColumn = column;
       continue;
     }
+    if (/^(?:공통사항|근무조건|근무지|근무지역|근무형태|자격사항|우대사항|지원기간|채용절차|전형방법|문의처)$/.test(cells[0].replace(/\s/g, ""))) {
+      companyColumn = -1;
+      continue;
+    }
     const cell = cells[companyColumn];
     if (!cell) continue;
     const name = legalName(cell);

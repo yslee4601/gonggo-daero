@@ -93,11 +93,13 @@ async function dartProfile(name: string, today: string, fetcher: typeof fetch, d
   const candidatesFor = (codes: string[]) => [...new Set(codes)].slice(0, 10).map((code) => ({ name, url: profileUrl(code) }));
   if (first.pages > 6 || (first.pages > 1 && !domains.length))
     return { dart: "ambiguous", sources: [], candidates: candidatesFor(first.codes) };
-  const rest = await Promise.all(Array.from({ length: first.pages - 1 }, (_, i) => searchPage(i + 2)));
+  const rest = await Promise.all(Array.from({ length: first.pages - 1 }, (_, i) => searchPage(i + 2))).catch(() => undefined);
+  if (!rest) return { dart: "unavailable", sources: [], candidates: candidatesFor(first.codes) };
   const codes = [...new Set([first, ...rest].flatMap((page) => page.codes))];
   if (!codes.length) return { dart: "none", sources: [] };
   if (codes.length > 10 || (codes.length > 1 && !domains.length)) return { dart: "ambiguous", sources: [], candidates: candidatesFor(codes) };
-  const profiles = await Promise.all(codes.map((code) => readCompanyProfile(code, fetcher, signal)));
+  const profiles = await Promise.all(codes.map((code) => readCompanyProfile(code, fetcher, signal))).catch(() => undefined);
+  if (!profiles) return { dart: "unavailable", sources: [], ...(codes.length > 1 ? { candidates: candidatesFor(codes) } : {}) };
   const candidates = profiles.map(({ name, address, url }) => ({ name, address, url }));
   // 공고의 근무지는 동명 법인을 선택하는 기준으로 쓰지 않는다.
   const verified = profiles.filter((p) => p.name === name && (codes.length === 1 || domains.includes(p.homepage)));
@@ -111,7 +113,7 @@ async function dartProfile(name: string, today: string, fetcher: typeof fetch, d
 export async function lookupOfficialWorkplaces(name: string, today: string, fetcher: typeof fetch = fetch, domains: string[] = []): Promise<OfficialWorkplaces> {
   const [dart, factory] = await Promise.allSettled([dartProfile(name, today, fetcher, domains), factories()]);
   const profile: DartResult = dart.status === "fulfilled" ? dart.value : { dart: "unavailable", sources: [] };
-  const addresses = !profile.matchedDomain && factory.status === "fulfilled" && profile.dart !== "ambiguous" ? factory.value.get(name) ?? [] : [];
+  const addresses = !profile.candidates && !profile.matchedDomain && factory.status === "fulfilled" && profile.dart !== "ambiguous" ? factory.value.get(name) ?? [] : [];
   return {
     name, ...profile, factoriesAvailable: factory.status === "fulfilled",
     sources: [...profile.sources, ...[...new Set(addresses)].map((address) => ({

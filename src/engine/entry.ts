@@ -2,7 +2,7 @@ import type { Verdict } from "@/types";
 
 /** 상한 또는 다른 경력 요건을 가리키는 말만으로는 최소 경력을 정할 수 없다. */
 export function unspecifiedEntryRequirement(text: string): boolean {
-  return /^(?:[·•-]\s*)?(?:경력\s*[:：]?\s*)?(?:최대\s*)?\d+(?:\.\d+)?\s*(?:년|개월)\s*(?:이하|이내|미만|↓)[.!]?$/.test(text.trim()) ||
+  return /^(?:[·•-]\s*)?(?:(?:(?:관련|업무|실무|동종|업계|직무|분야|유관)\s*)*경력\s*[:：]?\s*)?(?:최대\s*)?\d+(?:\.\d+)?\s*(?:년|개월)\s*(?:이하|이내|미만|↓)[.!]?$/.test(text.trim()) ||
     /^(?:경력\s*[:：]\s*)?경력\s*요건\s*부합자$/.test(text.trim());
 }
 import { withDirection, withTopic } from "./korean";
