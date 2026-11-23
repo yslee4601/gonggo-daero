@@ -158,7 +158,7 @@ export function PostingImageInput({ enabled, label, fieldId, onScan, onApply, ch
       {selection.length > 0 && <dialog className="clear-dialog" ref={privacyDialog}
         aria-labelledby={id + "-privacy"} onClose={() => setSelection([])}>
         <header><h2 id={id + "-privacy"}>이미지 {selection.length}장에 개인정보가 없나요?</h2></header>
-        <p>담당자 이름·전화번호·이메일이 없거나 가려진 이미지만 첨부해 주세요.</p>
+        <p>글자를 읽기 위해 이미지를 외부 서비스로 보내요. 담당자 이름·전화번호·이메일을 가린 뒤 첨부해 주세요.</p>
         <div className="form-actions">
           <button type="button" className="secondary-button" onClick={() => privacyDialog.current?.close()}>취소</button>
           <button type="button" className="primary-button" onClick={attach}>개인정보 없는 이미지 첨부</button>

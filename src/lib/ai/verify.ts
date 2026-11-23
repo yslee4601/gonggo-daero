@@ -4,7 +4,7 @@
  * 값은 정해진 목록 안의 것만 받는다. 판정은 하지 않는다 (src/engine이 한다).
  */
 import { EMPLOYMENT_WORDS, formPosition, type EmploymentMark, type EmploymentValue } from "@/engine/employment";
-import type { EntryMark, EntryValue } from "@/engine/entry";
+import { unspecifiedEntryRequirement, type EntryMark, type EntryValue } from "@/engine/entry";
 import type { LocationMark } from "@/engine/location";
 import { combinedBonusTerms, type PayMark, type PayUnit } from "@/engine/pay";
 import { normalizeSido } from "@/engine/region";
@@ -330,9 +330,7 @@ export function verifyEntry(
       continue;
     }
     // 상한만으로 최소 경력이나 무경력자의 지원 가능 여부를 알 수 없다.
-    const upperBoundOnly = /^(?:[·•-]\s*)?(?:경력\s*[:：]?\s*)?(?:최대\s*)?\d+(?:\.\d+)?\s*(?:년|개월)\s*(?:이하|이내|미만|↓)[.!]?$/;
-    const genericRequirement = /^(?:경력\s*[:：]\s*)?경력\s*요건\s*부합자$/;
-    const inferred = upperBoundOnly.test(checked.text) || genericRequirement.test(checked.text);
+    const inferred = unspecifiedEntryRequirement(checked.text);
     const mark = { ...markBase(checked, asOf), value: inferred ? "표기없음" as const : value as EntryValue };
     // OCR 표에서 AI가 값만 인용하면 같은 원문 행에 명시된 경력 항목명까지 보여 준다.
     if (value === "경력만" && checked.where === "지원자격" && /^\d+\s*년\s*(?:↑|이상)$/.test(checked.quote)) {

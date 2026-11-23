@@ -1,4 +1,4 @@
-import type { EntryMark } from "@/engine/entry";
+import { unspecifiedEntryRequirement, type EntryMark } from "@/engine/entry";
 import { postingEvidence } from "@/engine/marks";
 import type { Verdict } from "@/types";
 import { SOURCE_NAMES } from "./ai/verify";
@@ -54,8 +54,9 @@ export function mixedEntryTable(posting: string, marks: EntryMark[], asOf: strin
     sawNew ||= isNew;
     sawCareer ||= track === "경력" || separateTracks;
     tableLines.push(line);
-    const qualification = cells[qualificationAt] ?? "";
-    if (isNew && qualification && !/^(?:[·•-]\s*)?경력\s*[:：]?\s*\d+\s*(?:년|개월)\s*이하$/.test(qualification)) hasOtherQualification = true;
+    const qualification = (cells[qualificationAt] ?? "").split(/[·•;,，]|\s+및\s+|\s+\.\s+/)
+      .filter((part) => !/우대|선호|가점|가산점/.test(part) && !unspecifiedEntryRequirement(part)).join(" ");
+    if (isNew && /경력/.test(qualification) && !/경력\s*무관/.test(qualification)) hasOtherQualification = true;
     // 신입 행에 직접 적은 지원 제한 등은 기존 모집단위 충돌 판정으로 넘긴다.
     if (/신입.{0,12}(?:불가|제외|불가능)|경력(?:직|자)만|(?:전원|모두|공통).*(?:경력|필수)|경력.*필수/.test(qualification)) return;
     const role = cells[roleAt];

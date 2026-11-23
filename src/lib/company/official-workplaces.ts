@@ -11,6 +11,8 @@ export interface OfficialWorkplaces {
   name: string;
   dart: DartStatus;
   factoriesAvailable: boolean;
+  matchedDomain?: string;
+  candidates?: { name: string; address?: string; url: string }[];
   sources: { label: string; address: string; url: string; date: string; dateLabel: "자료 기준일" | "조회일" }[];
 }
 
@@ -45,28 +47,13 @@ async function readDart(url: URL, fetcher: typeof fetch, signal: AbortSignal) {
   if (!response.ok) throw new Error("DART lookup failed");
   return parseFragment(await response.text());
 }
-async function dartProfile(name: string, today: string, fetcher: typeof fetch): Promise<Pick<OfficialWorkplaces, "dart" | "sources">> {
-  const signal = AbortSignal.timeout(6500);
-  const search = new URL("https://dart.fss.or.kr/dsae001/search.ax");
-  search.searchParams.set("textCrpNm", name);
-  search.searchParams.set("maxResults", "100");
-  const list = await readDart(search, fetcher, signal);
-  const codes = new Set<string>();
-  for (const anchor of elements(list, "a")) {
-    const href = anchor.attrs.find((attr) => attr.name === "href")?.value;
-    const code = /^javascript:select\('(\d{8})'\);?$/.exec(href ?? "")?.[1];
-    if (code && legalName(content(anchor)) === name) codes.add(code);
-  }
-  if (!elements(list, "table").length) throw new Error("DART search format changed");
-  const pagination = elements(list, "div").find((el) => el.attrs.some((a) => a.name === "class" && a.value === "pageInfo"));
-  if (codes.size > 1 || (pagination && /\[1\/(?:[2-9]|\d{2,})\]/.test(content(pagination)))) {
-    return { dart: "ambiguous", sources: [] };
-  }
-  if (!codes.size) return { dart: "none", sources: [] };
-  const [code] = codes;
-  const profile = new URL("https://dart.fss.or.kr/dsae001/select.ax");
-  profile.searchParams.set("selectKey", code);
-  const page = await readDart(profile, fetcher, signal);
+type Profile = { name: string; address: string; url: string; homepage: string };
+type DartResult = Pick<OfficialWorkplaces, "dart" | "sources" | "candidates" | "matchedDomain">;
+const profileUrl = (code: string) => "https://dart.fss.or.kr/dsae001/select.ax?selectKey=" + code;
+
+async function readCompanyProfile(code: string, fetcher: typeof fetch, signal: AbortSignal): Promise<Profile> {
+  const url = profileUrl(code);
+  const page = await readDart(new URL(url), fetcher, signal);
   const table = elements(page, "table").find((t) => t.attrs.some((a) => a.name === "id" && a.value === "corpDetailTable"));
   if (!table) throw new Error("DART profile format changed");
   const fields = new Map(elements(table, "tr").flatMap((row): [string,string][] => {
@@ -74,16 +61,57 @@ async function dartProfile(name: string, today: string, fetcher: typeof fetch): 
     const [value] = elements(row, "td");
     return key && value ? [[content(key), content(value)]] : [];
   }));
-  if (legalName(fields.get("공시회사명") ?? "") !== name) return { dart: "ambiguous", sources: [] };
-  const address = fields.get("주소");
-  if (!address) return { dart: "none", sources: [] };
-  return { dart: "found", sources: [{ label: "금융감독원 DART 기업개황 · 본점", address, url: profile.href, date: today, dateLabel: "조회일" }] };
+  let homepage = "";
+  const website = fields.get("홈페이지")?.trim();
+  if (website) {
+    try { homepage = new URL(/^https?:\/\//i.test(website) ? website : "https://" + website).hostname.toLowerCase().replace(/^www\./, ""); }
+    catch { /* DART 홈페이지가 비어 있거나 URL이 아닌 값이면 식별에 쓰지 않는다. */ }
+  }
+  return { name: legalName(fields.get("공시회사명") ?? ""), address: fields.get("주소") ?? "", url, homepage };
 }
 
-export async function lookupOfficialWorkplaces(name: string, today: string, fetcher: typeof fetch = fetch): Promise<OfficialWorkplaces> {
-  const [dart, factory] = await Promise.allSettled([dartProfile(name, today, fetcher), factories()]);
-  const profile = dart.status === "fulfilled" ? dart.value : { dart: "unavailable" as const, sources: [] };
-  const addresses = factory.status === "fulfilled" && profile.dart !== "ambiguous" ? factory.value.get(name) ?? [] : [];
+async function dartProfile(name: string, today: string, fetcher: typeof fetch, domains: string[]): Promise<DartResult> {
+  const signal = AbortSignal.timeout(9000);
+  async function searchPage(number: number) {
+    const url = new URL("https://dart.fss.or.kr/dsae001/search.ax");
+    url.searchParams.set("textCrpNm", name);
+    url.searchParams.set("maxResults", "100");
+    url.searchParams.set("currentPage", String(number));
+    const list = await readDart(url, fetcher, signal);
+    if (!elements(list, "table").length) throw new Error("DART search format changed");
+    const info = elements(list, "div").find((el) => el.attrs.some((a) => a.name === "class" && a.value === "pageInfo"));
+    const pagination = info && /\[(\d+)\s*\/\s*(\d+)\]/.exec(content(info));
+    if ((number > 1 || info) && (!pagination || Number(pagination[1]) !== number)) throw new Error("DART pagination changed");
+    const codes = elements(list, "a").flatMap((anchor) => {
+      const href = anchor.attrs.find((attr) => attr.name === "href")?.value;
+      const code = /^javascript:select\('(\d{8})'\);?$/.exec(href ?? "")?.[1];
+      return code && legalName(content(anchor)) === name ? [code] : [];
+    });
+    return { codes, pages: pagination ? Number(pagination[2]) : 1 };
+  }
+  const first = await searchPage(1);
+  const candidatesFor = (codes: string[]) => [...new Set(codes)].slice(0, 10).map((code) => ({ name, url: profileUrl(code) }));
+  if (first.pages > 6 || (first.pages > 1 && !domains.length))
+    return { dart: "ambiguous", sources: [], candidates: candidatesFor(first.codes) };
+  const rest = await Promise.all(Array.from({ length: first.pages - 1 }, (_, i) => searchPage(i + 2)));
+  const codes = [...new Set([first, ...rest].flatMap((page) => page.codes))];
+  if (!codes.length) return { dart: "none", sources: [] };
+  if (codes.length > 10 || (codes.length > 1 && !domains.length)) return { dart: "ambiguous", sources: [], candidates: candidatesFor(codes) };
+  const profiles = await Promise.all(codes.map((code) => readCompanyProfile(code, fetcher, signal)));
+  const candidates = profiles.map(({ name, address, url }) => ({ name, address, url }));
+  // 공고의 근무지는 동명 법인을 선택하는 기준으로 쓰지 않는다.
+  const verified = profiles.filter((p) => p.name === name && (codes.length === 1 || domains.includes(p.homepage)));
+  if (verified.length !== 1 || profiles.some((p) => p.name !== name)) return { dart: "ambiguous", sources: [], candidates };
+  const [match] = verified;
+  if (!match.address) return { dart: "none", sources: [], ...(codes.length > 1 ? { matchedDomain: match.homepage } : {}) };
+  return { dart: "found", ...(codes.length > 1 ? { matchedDomain: match.homepage } : {}),
+    sources: [{ label: "금융감독원 DART 기업개황 · 본점", address: match.address, url: match.url, date: today, dateLabel: "조회일" }] };
+}
+
+export async function lookupOfficialWorkplaces(name: string, today: string, fetcher: typeof fetch = fetch, domains: string[] = []): Promise<OfficialWorkplaces> {
+  const [dart, factory] = await Promise.allSettled([dartProfile(name, today, fetcher, domains), factories()]);
+  const profile: DartResult = dart.status === "fulfilled" ? dart.value : { dart: "unavailable", sources: [] };
+  const addresses = !profile.matchedDomain && factory.status === "fulfilled" && profile.dart !== "ambiguous" ? factory.value.get(name) ?? [] : [];
   return {
     name, ...profile, factoriesAvailable: factory.status === "fulfilled",
     sources: [...profile.sources, ...[...new Set(addresses)].map((address) => ({

@@ -4,10 +4,44 @@ import { readClovaPage } from "./clova-ocr";
 
 const header = "회사\t모집 부문\t구분\t인원\t담당업무\t자격 및 우대사항";
 const asOf = "2026-11-23";
+const wrapped = ["하반기 신입 및 경력직 공개 채용", "모집부문 구분 담당업무 자격 요건 우대사항 근무지역",
+  "\t신입 및\t제품 개발\t[신입] 이천 치킨대학 통근 가능자\t\t이천",
+  "R/D\t\t자료 분석\t[경력]\t\t", "\t경력\t\t관련 업무 4년 이상\t\t치킨대학",
+  "사업지원\t경력\t데이터 분석\t[경력] 관련 업무 4년 이상\t\t본사 서울 송파구",
+  "구매\t신입 및 경력\t신규 거래처 관리\t[신입] 공통 요건 [경력] 관련 업무 4년 이상"].join("\n");
 const run = (posting: string, entries: [string, string][]) =>
   judgePosting({ condition: "entry", posting, asOf }, { ask: async () => ({
     candidates: entries.map(([text, value]) => ({ source: "posting", where: "지원자격", text, value })),
   }) });
+
+it("줄이 갈라진 공동채용 표에서 구매의 신입 모집과 사업지원의 경력 모집은 충돌하지 않는다", async () => {
+  const { verdict } = await run(wrapped, [["신입 및 경력", "신입가능"], ["관련 업무 4년 이상", "경력만"]]);
+  expect(verdict.code).toBe("NO_EVIDENCE");
+  expect(verdict.reason).toMatch(/구매.*신입 및 경력.*사업지원.*경력/);
+});
+
+it("찢어진 근무지역과 통근 조건에서 함께 확인한 장소를 원문 근거에 남긴다", async () => {
+  const { verdict } = await judgePosting({ posting: wrapped, asOf, condition: "location" }, { ask: async () => ({ candidates: [
+    { source: "posting", where: "근무지", text: "본사 서울 송파구", sido: "서울", sigungu: "송파구", vague: "" },
+  ] }) });
+  expect(verdict.code).toBe("NO_EVIDENCE");
+  expect(verdict.reason).toContain("이천 치킨대학");
+  expect(verdict.evidence.every((e) => wrapped.includes(e.text))).toBe(true);
+});
+
+it.each(["대졸 이상", "경력 3년 이상 우대", "경력: 3년 이내", "경력 2년 미만", "경력 6개월 ↓"])(
+  "신입·경력 병기에서 %s 때문에 ①을 낮추지 않는다", async (qualification) => {
+    const { verdict } = await run("모집부문\t구분\t자격요건\n개발\t신입/경력\t" + qualification,
+      [["신입/경력", "신입가능"], [qualification, "경력만"]]);
+    expect(verdict.code).toBe("CONFIRMED");
+    expect(verdict.questions).toEqual([]);
+  });
+
+it("신입 행의 학사 요건과 별도 경력 행의 필수 경력을 구분한다", async () => {
+  const { verdict } = await run("모집부문\t구분\t자격요건\n영업\t신입\t학사 이상\n영업\t경력\t경력 3년 이상",
+    [["신입", "신입가능"], ["경력", "경력만"], ["경력 3년 이상", "경력만"]]);
+  expect(verdict.code).toBe("CONFIRMED");
+});
 
 it("병합된 모집표와 공통사항·전형방법 세 장에서 5개 부문의 신입 표시와 경력 하한을 구분한다", async () => {
   const rows = [

@@ -171,6 +171,7 @@ describe("클로바 공고 이미지 입력", () => {
     await input(field(), "작성 중");
     await paste(field(), [png, png], "", false);
     expect(host.querySelector("dialog[open] h2")?.textContent).toContain("이미지 2장");
+    expect(host.querySelector("dialog[open]")?.textContent).toContain("외부 서비스로 보내요");
     await act(() => button("취소").click());
     expect(requests).toHaveLength(0);
     expect(URL.createObjectURL).not.toHaveBeenCalled();

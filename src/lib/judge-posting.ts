@@ -30,6 +30,7 @@ import { extractCandidates } from "./ai/extract";
 import { LINE_BULLET, linesQuoting, locationRoleLookup, statesWorkplace, WORKPLACE_LABEL } from "./ai/location-role";
 import { maskContacts, type MaskCounts } from "./ai/mask";
 import { mixedEntryTable } from "./entry-table";
+import { commutingPlaces, fragmentedEntry } from "./fragmented-recruitment-table";
 import {
   collapseSpace,
   SOURCE_NAMES,
@@ -108,6 +109,10 @@ function judge(
     const table = !texts.comparison && mixedEntryTable(texts.posting, marks, input.asOf);
     if (table) return { verdict: table, dropped };
     const verdict = judgeEntry(marks);
+    if (!texts.comparison && verdict.code === "CONFLICT") {
+      const byRow = fragmentedEntry(texts.posting, marks, input.asOf);
+      if (byRow) return { verdict: byRow, dropped };
+    }
     return { verdict: verdict.code === "CONFLICT" ? entryWithinUnits(marks, texts, verdict) : verdict, dropped };
   }
   if (input.condition === "employment") {
@@ -1596,6 +1601,13 @@ function judgeDeduped(
     }
   }
   const { verdict, dropped } = judge(input, candidates, texts);
+  if (input.condition === "location" && !texts.comparison && verdict.code === "NO_EVIDENCE") {
+    const places = commutingPlaces(texts.posting).filter((place) => !verdict.reason.includes(place));
+    if (places.length) {
+      verdict.reason += ` 근무지역과 통근 자격에 함께 적힌 곳은 ${places.join(", ")}입니다.`;
+      verdict.evidence.push(...places.map((text) => ({ kind: "posting" as const, text, sourceName: SOURCE_NAMES.posting, asOf: input.asOf })));
+    }
+  }
   return { verdict: withoutDuplicateEvidence(verdict), dropped };
 }
 
