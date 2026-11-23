@@ -1632,6 +1632,18 @@ function hasStatedForm(candidates: readonly unknown[], texts: SourceTexts, asOf:
   return verifyEmployment(candidates, texts, asOf).marks.some((mark) => mark.value !== "표기없음");
 }
 
+/** 한 게시본에서 모집부문 줄 자체가 유일한 고용형태 근거일 때만 원문 후보를 복원한다. */
+function explicitRoleForm(texts: SourceTexts) {
+  if (texts.comparison || /전환/.test(texts.posting)) return;
+  const lines = texts.posting.split(/\r?\n/).map((line) => line.trim());
+  const relevant = lines.filter((line) => hasFormWord(line) || /^모집\s*(?:부문|분야|직무)/.test(line));
+  if (relevant.length !== 1) return;
+  const [text] = relevant;
+  const match = /^모집\s*(?:부문|분야|직무)(?:\s*[:：]\s*|\s+)([가-힣A-Za-z0-9·/ -]+?)\s*[(（]\s*(정규직|계약직|무기계약직|비정규직|인턴)\s*[)）]$/.exec(text);
+  if (!match || hasFormWord(match[1]) || /우대|제외|경험|예시|아님/.test(match[1])) return;
+  return { source: "posting", where: "본문", text, value: match[2] };
+}
+
 /**
  * 고용형태: AI가 형태가 적힌 문장을 하나도 옮기지 않았는데 글에는 형태를 가리키는 말이 있으면 한 번만 더 묻는다.
  * 실제 호출에서 '사무보조 채용 / 고용형태: 계약직 / 복리후생: 정규직과 동일한 복지 제공'을 넣으면, AI가 세 번에 한 번꼴로
@@ -1639,7 +1651,7 @@ function hasStatedForm(candidates: readonly unknown[], texts: SourceTexts, asOf:
  * - 두 번째 답에 형태가 있을 때만 그 답을 쓴다. 없으면 첫 답을 쓴다(전과 같은 판정).
  * - 두 번째 호출이 실패해도 첫 답을 쓴다. 판정 실패로 만들지 않는다.
  * - 첫 호출이 오래 걸렸으면 다시 묻지 않는다.
- * 원문 일치 검사와 판정은 바꾸지 않는다. 같은 글을 같은 지시문으로 한 번 더 물을 뿐이다.
+ * 모집부문 줄에서 유일한 형태가 확인되면 원문 후보를 검증기에 보내고 재호출은 생략한다.
  */
 async function askedAgainIfNoForm(
   ask: AskModel,
@@ -1648,9 +1660,12 @@ async function askedAgainIfNoForm(
   first: unknown[],
   elapsedMs: number,
 ): Promise<unknown[]> {
-  if (input.condition !== "employment" || elapsedMs > ASK_AGAIN_WITHIN_MS) return first;
+  if (input.condition !== "employment") return first;
   if (!hasFormWord(`${texts.posting}\n${texts.comparison ?? ""}`)) return first;
   if (hasStatedForm(first, texts, input.asOf)) return first;
+  const explicit = explicitRoleForm(texts);
+  if (explicit) return [...first, explicit];
+  if (elapsedMs > ASK_AGAIN_WITHIN_MS) return first;
   try {
     const second = await extractCandidates(ask, input.condition, texts);
     return hasStatedForm(second, texts, input.asOf) ? second : first;

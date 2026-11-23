@@ -17,6 +17,39 @@ const cases = [
 ];
 
 describe("실제 공고 발췌에서 판정까지", () => {
+  const titleOnly = { source: "posting", where: "제목", text: "[경력] 26.08 임상팀 채용", value: "표기없음" };
+  const employment = (posting: string, comparison?: string) => judgePosting(
+    { posting, comparison, condition: "employment", asOf: "2026-11-23" },
+    { ask: async () => ({ candidates: [titleOnly] }) },
+  );
+
+  it("제목만 추출해도 모집부문에 명시한 정규직을 원문 그대로 확인한다", async () => {
+    const sample = postingSamples.find((item) => item.id === "taejoon")!;
+    const { verdict } = await employment(sample.posting);
+    expect(verdict.code).toBe("CONFIRMED");
+    expect(verdict.headline).toBe("정규직");
+    expect(verdict.evidence.map((item) => item.text)).toContain("모집부문 임상팀(정규직)");
+  });
+
+  it("다른 직무의 전환·우대나 다른 게시본이 있으면 한 줄로 전체 공고를 확정하지 않는다", async () => {
+    const line = "모집부문 임상팀(정규직)";
+    for (const [body, comparison] of [
+      [line + "\n영업팀 채용 후 전환 여부 협의", ""],
+      [line + "\n영업팀(계약직)", ""],
+      ["모집부문 임상팀(정규직 전환 가능)", ""],
+      ["모집부문 임상팀(정규직) 경력자 우대", ""],
+      [line, "영업팀 계약직"],
+    ]) {
+      expect((await employment(titleOnly.text + "\n" + body, comparison)).verdict.code).toBe("NO_EVIDENCE");
+    }
+  });
+
+  it("회사 이름과 무관하게 다른 모집분야의 계약직도 같은 원문 규칙으로 확인한다", async () => {
+    const text = "모집분야: 품질관리팀 (계약직)";
+    const { verdict } = await employment(titleOnly.text + "\n" + text);
+    expect(verdict.headline).toContain("계약직");
+    expect(verdict.evidence.map((item) => item.text)).toContain(text);
+  });
   it("메뉴의 모든 실제 공고에 기본 조건 판정 검증이 있다", () => {
     expect(postingSamples.map((item) => item.id).sort()).toEqual(cases.map((item) => item.id).sort());
   });
