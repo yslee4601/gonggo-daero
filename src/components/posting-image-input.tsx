@@ -90,7 +90,8 @@ export function PostingImageInput({ enabled, label, fieldId, onScan, onApply, ch
 
   function paste(event: ClipboardEvent) {
     const data = event.clipboardData;
-    if (data.getData("text/plain").trim()) return;
+    const plain = data.getData("text/plain").trim();
+    if (plain && !/^https?:\/\/\S+$/i.test(plain)) return;
     const files = Array.from(data.files ?? []).filter((file) => file.type.startsWith("image/"));
     const images = files.length ? files : Array.from(data.items)
       .filter((item) => item.kind === "file" && item.type.startsWith("image/"))
@@ -98,6 +99,9 @@ export function PostingImageInput({ enabled, label, fieldId, onScan, onApply, ch
     if (images.length) {
       event.preventDefault();
       choose(images);
+    } else if (plain && event.target instanceof HTMLTextAreaElement && !event.target.value.trim()) {
+      event.preventDefault();
+      setError("공고 주소만 복사됐어요. 공고의 글을 복사하거나 화면을 캡처해 붙여넣어 주세요.");
     }
   }
 
@@ -117,7 +121,7 @@ export function PostingImageInput({ enabled, label, fieldId, onScan, onApply, ch
   if (!enabled) return children;
   return (
     <>
-      <div className="posting-image-composer" onPaste={paste}>
+      <div className="posting-image-composer" onPaste={paste} onInput={() => { if (error) setError(""); }}>
         {pages.length > 0 && <div className="scan-file-list">
           {pages.map((page, index) => {
             const number = pages.length > 1 ? ` ${index + 1}장` : "";

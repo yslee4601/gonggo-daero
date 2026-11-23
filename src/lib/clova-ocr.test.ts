@@ -24,6 +24,34 @@ it("표 앞뒤 문단을 보존하고, 표에 중복된 단어는 행·열 순�
   expect(result).toEqual({ text: "채용\n운영\t경력 무관\n개발\t3년\n\t5년\n접수 방법", needsReview: true });
 });
 
+const word = (inferText: string, x: number, y: number, width = 20) => ({
+  inferText, lineBreak: true, ...box(x, y, width, 14),
+});
+
+it("좌우 순서가 바뀐 두 칸을 잇고 멀리 있는 독립된 열은 보존한다", () => {
+  const result = readClovaPage({ inferResult: "SUCCESS", fields: [
+    word("경력", 150, 4), word("3년", 142, 21), word("↑", 166, 21, 8),
+    word("면접 후 결정", 61, 99, 70), word("급여", 8, 100),
+    word("근무지", 8, 130, 32), word("서울 강남구", 60, 129, 65),
+    word("학력", 10, 160), word("독립된 다른 칼럼", 260, 160),
+  ] });
+  expect(result.text).toBe("경력\t3년 ↑\n급여\t면접 후 결정\n근무지\t서울 강남구\n학력\n독립된 다른 칼럼");
+});
+
+it("표가 단어 중간에서 끝나도 이어지는 우대 조건을 스킬 행으로 넘기지 않는다", () => {
+  const cell = (rowIndex: number, columnIndex: number, inferText: string) => ({
+    rowIndex, columnIndex, ...box(columnIndex * 50, rowIndex * 30, 50, 30),
+    cellTextLines: [{ cellWords: [{ inferText }] }],
+  });
+  const result = readClovaPage({ inferResult: "SUCCESS",
+    tables: [{ ...box(0, 0, 100, 60), cells: [
+      cell(0, 0, "우대"), cell(0, 1, "유관업무"), cell(1, 0, "스킬"), cell(1, 1, "C++"),
+    ] }],
+    fields: [word("경험자", 95, 8, 38), word("별도 안내", 160, 37)],
+  });
+  expect(result.text).toBe("우대\t유관업무 경험자\n스킬\tC++\n별도 안내");
+});
+
 describe("공고 이미지 OCR 요청", () => {
   const png = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
   const base = "https://example.apigw.ntruss.com/example/general";

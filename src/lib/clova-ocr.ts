@@ -1,7 +1,7 @@
 interface Vertex { x: number; y: number }
 interface Box { boundingPoly?: { vertices: Vertex[] } }
 interface Field extends Box { inferText: string; lineBreak?: boolean; inferConfidence?: number }
-interface Cell {
+interface Cell extends Box {
   rowIndex: number;
   columnIndex: number;
   cellTextLines?: { cellWords?: { inferText: string }[] }[];
@@ -9,7 +9,10 @@ interface Cell {
 interface Table extends Box { cells?: Cell[]; inferConfidence?: number }
 interface ClovaImage { inferResult?: string; fields?: Field[]; tables?: Table[] }
 
-function bounds(shape: Box) {
+interface Area { left: number; right: number; top: number; bottom: number }
+interface Line { text: string; area?: Area; firstWord?: Area }
+
+function bounds(shape: Box): Area | undefined {
   const vertices = shape.boundingPoly?.vertices;
   if (!vertices?.length) return;
   const x = vertices.map((v) => v.x);
@@ -17,28 +20,80 @@ function bounds(shape: Box) {
   return { left: Math.min(...x), right: Math.max(...x), top: Math.min(...y), bottom: Math.max(...y) };
 }
 
-// 일반 필드에도 포함된 표 단어는 한 번만 쓰고, 직무와 자격은 같은 행에 둔다.
+function union(a?: Area, b?: Area): Area | undefined {
+  if (!a || !b) return a ?? b;
+  return { left: Math.min(a.left, b.left), right: Math.max(a.right, b.right),
+    top: Math.min(a.top, b.top), bottom: Math.max(a.bottom, b.bottom) };
+}
+
+function tableRows(table: Table) {
+  const rows = new Map<number, { columns: string[]; area?: Area }>();
+  for (const cell of table.cells ?? []) {
+    const row = rows.get(cell.rowIndex) ?? { columns: [] };
+    const words = (cell.cellTextLines ?? []).flatMap((line) => line.cellWords ?? []);
+    row.columns[cell.columnIndex] = words.map((word) => word.inferText).join(" ");
+    row.area = union(row.area, bounds(cell));
+    rows.set(cell.rowIndex, row);
+  }
+  return [...rows.entries()].sort(([a], [b]) => a - b)
+    .map(([, row]) => ({ text: row.columns.join("\t"), area: row.area }));
+}
+
+const postingLabel = /^(?:모집분야|모집인원|고용형태|근무형태|급여|근무시간|근무지|지역|경력|학력|직책|우대|스킬|마감일)[:：]?$/;
+const quantitySuffix = /^(?:↑|↓|이상|이하)$/;
+
+// 좌우 두 칸이 서로 다른 줄로 반환될 때 같은 높이에서 가장 가까운 값만 잇는다.
+// 독립된 열의 문단이나 카드에는 원래 읽기 순서를 유지한다.
+function joinFormLines(lines: Line[]) {
+  const positioned = lines.filter((line): line is Line & { area: Area } => Boolean(line.area));
+  const quantities = positioned.filter((line) => /^\d+(?:\.\d+)?\s*(?:년|개월|세|명)$/.test(line.text));
+  const labels = positioned.filter((line) => postingLabel.test(line.text));
+  for (const line of [...quantities, ...labels]) {
+    const label = postingLabel.test(line.text);
+    const a = line.area;
+    const height = a.bottom - a.top;
+    let next: (Line & { area: Area }) | undefined;
+    for (const other of positioned) {
+      const b = other.area;
+      const gap = b.left - a.right;
+      if (!other.text || other === line || gap < -1 || gap > height * (label ? 3 : 1)
+        || Math.abs((a.top + a.bottom) - (b.top + b.bottom)) > Math.min(height, b.bottom - b.top) * 0.8) continue;
+      if (!next || b.left < next.area.left) next = other;
+    }
+    if (!next || postingLabel.test(next.text) || (!label && !quantitySuffix.test(next.text))) continue;
+    line.text += (label ? "\t" : " ") + next.text;
+    line.area = union(line.area, next.area)!;
+    next.text = "";
+  }
+  for (const label of positioned.filter((line) => line.text === "경력")) {
+    const a = label.area;
+    const height = a.bottom - a.top;
+    const below = positioned.filter(({ text, area: b }) =>
+      /^\d+\s*년\s*(?:↑|↓|이상|이하)$/.test(text) && b.top >= a.bottom - 1 && b.top <= a.bottom + height
+      && Math.abs((a.left + a.right) - (b.left + b.right)) <= height);
+    if (below.length === 1) {
+      label.text += "\t" + below[0].text;
+      below[0].text = "";
+    }
+  }
+}
+
 export function readClovaPage(image: ClovaImage) {
   if (image.inferResult !== "SUCCESS") throw new Error("recognition failed");
   const tables = (image.tables ?? []).flatMap((table) => {
     const area = bounds(table);
-    if (!area) return [];
-    const rows = new Map<number, string[]>();
-    for (const cell of [...(table.cells ?? [])].sort((a, b) => a.rowIndex - b.rowIndex || a.columnIndex - b.columnIndex)) {
-      const words = (cell.cellTextLines ?? []).flatMap((line) => line.cellWords ?? []);
-      const row = rows.get(cell.rowIndex) ?? [];
-      row[cell.columnIndex] = words.map((word) => word.inferText).join(" ");
-      rows.set(cell.rowIndex, row);
-    }
-    const text = [...rows.values()].map((row) => row.join("\t")).join("\n");
-    return text.trim() ? [{ area, text }] : [];
+    const rows = tableRows(table);
+    return area && rows.some((row) => row.text.trim()) ? [{ area, rows }] : [];
   });
-  const lines: { text: string; top: number; left: number }[] = [];
-  let line: string[] = [];
-  let top = 0, left = 0;
+  const lines: Line[] = [];
+  let words: string[] = [];
+  let lineArea: Area | undefined;
+  let firstWord: Area | undefined;
   function finishLine() {
-    if (line.length) lines.push({ text: line.join(" "), top, left });
-    line = [];
+    if (words.length) lines.push({ text: words.join(" "), area: lineArea, firstWord });
+    words = [];
+    lineArea = undefined;
+    firstWord = undefined;
   }
   for (const field of image.fields ?? []) {
     const area = bounds(field);
@@ -49,17 +104,32 @@ export function readClovaPage(image: ClovaImage) {
       finishLine();
       continue;
     }
-    if (!line.length) { top = area?.top ?? 0; left = area?.left ?? 0; }
-    if (field.inferText) line.push(field.inferText);
+    if (field.inferText) {
+      if (!words.length) firstWord = area;
+      words.push(field.inferText);
+      lineArea = union(lineArea, area);
+    }
     if (field.lineBreak) finishLine();
   }
   finishLine();
-  if (tables.length) {
-    for (const { area, text } of tables) lines.push({ ...area, text });
-    lines.sort((a, b) => a.top - b.top || a.left - b.left);
+  joinFormLines(lines);
+  for (const { area, rows } of tables) {
+    // 표 오른쪽 경계가 단어 중간에서 끊겼으면 이어지는 일반 글을 원래 셀로 돌려놓는다.
+    for (const line of lines) {
+      const box = line.firstWord;
+      if (!line.text || !box || box.left >= area.right || box.right <= area.right) continue;
+      const middle = (box.top + box.bottom) / 2;
+      const row = rows.find((r) => r.area && middle >= r.area.top && middle < r.area.bottom);
+      if (row) {
+        row.text += " " + line.text;
+        line.text = "";
+      }
+    }
+    lines.push({ text: rows.map((row) => row.text).join("\n"), area });
   }
+  if (tables.length) lines.sort((a, b) => (a.area?.top ?? 0) - (b.area?.top ?? 0) || (a.area?.left ?? 0) - (b.area?.left ?? 0));
   return {
-    text: lines.map((part) => part.text).join("\n"),
+    text: lines.filter((line) => line.text).map((line) => line.text).join("\n"),
     needsReview: [...(image.fields ?? []), ...(image.tables ?? [])].some((part) =>
       part.inferConfidence !== undefined && part.inferConfidence < 0.85),
   };
