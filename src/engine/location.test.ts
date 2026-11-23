@@ -1424,6 +1424,12 @@ describe("판정 규칙 B: 실제 근무지 — 첫 줄", () => {
     expect(verdict.questions[0]).toContain("삼성동");
   });
 
+  it("동 뒤 도로명이 이어지면 동을 보존하고 시가 판정 지역과 다르면 원문의 동을 붙이지 않는다", () => {
+    const judged = (text: string, sido: string, sigungu: string) => judgeLocation([mark("근무지", text, { sido, sigungu })], []);
+    expect(judged("서울시 강남구 삼성동 테헤란로 1", "서울", "강남구").headline).toContain("삼성동");
+    expect(judged("경기 수원시 분당구 정자동", "경기", "성남시 분당구").headline).not.toContain("정자동");
+  });
+
   it("'본사'라고만 적었고 회사의 공식 주소가 없으면 첫 줄의 근무지는 '본사'다", () => {
     const verdict = judgeLocation([mark("근무지", "근무지: 본사", { vague: "본사" })], []);
 

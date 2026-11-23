@@ -1,9 +1,18 @@
 import { expect, it } from "vitest";
 import { judgePosting } from "./judge-posting";
 import { readClovaPage } from "./clova-ocr";
+import { mixedEntryTable } from "./entry-table";
 
 const header = "회사\t모집 부문\t구분\t인원\t담당업무\t자격 및 우대사항";
 const asOf = "2026-11-23";
+
+it("같은 모집부문의 다른 직무를 합치지 않고 독립 제목과 필수요건은 기존 대조로 넘긴다", () => {
+  const header = "모집부문\t모집직무\t구분\t우대자격\t필수요건";
+  const table = [header, "개발\t백엔드\t신입\t\t", "개발\t프런트엔드\t경력\t\t"].join("\n");
+  expect(mixedEntryTable(table, [], asOf)?.code).toBe("NO_EVIDENCE");
+  expect(mixedEntryTable(table.replace("신입\t\t", "신입\t\t신입 지원 불가"), [], asOf)).toBeUndefined();
+  expect(mixedEntryTable("경력직 채용\n" + table, [{ where: "제목", text: "경력", value: "경력만", sourceName: "공고", asOf }], asOf)).toBeUndefined();
+});
 const wrapped = ["하반기 신입 및 경력직 공개 채용", "모집부문 구분 담당업무 자격 요건 우대사항 근무지역",
   "\t신입 및\t제품 개발\t[신입] 이천 치킨대학 통근 가능자\t\t이천",
   "R/D\t\t자료 분석\t[경력]\t\t", "\t경력\t\t관련 업무 4년 이상\t\t치킨대학",

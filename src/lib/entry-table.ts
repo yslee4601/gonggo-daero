@@ -27,10 +27,11 @@ export function mixedEntryTable(posting: string, marks: EntryMark[], asOf: strin
   });
   if (header < 0) return;
   const names = lines[header].split("\t").map((cell) => cell.replace(/\s/g, ""));
-  const roleAt = names.findIndex((name) => ROLE.test(name));
+  const roleColumns = names.flatMap((name, index) => ROLE.test(name) ? [index] : []);
   const trackAt = names.findIndex((name) => TRACK.test(name));
   const companyAt = names.findIndex((name) => /^(?:회사|회사명)$/.test(name));
-  const qualificationAt = names.findIndex((name) => /자격|요건/.test(name));
+  const qualificationColumns = names.flatMap((name, index) => /자격|요건/.test(name) &&
+    !/^(?:우대|선호)(?:자격|요건|조건)/.test(name) ? [index] : []);
   const open = new Map<string, string>();
   const careerRoles = new Set<string>();
   const withMinimum = new Set<string>();
@@ -54,12 +55,14 @@ export function mixedEntryTable(posting: string, marks: EntryMark[], asOf: strin
     sawNew ||= isNew;
     sawCareer ||= track === "경력" || separateTracks;
     tableLines.push(line);
-    const qualification = (cells[qualificationAt] ?? "").split(/[·•;,，]|\s+및\s+|\s+\.\s+/)
+    const qualification = qualificationColumns.flatMap((index) =>
+      (cells[index] ?? "").split(/[·•;,，]|\s+및\s+|\s+\.\s+/))
       .filter((part) => !/우대|선호|가점|가산점/.test(part) && !unspecifiedEntryRequirement(part)).join(" ");
     if (isNew && /경력/.test(qualification) && !/경력\s*무관/.test(qualification)) hasOtherQualification = true;
     // 신입 행에 직접 적은 지원 제한 등은 기존 모집단위 충돌 판정으로 넘긴다.
     if (/신입.{0,12}(?:불가|제외|불가능)|경력(?:직|자)만|(?:전원|모두|공통).*(?:경력|필수)|경력.*필수/.test(qualification)) return;
-    const role = cells[roleAt];
+    const roleParts = roleColumns.map((index) => cells[index]);
+    const role = roleParts.every(Boolean) ? roleParts.join(" / ") : "";
     if (!role || cells.length > names.length) {
       if (isNew || cells.length > names.length) ambiguous = true;
       // 이름이 비어 있는 경력 행은 특정 직무에 귀속시키지 않는다.
@@ -80,7 +83,7 @@ export function mixedEntryTable(posting: string, marks: EntryMark[], asOf: strin
   const stated = marks.filter((mark) => mark.value !== "표기없음" && !(mark.where.endsWith("제목") &&
     lines.slice(0, header).some((line) => JOINT_TITLE.test(line) && line.includes(mark.text))));
   if (outside.some((line) => line.includes("\t") && /모집\s*(?:부문|분야)|채용\s*구분/.test(line)) ||
-      stated.some((mark) => !tableLines.some((line) => line.includes(mark.text)) ||
+      stated.some((mark) => mark.where.endsWith("제목") || !tableLines.some((line) => line.includes(mark.text)) ||
         outside.some((line) => line.includes(mark.text) && /신입|경력(?:직|자)?\s*(?:필수|[0-9])/.test(line)))) return;
   const roles = [...open.keys()];
   const confirmedCount = !ambiguous && roles.length > 0;
