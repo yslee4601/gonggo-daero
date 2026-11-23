@@ -27,16 +27,16 @@ function union(a?: Area, b?: Area): Area | undefined {
 }
 
 function tableRows(table: Table) {
-  const rows = new Map<number, { columns: string[]; area?: Area }>();
+  const rows = new Map<number, { columns: string[]; rightCell?: Area }>();
   for (const cell of table.cells ?? []) {
     const row = rows.get(cell.rowIndex) ?? { columns: [] };
     const words = (cell.cellTextLines ?? []).flatMap((line) => line.cellWords ?? []);
+    if (cell.columnIndex >= row.columns.length) row.rightCell = bounds(cell);
     row.columns[cell.columnIndex] = words.map((word) => word.inferText).join(" ");
-    row.area = union(row.area, bounds(cell));
     rows.set(cell.rowIndex, row);
   }
   return [...rows.entries()].sort(([a], [b]) => a - b)
-    .map(([, row]) => ({ text: row.columns.join("\t"), area: row.area }));
+    .map(([, row]) => ({ text: row.columns.join("\t"), rightCell: row.rightCell }));
 }
 
 const postingLabel = /^(?:모집분야|모집인원|고용형태|근무형태|급여|근무시간|근무지|지역|경력|학력|직책|우대|스킬|마감일)[:：]?$/;
@@ -100,7 +100,8 @@ export function readClovaPage(image: ClovaImage) {
       const middle = (area.top + area.bottom) / 2;
       const edge = tables.find((t) => area.left < t.area.right && area.right > t.area.right
         && middle >= t.area.top && middle < t.area.bottom);
-      const clipped = edge?.rows.find((r) => r.area && middle >= r.area.top && middle < r.area.bottom);
+      const clipped = edge?.rows.find(({ rightCell }) => rightCell && area.left < rightCell.right
+        && area.right > rightCell.right && middle >= rightCell.top && middle < rightCell.bottom);
       // 표 경계가 글자 중간을 자르면 해당 행에 이어 쓴다. 이미 셀 끝에 포함된 단어는 한 번만 쓴다.
       const last = continuation?.last;
       const continues = last && area.left >= last.right - 1 && area.left - last.right <= 2 * (last.bottom - last.top)

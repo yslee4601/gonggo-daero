@@ -62,6 +62,17 @@ it.each(["경험", "경험 강점"])("경계에 걸친 단어의 중심이 표 �
   expect(result.text).toBe("경험 강점 우대");
 });
 
+it("왼쪽 병합 셀이 두 행을 차지해도 표의 이어지는 글은 오른쪽 우대 행에 붙는다", () => {
+  const cell = (rowIndex: number, columnIndex: number, text: string, top: number, height: number) => ({
+    rowIndex, columnIndex, ...box(columnIndex * 50, top, 50, height),
+    cellTextLines: [{ cellWords: [{ inferText: text }] }],
+  });
+  const result = readClovaPage({ inferResult: "SUCCESS", tables: [{ ...box(0, 0, 100, 60),
+    cells: [cell(0, 1, "필수: 경력 3년", 0, 30), cell(0, 0, "개발", 0, 60), cell(1, 1, "우대: 유관업무", 30, 30)],
+  }], fields: [word("경험자", 94, 40)] });
+  expect(result.text).toBe("개발\t필수: 경력 3년\n\t우대: 유관업무 경험자");
+});
+
 describe("공고 이미지 OCR 요청", () => {
   const png = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
   const base = "https://example.apigw.ntruss.com/example/general";
