@@ -1414,7 +1414,7 @@ describe("판정 규칙 B: 실제 근무지 — 첫 줄", () => {
     const verdict = judgeLocation([SEONGNAM], []);
 
     expect(verdict.code).toBe("NO_EVIDENCE");
-    expect(verdict.headline).toBe("공고에 적힌 근무지 · 경기 성남시 분당구");
+    expect(verdict.headline).toBe("경기 성남시 분당구 · 미리 검증한 회사 주소와 대조하지 못했어요");
   });
 
   it("'본사'라고만 적었고 회사의 공식 주소가 없으면 첫 줄의 근무지는 '본사'다", () => {

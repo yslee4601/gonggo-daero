@@ -72,6 +72,7 @@ export function employerNames(posting: string): string[] {
       // may be the rest of that name, so let the user supply the full spelling.
       const before = line.slice(0, match.index).trimEnd();
       const after = line.slice(match.index + match[0].length).trimStart();
+      if (match[2] && /(?:에서|으로|은|는)$/.test(match[2])) return [];
       if (match[1] && /[가-힣A-Za-z0-9]$/.test(before)) return [];
       if (match[2] && /^[가-힣A-Za-z0-9]/.test(after) &&
         !/^(?:채용|모집|직원|신입|경력|정규직|계약직|및|또는|[가-힣]*공장)(?:\s|$|[(:·])/.test(after)) return [];

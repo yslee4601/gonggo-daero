@@ -34,6 +34,8 @@ describe("미등록 회사 공식 주소 대조", () => {
   it("회사 단서가 없으면 비우고, 여러 법인이 나오면 모두 후보로 남긴다", () => {
     expect(employerNames("㈜알피바이오 마도공장")).toEqual(["알피바이오"]);
     expect(employerNames("알피바이오(주) 생산직 모집")).toEqual(["알피바이오"]);
+    expect(employerNames("㈜알피바이오에서 모집")).toEqual([]);
+    expect(employerNames("주식회사 알피바이오는 채용")).toEqual([]);
     expect(employerNames("회사명: 알피바이오\n고객사 ㈜테스트")).toEqual(["알피바이오"]);
     expect(employerNames("㈜회사하나 / ㈜회사둘")).toEqual(["회사하나", "회사둘"]);
     expect(employerNames("브랜드 마케터 채용")).toEqual([]);

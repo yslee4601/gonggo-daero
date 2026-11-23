@@ -503,7 +503,7 @@ export function judgeLocation(marks: LocationMark[], facts: CompanyFact[]): Verd
     : `공고에 적힌 ${placeName} 근무지는 어떤 사업장인가요?`;
 
   if (sites.length === 0) {
-    return noSites(askAboutPlace, `공고에 적힌 근무지 · ${placeName}`);
+    return noSites(askAboutPlace, `${placeName} · 미리 검증한 회사 주소와 대조하지 못했어요`);
   }
 
   // 사업장마다, 공고의 문장들이 그 사업장과 어떤 사이인지 본다.
