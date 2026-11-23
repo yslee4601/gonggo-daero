@@ -521,6 +521,8 @@ button:disabled { cursor: default; }
   font-size: .86rem;
 }
 .source-index li:last-child { padding-bottom: 0; }
+.source-quote { min-width: 0; overflow-wrap: anywhere; }
+.source-quote > span { display: block; color: var(--muted); white-space: pre-line; }
 .source-index time { white-space: nowrap; color: var(--muted); font-size: .78rem; }
 .text-action { display: inline-flex; align-items: center; gap: .65rem; min-height: 2.75rem; color: var(--accent); font-size: .88rem; font-weight: 700; }
 .text-action:hover, .evidence-source a { text-decoration: underline; text-underline-offset: .2em; }

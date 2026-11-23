@@ -140,7 +140,7 @@ function PostingEditor({
         <ExamplePicker canLoad={canLoadExample} onLoad={onLoad} />
       </div>
       <p id="privacy-hint" className="privacy-note">
-        이름·연락처를 가린 공고를 넣어 주세요.{imageInput && " 첨부한 이미지는 네이버 클로바 OCR로 보내고, 읽은 글을 입력칸에 바로 넣어요."}
+        이름·연락처를 가린 공고를 넣어 주세요.
       </p>
       <div className="posting-fields">
         <PostingField name="posting" value={draft.posting} issue={issue} onChange={onChange} onScan={onScan} imageInput={imageInput} />

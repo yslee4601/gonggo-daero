@@ -1,4 +1,10 @@
 import type { Verdict } from "@/types";
+
+/** 상한 또는 다른 경력 요건을 가리키는 말만으로는 최소 경력을 정할 수 없다. */
+export function unspecifiedEntryRequirement(text: string): boolean {
+  return /^(?:[·•-]\s*)?(?:(?:(?:관련|업무|실무|동종|업계|직무|분야|유관)\s*)*경력\s*[:：]?\s*)?(?:최대\s*)?\d+(?:\.\d+)?\s*(?:년|개월)\s*(?:이하|이내|미만|↓)[.!]?$/.test(text.trim()) ||
+    /^(?:경력\s*[:：]\s*)?경력\s*요건\s*부합자$/.test(text.trim());
+}
 import { withDirection, withTopic } from "./korean";
 import { postingEvidence, type PostingMark } from "./marks";
 
@@ -59,7 +65,7 @@ export function judgeEntry(marks: EntryMark[]): Verdict {
       condition: "entry",
       code: "CONFLICT",
       reason: `${summary}입니다. 신입이 지원할 수 있는지가 서로 다르게 적혀 있습니다.`,
-      evidence,
+      evidence: [first, second, ...marked.filter((mark) => mark !== first && mark !== second)].map(postingEvidence),
       questions: [
         `${withTopic(first.where)} ${LABELS[first.value]}, ${withTopic(second.where)} ${withDirection(LABELS[second.value])} 되어 있는데, 신입도 지원할 수 있나요?`,
       ],

@@ -60,9 +60,9 @@ export function PostingImageInput({ enabled, label, fieldId, onScan, onApply, ch
           ? { ...item, status: "done", text, notice: needsReview ? "불확실한 글자가 있어요. 숫자와 단위를 원본과 대조해 주세요." : undefined } : item));
       } catch (cause) {
         if (controller.signal.aborted || !liveUrls.current.has(page.url)) return;
-        const notice = timeout.aborted ? "클로바 응답 시간이 길어졌어요. 이미지를 다시 첨부해 주세요."
+        const notice = timeout.aborted ? "이미지를 읽는 데 시간이 오래 걸려요. 이미지를 다시 첨부해 주세요."
           : cause instanceof Error && !(cause instanceof TypeError) && !(cause instanceof DOMException)
-            ? cause.message : "클로바 판독을 마치지 못했어요. 이미지를 다시 첨부해 주세요.";
+            ? cause.message : "이미지를 읽지 못했어요. 이미지를 다시 첨부해 주세요.";
         setPages((current) => current.map((item) => item.id === page.id ? { ...item, status: "failed", notice } : item));
       }
     }
@@ -126,7 +126,7 @@ export function PostingImageInput({ enabled, label, fieldId, onScan, onApply, ch
           {pages.map((page, index) => {
             const number = pages.length > 1 ? ` ${index + 1}장` : "";
             const status = page.status === "done" ? (page.notice ? "원본 확인" : "입력됨")
-              : page.status === "failed" ? "판독 실패" : page.id === next?.id ? "클로바 판독 중…" : "대기 중";
+              : page.status === "failed" ? "판독 실패" : page.id === next?.id ? "읽는 중…" : "대기 중";
             return <div className="scan-file-chip" key={page.id}>
               <button type="button" className="scan-file-thumb" aria-label={label + number + " 이미지 확인"}
                 title="원본 이미지와 읽어낸 글 확인" data-pending-scan={page.status === "done" ? undefined : true}
@@ -158,7 +158,7 @@ export function PostingImageInput({ enabled, label, fieldId, onScan, onApply, ch
       {selection.length > 0 && <dialog className="clear-dialog" ref={privacyDialog}
         aria-labelledby={id + "-privacy"} onClose={() => setSelection([])}>
         <header><h2 id={id + "-privacy"}>이미지 {selection.length}장에 개인정보가 없나요?</h2></header>
-        <p>담당자 이름·전화번호·이메일이 없거나 가려진 이미지만 첨부해 주세요. 네이버 클로바가 읽은 글은 공고에 바로 들어갑니다.</p>
+        <p>글자를 읽기 위해 이미지를 외부 서비스로 보내요. 담당자 이름·전화번호·이메일을 가린 뒤 첨부해 주세요.</p>
         <div className="form-actions">
           <button type="button" className="secondary-button" onClick={() => privacyDialog.current?.close()}>취소</button>
           <button type="button" className="primary-button" onClick={attach}>개인정보 없는 이미지 첨부</button>
@@ -169,7 +169,6 @@ export function PostingImageInput({ enabled, label, fieldId, onScan, onApply, ch
           <h2 id={id}>{label} 이미지 확인</h2>
           <button type="button" className="secondary-button" onClick={() => dialog.current?.close()}>닫기</button>
         </header>
-        <p className="section-hint">클로바가 읽은 글은 공고 입력칸에서 수정할 수 있어요.</p>
         {pages.map((page, index) => {
           const prefix = pages.length > 1 ? `${index + 1}장 · ` : "";
           return <section key={page.id} data-page-row={page.id} className="scan-review-page">
@@ -182,10 +181,10 @@ export function PostingImageInput({ enabled, label, fieldId, onScan, onApply, ch
                 </div>
               </div>
               <div>
-                <p className="field-label">{prefix}클로바 판독본</p>
+                <p className="field-label">{prefix}읽어낸 글</p>
                 {page.text && <pre className="clova-result">{page.text}</pre>}
                 {(page.notice || page.status === "queued") && <p className="scan-status" role="status">
-                  {page.notice ?? (page.id === next?.id ? "클로바가 읽고 있어요…" : "앞 이미지를 읽은 뒤 시작해요.")}
+                  {page.notice ?? (page.id === next?.id ? "이미지를 읽고 있어요…" : "앞 이미지를 읽은 뒤 시작해요.")}
                 </p>}
                 {page.status === "failed" && <button type="button" className="secondary-button" onClick={() => remove(page)}>{prefix}이미지 제거</button>}
               </div>

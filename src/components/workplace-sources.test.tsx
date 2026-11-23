@@ -42,6 +42,26 @@ describe("공식 주소 자동 조회", () => {
       expect(request).not.toHaveBeenCalled();
       expect(host.querySelector("input")).not.toBeNull();
     });
+  it("삼성동만 명시한 공동채용 공고에서 두 회사의 공식 주소를 각각 조회한다", async () => {
+    const posting = "신영·신영에셋\n신입/경력사원 공개채용\n회사\t모집 부문\t구분\n신영\t개발\t신입\n\t자금\t신입\n신영 에셋\t물류\t경력\n근무지\n서울시 강남구 삼성동\n채용 문의: 문의용 메일 jobs@example.com";
+    request.mockImplementation(async (input) => {
+      const params = new URL(String(input), "http://localhost").searchParams;
+      expect(params.get("domains")).toBe("example.com");
+      expect(String(input)).not.toContain("jobs");
+      const name = params.get("name");
+      return Response.json({ name, dart: "found", factoriesAvailable: true, sources: [{
+        label: "DART 본점", address: "서울특별시 강남구 영동대로 517" + (name === "신영" ? " (삼성동, 아셈타워)" : ""),
+        url: "https://dart.fss.or.kr/", date: "2026-11-23", dateLabel: "조회일",
+      }] });
+    });
+    await act(async () => root.render(<WorkplaceSources posting={posting} evidence={[]} />));
+    expect(request).toHaveBeenCalledTimes(2);
+    const sections = host.querySelectorAll(".workplace-lookup");
+    expect(sections[0].textContent).toContain("신영");
+    expect(sections[0].textContent).toContain("삼성동까지 일치");
+    expect(sections[1].textContent).toContain("신영에셋");
+    expect(sections[1].textContent).toContain("공식 주소에 동·읍·면 표기 없음");
+  });
   it("공백이 있는 법인명의 첫 단어만 자동 조회하지 않는다", async () => {
     await render("주식회사 한국 에너지");
     expect(request).not.toHaveBeenCalled();

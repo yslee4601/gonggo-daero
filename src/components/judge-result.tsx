@@ -137,7 +137,8 @@ export function JudgeResult({
   const company = showsCompany(notes, verdict.condition) ? notes.company : undefined;
   // '회사 다시 고르기' 단추는 고른 회사 줄 바로 뒤에 붙인다.
   const chosenLine = company?.status === "matched" && onChooseCompany ? describeCompany(company) : undefined;
-  const lookup = Boolean(posting) && verdict.condition === "location" && company?.status !== "matched" && !notes.aiFailed && !notes.tooLong;
+  // 회사명과 명시적인 근무지 칸으로 하는 공식 조회는 AI 호출 성공 여부와 독립적이다.
+  const lookup = Boolean(posting) && verdict.condition === "location" && !notes.tooLong;
 
   return (
     <section className="demo-results" aria-labelledby="result-title">

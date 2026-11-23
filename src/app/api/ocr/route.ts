@@ -7,7 +7,7 @@ const allClients = createRateLimiter([{ limit: 120, windowMs: 60_000 }], { maxKe
 const json = (body: object, status: number) => Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
 
 export async function POST(request: Request) {
-  if (!clovaConfigured()) return json({ error: "클로바 연결이 설정되지 않았어요." }, 503);
+  if (!clovaConfigured()) return json({ error: "지금은 이미지를 읽을 수 없어요. 공고 글을 직접 입력해 주세요." }, 503);
   const origin = request.headers.get("origin");
   // Next 개발 서버는 요청 URL의 127.0.0.1을 localhost로 바꿀 수 있다. 브라우저가 실제로 부른 Host와 비교한다.
   const host = request.headers.get("host") ?? new URL(request.url).host;
@@ -43,8 +43,8 @@ export async function POST(request: Request) {
     perClient.record(key);
     allClients.record("all");
     const result = await recognizeClova(bytes, mime === "image/png" ? "png" : "jpg", request.signal);
-    return result.text ? json(result, 200) : json({ error: "클로바가 글자를 찾지 못했어요." }, 422);
+    return result.text ? json(result, 200) : json({ error: "이미지에서 글자를 찾지 못했어요." }, 422);
   } catch {
-    return json({ error: "클로바 판독을 마치지 못했어요. 잠시 뒤 이미지를 다시 첨부하거나 글을 직접 입력해 주세요." }, 502);
+    return json({ error: "이미지를 읽지 못했어요. 잠시 뒤 이미지를 다시 첨부하거나 글을 직접 입력해 주세요." }, 502);
   }
 }

@@ -70,7 +70,7 @@ describe("클로바 공고 이미지 입력", () => {
     await input(field(id), "직접 작성");
     await done(0, "수습 급여 90%");
     expect(field(id).value).toBe("직접 작성\n\n수습 급여 90%");
-    expect(host.textContent).not.toMatch(/클로바 결과 사용|기준 공고에 추가|비교 공고에 추가|기기에서 글/);
+    expect(host.textContent).not.toMatch(/네이버|클로바|기준 공고에 추가|비교 공고에 추가|기기에서 글/);
     expect(host.querySelector("[data-pending-scan]")).toBeNull();
     const label = id === "posting" ? "기준 공고" : "비교 공고";
     await act(() => named(label + " 이미지 확인").click());
@@ -111,14 +111,14 @@ describe("클로바 공고 이미지 입력", () => {
 
   it("클로바가 실패하면 실패한 장을 표시하고 다음 장을 읽는다", async () => {
     await paste(field(), [png, png]);
-    await act(() => requests[0].fail(new Error("클로바 연결이 설정되지 않았어요.")));
+    await act(() => requests[0].fail(new Error("지금은 이미지를 읽을 수 없어요. 공고 글을 직접 입력해 주세요.")));
     await done(1, "읽힌 공고", true);
     expect(field().value).toBe("읽힌 공고");
     expect(host.textContent).toContain("판독 실패");
     await act(() => button("판정 보기").click());
     await act(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
     expect(host.querySelector("dialog")?.open).toBe(true);
-    expect(host.querySelector("dialog")?.textContent).toContain("클로바 연결이 설정되지 않았어요.");
+    expect(host.querySelector("dialog")?.textContent).toContain("지금은 이미지를 읽을 수 없어요. 공고 글을 직접 입력해 주세요.");
     await act(() => button("1장 · 이미지 제거").click());
     expect(host.querySelector("[data-pending-scan]")).toBeNull();
   });
@@ -171,15 +171,17 @@ describe("클로바 공고 이미지 입력", () => {
     await input(field(), "작성 중");
     await paste(field(), [png, png], "", false);
     expect(host.querySelector("dialog[open] h2")?.textContent).toContain("이미지 2장");
+    expect(host.querySelector("dialog[open]")?.textContent).toContain("외부 서비스로 보내요");
     await act(() => button("취소").click());
     expect(requests).toHaveLength(0);
     expect(URL.createObjectURL).not.toHaveBeenCalled();
     expect(field().value).toBe("작성 중");
   });
 
-  it("빠른 입력 화면에서 첨부 전 전송처와 개인정보 가리기 안내를 제공한다", () => {
+  it("빠른 입력 화면에서 개인정보 가리기 안내를 제공한다", () => {
     expect(host.textContent).not.toMatch(/입력 방식|나란히 비교|단계별 안내/);
-    expect(host.querySelector("#privacy-hint")?.textContent).toContain("네이버 클로바 OCR");
+    expect(host.querySelector("#privacy-hint")?.textContent).toContain("이름·연락처를 가린 공고");
+    expect(host.textContent).not.toMatch(/네이버|클로바|CLOVA/i);
     expect(host.querySelectorAll('input[name="condition"]')).toHaveLength(4);
   });
 

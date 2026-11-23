@@ -4,6 +4,7 @@ interface Field extends Box { inferText: string; lineBreak?: boolean; inferConfi
 interface Cell extends Box {
   rowIndex: number;
   columnIndex: number;
+  rowSpan?: number;
   cellTextLines?: { cellWords?: (Box & { inferText: string })[] }[];
 }
 interface Table extends Box { cells?: Cell[]; inferConfidence?: number }
@@ -28,15 +29,29 @@ function union(a?: Area, b?: Area): Area | undefined {
 
 function tableRows(table: Table) {
   const rows = new Map<number, { columns: string[]; rightCell?: Area; lastWord?: Box & { inferText: string } }>();
-  for (const cell of table.cells ?? []) {
+  const cells = table.cells ?? [];
+  const textOf = (cell: Cell) => (cell.cellTextLines ?? []).flatMap((line) => line.cellWords ?? []);
+  // 명시적으로 병합된 회사·부문 이름만 그 범위의 기존 행에 보존한다.
+  const identityColumns = new Set(cells.filter((cell) => cell.rowIndex === 0 &&
+    /^(?:회사(?:명)?|(?:모집|채용)(?:부문|분야|직무))$/.test(textOf(cell).map((word) => word.inferText).join("").replace(/\s/g, "")))
+    .map((cell) => cell.columnIndex));
+  for (const cell of cells) {
     const row = rows.get(cell.rowIndex) ?? { columns: [] };
-    const words = (cell.cellTextLines ?? []).flatMap((line) => line.cellWords ?? []);
+    const words = textOf(cell);
     if (cell.columnIndex >= row.columns.length) {
       row.rightCell = bounds(cell);
       row.lastWord = words.at(-1);
     }
     row.columns[cell.columnIndex] = words.map((word) => word.inferText).join(" ");
     rows.set(cell.rowIndex, row);
+  }
+  for (const cell of cells) {
+    if (!cell.rowIndex || !identityColumns.has(cell.columnIndex) || !(cell.rowSpan && cell.rowSpan > 1)) continue;
+    const name = rows.get(cell.rowIndex)?.columns[cell.columnIndex];
+    if (!name) continue;
+    for (let index = cell.rowIndex + 1; index < cell.rowIndex + cell.rowSpan && rows.has(index); index++) {
+      rows.get(index)!.columns[cell.columnIndex] ??= name;
+    }
   }
   return [...rows.entries()].sort(([a], [b]) => a - b)
     .map(([, row]) => ({ text: row.columns.join("\t"), rightCell: row.rightCell, lastWord: row.lastWord }));

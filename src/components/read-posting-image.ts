@@ -25,6 +25,6 @@ export async function readPostingImage(url: string, signal: AbortSignal): Promis
     method: "POST", body: pixels, signal, headers: { "x-ocr-source": "posting-image" },
   });
   const data = await response.json();
-  if (!response.ok || !data.text?.trim()) throw new Error(data.error ?? "클로바가 글자를 찾지 못했어요.");
+  if (!response.ok || !data.text?.trim()) throw new Error(data.error ?? "이미지에서 글자를 찾지 못했어요.");
   return { text: data.text, needsReview: data.needsReview === true };
 }
