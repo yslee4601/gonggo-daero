@@ -59,7 +59,7 @@ export function judgeEntry(marks: EntryMark[]): Verdict {
       condition: "entry",
       code: "CONFLICT",
       reason: `${summary}입니다. 신입이 지원할 수 있는지가 서로 다르게 적혀 있습니다.`,
-      evidence,
+      evidence: [first, second, ...marked.filter((mark) => mark !== first && mark !== second)].map(postingEvidence),
       questions: [
         `${withTopic(first.where)} ${LABELS[first.value]}, ${withTopic(second.where)} ${withDirection(LABELS[second.value])} 되어 있는데, 신입도 지원할 수 있나요?`,
       ],

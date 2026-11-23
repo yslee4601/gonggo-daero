@@ -69,7 +69,7 @@ export function DemoResults({ verdict, postingDateLabel = "공고 기준일" }: 
           {evidence.length > 0 ? <ul className="source-index">
             {evidence.map((item, index) => (
               <li key={index}>
-                <b>{item.sourceName}</b>
+                <span className="source-quote"><b>{item.sourceName}</b><span>{item.text}</span></span>
                 <time dateTime={item.asOf}><span className="sr-only">{item.kind === "posting" ? postingDateLabel : "자료 기준일"} </span>{item.asOf}</time>
               </li>
             ))}

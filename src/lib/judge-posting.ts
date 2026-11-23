@@ -29,6 +29,7 @@ import { CITY_NAMES } from "./ai/administrative-areas";
 import { extractCandidates } from "./ai/extract";
 import { LINE_BULLET, linesQuoting, locationRoleLookup, statesWorkplace, WORKPLACE_LABEL } from "./ai/location-role";
 import { maskContacts, type MaskCounts } from "./ai/mask";
+import { mixedEntryTable } from "./entry-table";
 import {
   collapseSpace,
   SOURCE_NAMES,
@@ -104,6 +105,8 @@ function judge(
 ): { verdict: Verdict; dropped: Dropped[] } {
   if (input.condition === "entry") {
     const { marks, dropped } = verifyEntry(candidates, texts, input.asOf);
+    const table = !texts.comparison && mixedEntryTable(texts.posting, marks, input.asOf);
+    if (table) return { verdict: table, dropped };
     const verdict = judgeEntry(marks);
     return { verdict: verdict.code === "CONFLICT" ? entryWithinUnits(marks, texts, verdict) : verdict, dropped };
   }

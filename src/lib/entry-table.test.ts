@@ -1,0 +1,61 @@
+import { expect, it } from "vitest";
+import { judgePosting } from "./judge-posting";
+import { readClovaPage } from "./clova-ocr";
+
+const header = "회사\t모집 부문\t구분\t인원\t담당업무\t자격 및 우대사항";
+const asOf = "2026-11-23";
+const run = (posting: string, entries: [string, string][]) =>
+  judgePosting({ condition: "entry", posting, asOf }, { ask: async () => ({
+    candidates: entries.map(([text, value]) => ({ source: "posting", where: "지원자격", text, value })),
+  }) });
+
+it("병합된 모집표와 공통사항·전형방법 세 장에서 5개 부문의 신입 표시와 경력 하한을 구분한다", async () => {
+  const rows = [
+    ["신영", "부동산 개발", "신입", "0명", "사업성 검토", "· 경력: 15년 이하"],
+    ["", "", "경력", "0명"], ["", "리테일", "경력", "0명", "시장조사", "경력: 10년 이하"],
+    ["", "자금", "신입", "0명", "자금 계획", "경력: 6년 이하"], ["", "", "경력", "0명"],
+    ["", "인사", "경력", "0명", "급여 관리", "경력: 12년 이하"],
+    ["신영에셋", "매입/매각", "경력", "0명", "제안서 작성", "경력: 3년 이상"],
+    ["", "물류", "신입", "0명", "시장조사", "경력: 3년 이상"], ["", "", "경력", "0명"],
+    ["", "컨설팅", "신입", "0명", "사업성 검토", "경력: 3년 이상"], ["", "", "경력", "0명"],
+    ["", "임대차", "신입 경력", "0명 0명", "시장조사", "경력: 3년 이상"],
+  ];
+  const cells = [header.split("\t"), ...rows].flatMap((row, rowIndex) => row.flatMap((value, columnIndex) => value ? [{
+    rowIndex, columnIndex, rowSpan: columnIndex === 0 && rowIndex > 0 ? 6 :
+      columnIndex === 1 && rows[rowIndex]?.[1] === "" ? 2 : 1,
+    cellTextLines: [{ cellWords: [{ inferText: value }] }],
+  }] : []));
+  const first = readClovaPage({ inferResult: "SUCCESS", tables: [{ cells,
+    boundingPoly: { vertices: [{ x: 0, y: 0 }, { x: 500, y: 850 }] },
+  }] }).text;
+  expect(first).toContain("신영에셋\t물류\t경력");
+  const pages = ["SHINYOUNG\n2026\n신영·신영에셋\n신입/경력사원 공개채용", first,
+    "공통사항\n경력: 경력 요건 부합자\n근무형태\n근무지\n서울시 강남구 삼성동\n정규직 (수습기간 3개월 적용)", "전형방법\n홈페이지 접수"];
+  const posting = pages.join("\n\n");
+  const entries: [string, string][] = [["신입", "신입가능"], ["경력", "경력만"], ["· 경력: 15년 이하", "경력만"], ["경력: 3년 이상", "경력만"]];
+  const { verdict } = await run(posting, entries);
+  expect(verdict.code).toBe("NO_EVIDENCE");
+  expect(verdict.headline).toContain("5곳");
+  for (const role of ["신영 부동산 개발", "신영 자금", "신영에셋 물류", "신영에셋 컨설팅", "신영에셋 임대차"]) expect(verdict.reason).toContain(role);
+  expect(verdict.questions[0]).toContain("물류");
+  expect(verdict.evidence.every((item) => posting.includes(item.text))).toBe(true);
+  const copied = pages.map((page, index) => index === 1 ? [header, ...rows.map((row) => row.join("\t").replace(/^\t/, "&#x9;"))].join("\n") : page).join("\n\n");
+  const fromCopy = await judgePosting({ posting: copied, condition: "entry", asOf }, { ask: async () => ({ candidates: [
+    { source: "posting", where: "제목", text: "신입/경력사원 공개채용", value: "신입가능" },
+    ...entries.map(([text, value]) => ({ source: "posting", where: "지원자격", text, value })),
+  ] }) });
+  expect(fromCopy.verdict.headline).toContain("5곳");
+  expect(fromCopy.verdict.evidence.every((item) => copied.includes(item.text))).toBe(true);
+});
+
+it.each([
+  ["모집 부문 구분 인원 담당업무 자격 및 우대사항 물류 신입 0명 · 경력: 3년 이상 인사 경력 0명", [["신입", "신입가능"], ["경력: 3년 이상", "경력만"]], "NO_EVIDENCE"],
+  ["신입\n· 경력: 15년 이하", [["신입", "신입가능"], ["· 경력: 15년 이하", "경력만"]], "CONFIRMED"],
+  ["경력: 15년 이하", [["경력: 15년 이하", "경력만"]], "NO_EVIDENCE"],
+  ["경력직만 지원 가능(15년 이하)", [["경력직만 지원 가능(15년 이하)", "경력만"]], "CONFIRMED"],
+  ["모집부문: 물류\n신입 지원 가능\n신입 지원 불가", [["신입 지원 가능", "신입가능"], ["신입 지원 불가", "경력만"]], "CONFLICT"],
+] as [string, [string, string][], string][])("상한과 명시적 제한을 구분한다 (%s)", async (posting, entries, code) => {
+  const { verdict } = await run(posting, entries);
+  expect(verdict.code).toBe(code);
+  if (posting.startsWith("경력직만")) expect(verdict.headline).toBe("경력 필수");
+});
