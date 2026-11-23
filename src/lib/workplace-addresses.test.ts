@@ -1,0 +1,39 @@
+import { describe, expect, it } from "vitest";
+import { judgePosting } from "./judge-posting";
+
+const factory = "경기도 화성시 만세구 마도면 청원산단5길 60 ㈜알피바이오 마도공장";
+const office = "서울 강남구 삼성로 634 (삼성동) 8층";
+const date = "2026-11-23";
+function postingResult(posting: string, candidates: unknown[] = [], comparison?: string) {
+  return judgePosting({ posting, comparison, condition: "location", asOf: date }, {
+    ask: async () => ({ candidates }),
+  });
+}
+
+describe("잡코리아 근무지주소 칸", () => {
+  it("AI가 첫 줄만 인용해도 붙여넣은 순서대로 화성과 서울을 알려 준다", async () => {
+    const posting = ["근무지주소", "", factory + "지도보기", "", office + " 지도보기",
+      "인근지하철", "부산 동구 중앙대로 1"].join("\n");
+    const { verdict } = await postingResult(posting, [
+      { source: "posting", where: "근무지", text: factory, sido: "경기", sigungu: "화성시 만세구", vague: "" },
+    ]);
+    expect(verdict.code).toBe("NO_EVIDENCE");
+    expect(verdict.evidence.map((e) => e.text)).toEqual([factory, office]);
+    expect(verdict.headline).toContain("2곳");
+    expect(verdict.questions[0]).toMatch(/화성.*서울.*(자리|직무)/);
+  });
+  it("한 줄만 복사하면 회사 정보에 나오는 다른 주소를 근무지로 더하지 않는다", async () => {
+    const { verdict } = await postingResult(["근무지 주소", office, "기업 정보", factory].join("\n"));
+    expect(verdict.evidence.map((e) => e.text)).toEqual([office]);
+  });
+  it("같은 구의 서로 다른 도로명 주소도 두 곳이다", async () => {
+    const { verdict } = await postingResult(["근무지", office, "서울 강남구 테헤란로 21"].join("\n"));
+    expect(verdict.headline).toContain("2곳");
+    expect(verdict.evidence).toHaveLength(2);
+  });
+  it("두 게시본의 단일 근무지가 다르면 기존 불일치 판정을 유지한다", async () => {
+    const { verdict } = await postingResult("근무지주소\n"+factory, [], "근무지주소\n"+office);
+    expect(verdict.code).toBe("CONFLICT");
+    expect(verdict.evidence).toHaveLength(2);
+  });
+});

@@ -1,0 +1,47 @@
+import { describe, expect, it, vi } from "vitest";
+import { lookupOfficialWorkplaces } from "./official-workplaces";
+import { employerNames, sameBuilding } from "./workplace-address";
+
+const factory = "경기도 화성시 만세구 마도면 청원산단5길 60";
+const office = "서울 강남구 삼성로 634 (삼성동) 8층";
+const date = "2026-11-23";
+const listing = (code: string) => '<a href="javascript:select(\'' + code + '\');">알피바이오</a>';
+const table = (value: string) => "<table><tr><td>" + value + "</td></tr></table>";
+const detail = '<table id="corpDetailTable"><tr><th>공시회사명</th><td>알피바이오</td></tr>' +
+  '<tr><th>주소</th><td>서울특별시 강남구 삼성로 634</td></tr></table>';
+
+describe("미등록 회사 공식 주소 대조", () => {
+  it("정확한 법인명을 조회하고 공시 본점과 공단의 원본 공장 주소를 구분한다", async () => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(new Response(table(listing("01182259"))))
+      .mockResolvedValueOnce(new Response(detail));
+    const result = await lookupOfficialWorkplaces("알피바이오", date, fetcher);
+    expect(result.dart).toBe("found");
+    expect(result.sources.filter((s) => sameBuilding(s.address, office))).toMatchObject([{ dateLabel: "조회일", date }]);
+    expect(result.sources.filter((s) => sameBuilding(s.address, factory))).toMatchObject([{ dateLabel: "자료 기준일", date: "2025-12-31" }]);
+    expect(fetcher.mock.calls.map(([url]) => new URL(String(url)).hostname)).toEqual(["dart.fss.or.kr", "dart.fss.or.kr"]);
+  });
+  it("동명 법인·다음 페이지가 있으면 어느 쪽도 확정하지 않는다", async () => {
+    for (const html of [table(listing("00000001") + listing("00000002")), table(listing("00000001")) + '<div class="pageInfo">[1/2]</div>']) {
+      const result = await lookupOfficialWorkplaces("알피바이오", date, async () => new Response(html));
+      expect(result).toMatchObject({ dart: "ambiguous", sources: [] });
+    }
+  });
+  it("금감원 장애여도 공장 대조는 사용할 수 있다", async () => {
+    const result = await lookupOfficialWorkplaces("알피바이오", date, async () => new Response("", { status: 503 }));
+    expect(result.dart).toBe("unavailable");
+    expect(result.sources.some((s) => sameBuilding(s.address, factory))).toBe(true);
+  });
+  it("회사 단서가 없으면 비우고, 여러 법인이 나오면 모두 후보로 남긴다", () => {
+    expect(employerNames("㈜알피바이오 마도공장")).toEqual(["알피바이오"]);
+    expect(employerNames("회사명: 알피바이오\n고객사 ㈜테스트")).toEqual(["알피바이오"]);
+    expect(employerNames("㈜회사하나 / ㈜회사둘")).toEqual(["회사하나", "회사둘"]);
+    expect(employerNames("브랜드 마케터 채용")).toEqual([]);
+  });
+  it("같은 시군구라도 도로·건물번호 또는 읍면이 다르면 같은 주소로 표시하지 않는다", () => {
+    expect(sameBuilding(office, "서울 강남구 삼성로 634-1")).toBe(false);
+    expect(sameBuilding(office, "서울 강남구 삼성대로 634")).toBe(false);
+    expect(sameBuilding(office, "서울 중구 삼성로 634")).toBe(false);
+    expect(sameBuilding(factory, "경기도 화성시 향남읍 청원산단5길 60")).toBe(false);
+    expect(sameBuilding(office, "서울 강남구")).toBe(false);
+  });
+});

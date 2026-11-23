@@ -1,0 +1,69 @@
+import { describeRegion, isSpecific, normalizeSido, regionOfAddress } from "@/engine/region";
+
+const HEADER = /^\s*(?:\[|【)?(?:실제\s*)?근무\s*(?:예정\s*)?(?:지역|장소|지|처)(?:\s*주소)?[\]】]?\s*[:：]?\s*$/;
+const INLINE_HEADER = /^(?:근무\s*(?:지(?:역)?|장소)(?:\s*주소)?\s*[:：]|\[근무지(?:주소)?\])\s*/;
+const STREET = /(?:^|\s)([가-힣A-Za-z0-9·.]+(?:대로|로|길)(?:\s*\d+번?길)?)\s+(\d+(?:-\d+)?)(?=$|[\s,(（])/;
+
+/** 도로명·건물번호까지 있는 주소만 자동 대조한다. 동·층·배치 직무는 추정하지 않는다. */
+export function roadAddress(text: string) {
+  text = text.trim().replace(INLINE_HEADER, "");
+  const parts = text.trim().split(/\s+/);
+  const region = regionOfAddress(text);
+  const street = STREET.exec(text);
+  if (!normalizeSido(parts[0]) || !isSpecific(region) || !street) return undefined;
+  return {
+    region, road: street[1].replace(/\s/g, ""), number: street[2],
+    town: parts.slice(1, 5).find((part) => /[읍면]$/.test(part)),
+    label: describeRegion(region), sido: parts[0],
+    sigungu: [region.city, region.gu].filter(Boolean).join(" "),
+  };
+}
+
+export function sameBuilding(left: string, right: string): boolean {
+  const a = roadAddress(left);
+  const b = roadAddress(right);
+  return Boolean(a && b && a.region.sido === b.region.sido && a.region.city === b.region.city
+    && (a.region.gu === b.region.gu || (a.region.city === "화성시" && (!a.region.gu || !b.region.gu)))
+    && (!a.town || !b.town || a.town === b.town)
+    && a.road === b.road && a.number === b.number);
+}
+
+/** 근무지 항목 바로 아래 연속된 주소 줄만 읽는다. 기업정보·면접 장소 등의 다음 항목에서 멈춘다. */
+export function workplaceBlocks(text: string) {
+  const blocks: string[][] = [];
+  let block: string[] | undefined;
+  for (const raw of text.split(/\r?\n/)) {
+    let line = raw.trim();
+    if (HEADER.test(line)) {
+      block = [];
+      blocks.push(block);
+      continue;
+    }
+    if (INLINE_HEADER.test(line)) {
+      line = line.replace(INLINE_HEADER, "");
+      block = [];
+      blocks.push(block);
+    }
+    if (block && line && line !== "지도보기") {
+      const quote = line.replace(/\s*지도보기\s*$/, "").trim();
+      if (roadAddress(quote)) block.push(quote);
+      else block = undefined;
+    }
+  }
+  return blocks.filter((items) => items.length);
+}
+
+export function legalName(name: string) {
+  return name.normalize("NFKC").replace(/^(?:주식회사|유한회사|\([주유]\))\s*|\s*(?:주식회사|유한회사|\([주유]\))$/g, "").trim().replace(/\s+/g, " ");
+}
+
+export function employerNames(posting: string): string[] {
+  const labels = Array.from(posting.matchAll(/^(?:회사명|기업명|법인명|채용회사)[ \t]*[:：][ \t]*([^\r\n]{2,50})$/gm), (m) => legalName(m[1]));
+  const corporate = Array.from(posting.matchAll(/(?:㈜|\(주\)|주식회사)[ \t]*([가-힣A-Za-z0-9][가-힣A-Za-z0-9&.-]{1,39})/g), (m) => m[1]);
+  return [...new Set(labels.length ? labels : corporate)].filter(validEmployerName).slice(0, 8);
+}
+
+export function validEmployerName(name: string): boolean {
+  return /^[가-힣A-Za-z0-9][가-힣A-Za-z0-9 &().·-]{1,49}$/.test(name) && /[가-힣A-Za-z]/.test(name)
+    && !/\d{3}[- ]?\d{3,4}[- ]?\d{4}/.test(name);
+}

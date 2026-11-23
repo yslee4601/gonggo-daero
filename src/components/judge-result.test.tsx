@@ -80,7 +80,7 @@ const CANDIDATES: JudgeNotes["company"] = {
 const AI_LINE =
   "공고에서 문장을 찾는 일은 AI가 했어요. 찾은 문장이 공고에 그대로 있는지 확인하고 판정한 것은 정해진 규칙(코드)이에요.";
 const NONE_LINE =
-  "자료를 준비한 회사 목록에서 이 공고의 회사를 찾지 못했어요. 그래서 공식 자료와 대조하지 않았어요.";
+  "이 회사의 공식 주소는 공고대로에 미리 등록되어 있지 않아요.";
 
 describe("판정과 함께 알리는 글 — 어느 회사와 대조했나", () => {
   it("고른 회사와 대조했으면 그 회사 이름을 적는다", () => {
@@ -236,7 +236,7 @@ describe("판정 결과 화면 — 회사 고르기", () => {
   it("회사를 찾지 못했으면 지금의 안내만 보이고 단추는 없다", () => {
     const html = renderToStaticMarkup(<JudgeResult verdict={location} notes={quiet} onChooseCompany={choose} />);
 
-    expect(html).toContain("자료를 준비한 회사 목록에서 이 공고의 회사를 찾지 못했어요.");
+    expect(html).toContain(NONE_LINE);
     expect(html).not.toContain(CHOICE_TITLE);
     expect(buttons(html)).toEqual([]);
   });

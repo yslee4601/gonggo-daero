@@ -15,6 +15,7 @@
   },
   "dependencies": {
     "next": "16.4.6",
+    "parse5": "8.1.1",
     "react": "19.3.0",
     "react-dom": "19.3.0"
   },
@@ -26,7 +27,6 @@
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
     "happy-dom": "21.0.4",
-    "parse5": "8.1.1",
     "tailwindcss": "4.3.3",
     "typescript": "^5",
     "vitest": "^5.1.1"

@@ -1,0 +1,54 @@
+// @vitest-environment happy-dom
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { WorkplaceSources } from "./workplace-sources";
+import type { Evidence } from "@/types";
+
+const address = "서울 강남구 삼성로 634";
+const evidence: Evidence[] = [{ kind: "posting", text: address, sourceName: "공고", asOf: "2026-11-23" }];
+let root: Root;
+let host: HTMLElement;
+const request = vi.fn<typeof fetch>();
+function source(name: string) {
+  return Response.json({ name, dart: "found", factoriesAvailable: true, sources: [
+    { label: "DART 본점", address, url: "https://dart.fss.or.kr/", date: "2026-11-23", dateLabel: "조회일" },
+  ] });
+}
+async function render(posting: string) {
+  await act(async () => root.render(<WorkplaceSources posting={posting} evidence={evidence} />));
+}
+describe("공식 주소 자동 조회", () => {
+  beforeEach(() => {
+    request.mockReset();
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    vi.stubGlobal("fetch", request);
+    host = document.createElement("div");
+    document.body.append(host);
+    root = createRoot(host);
+  });
+  afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.unstubAllGlobals(); });
+  it("한 법인만 보이면 클릭 없이 조회하고 회사와 출처를 표시한다", async () => {
+    request.mockResolvedValueOnce(source("알피바이오"));
+    await render("㈜알피바이오 직원 채용");
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(decodeURIComponent(String(request.mock.calls[0][0]))).toBe("/api/workplace-sources?name=알피바이오");
+    expect(host.textContent).toContain("도로명·건물번호 일치");
+    expect(host.querySelector("a")?.textContent).toBe("DART 본점");
+  });
+  it.each(["서울 근무", "파견 근무 · 고객사 ㈜알피바이오", "㈜회사하나 및 ㈜회사둘"])(
+    "채용 주체가 모호하면 먼저 사용자가 고른다 (%s)", async (posting) => {
+      await render(posting);
+      expect(request).not.toHaveBeenCalled();
+      expect(host.querySelector("input")).not.toBeNull();
+    });
+  it("회사명을 변경하는 동안 이전 조회가 끝나도 예전 회사 주소를 표시하지 않는다", async () => {
+    let resolveFirst!: (r: Response) => void;
+    request.mockReturnValueOnce(new Promise((resolve) => { resolveFirst = resolve; }));
+    await render("㈜알피바이오");
+    await act(async () => host.querySelector("button")!.click());
+    expect((request.mock.calls[0][1]?.signal as AbortSignal).aborted).toBe(true);
+    await act(async () => resolveFirst(source("알피바이오")));
+    expect(host.textContent).not.toContain("도로명·건물번호 일치");
+  });
+});

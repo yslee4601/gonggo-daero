@@ -10,6 +10,7 @@ import { STAGE_HEADLINE, judgeEmployment, type EmploymentMark } from "@/engine/e
 import { judgeEntry, type EntryMark } from "@/engine/entry";
 import { withDirection, withTopic } from "@/engine/korean";
 import { judgeLocation } from "@/engine/location";
+import { roadAddress, sameBuilding, workplaceBlocks } from "./company/workplace-address";
 import type { LocationMark } from "@/engine/location";
 import { postingEvidence, type PostingMark } from "@/engine/marks";
 import { judgePay, type PayMark } from "@/engine/pay";
@@ -1551,6 +1552,42 @@ function judgeDeduped(
   candidates: readonly unknown[],
   texts: SourceTexts,
 ): { verdict: Verdict; dropped: Dropped[] } {
+  if (input.condition === "location") {
+    const blocks = (["posting", "comparison"] as const).flatMap((source) =>
+      workplaceBlocks(texts[source] ?? "").map((quotes) => ({ source, quotes })));
+    const addresses = blocks.flatMap(({ source, quotes }) => quotes.map((text) => {
+      const { sido, sigungu } = roadAddress(text)!;
+      return { source, where: "근무지", text, sido, sigungu, vague: "" };
+    }));
+    if (addresses.length) {
+      const others = candidates.filter((candidate) => {
+        if (!candidate || typeof candidate !== "object" || !("text" in candidate) || typeof candidate.text !== "string"
+          || !("source" in candidate) || !("where" in candidate) || candidate.where === "제목") return true;
+        const quote = candidate.text;
+        const source = candidate.source;
+        return !addresses.some((row) => row.source === source && row.text.includes(quote) &&
+          (texts[row.source] ?? "").split(quote).length === 2);
+      });
+      const result = judge(input, [...addresses, ...others], texts);
+      const verdict = withoutDuplicateEvidence(result.verdict);
+      const block = blocks.find(({ source, quotes }) =>
+        quotes.length > 1 && quotes.every((quote) => verdict.evidence.some((e) => e.sourceName === SOURCE_NAMES[source] && e.text === quote)));
+      if (block && blocks.length === 1 && verdict.code !== "CONFLICT") {
+        const places = block.quotes.filter((item, i, all) => !all.slice(0, i).some((prior) => sameBuilding(prior, item)));
+        if (places.length > 1) {
+          const regions = places.map((item) => roadAddress(item)!.label);
+          const labels = regions.map((region, i) => regions.indexOf(region) === regions.lastIndexOf(region)
+            ? region : region + " " + roadAddress(places[i])!.road + " " + roadAddress(places[i])!.number);
+          return { dropped: result.dropped, verdict: {
+            ...verdict, code: "NO_EVIDENCE", headline: "공고에 근무지가 " + places.length + "곳 적혀 있어요",
+            reason: labels.join(" · ") + ". 공고의 주소 목록만으로는 지원할 직무의 배치 장소를 확인할 수 없어요.",
+            questions: [labels.join(", ") + " 중 제가 지원하는 직무는 어디에서 근무하나요?"],
+          } };
+        }
+      }
+      return { verdict, dropped: result.dropped };
+    }
+  }
   const { verdict, dropped } = judge(input, candidates, texts);
   return { verdict: withoutDuplicateEvidence(verdict), dropped };
 }
