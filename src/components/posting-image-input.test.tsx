@@ -154,6 +154,19 @@ describe("클로바 공고 이미지 입력", () => {
     expect(requests).toHaveLength(0);
   });
 
+  it("빈 칸에 주소만 붙이면 캡처를 안내하고, 이미지와 주소를 함께 복사하면 이미지를 판독한다", async () => {
+    const url = "https://example.com/job/12";
+    expect((await paste(field(), [], url)).defaultPrevented).toBe(true);
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain("공고 주소만");
+    await input(field(), "채용공고");
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+    expect((await paste(field(), [], url)).defaultPrevented).toBe(false);
+    expect(requests).toHaveLength(0);
+    expect((await paste(field(), [png], url)).defaultPrevented).toBe(true);
+    await done(0, "경력 3년 이상");
+    expect(field().value).toBe("채용공고\n\n경력 3년 이상");
+  });
+
   it("개인정보를 가렸는지 한 묶음에 한 번 묻고 취소한 이미지는 전송하지 않는다", async () => {
     await input(field(), "작성 중");
     await paste(field(), [png, png], "", false);

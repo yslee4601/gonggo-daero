@@ -112,9 +112,13 @@ function careerHeadline(marks: EntryMark[]): string {
   for (const mark of marks) {
     if (mark.value !== "경력만") continue;
     // 괄호 밖의 '우대'도 괄호 안 요건을 수식할 수 있다.
-    const required = mark.text.replace(/[（(][^()（）]*[)）]\s*(?:우대|선호|가산?점|가점|우선)/g, "");
+    const required = mark.text
+      .replace(/[（(]\s*(우대(?:사항|조건)?|선호|가산점|가점|우선)\s*[)）]/g, " $1")
+      .replace(/[（(][^()（）]*[)）]\s*(?:우대|선호|가산?점|가점|우선)/g, "")
+      .replace(/경력\s*[:：]?\s*[（(]\s*(\d+)\s*년\s*(?:이상|↑)\s*[)）]/g, "경력 $1년 이상")
+      .replace(/(경력\s*[:：]?\s*\d+\s*년)\s*↑/g, "$1 이상");
     if (/또는|혹은|택\s*(?:일|1)|중\s*(?:하나|한 가지)/.test(required)) return "경력 필수";
-    for (const clause of required.split(/[,，/()（）[\]·;\n]/)) {
+    for (const clause of required.split(/[,，/()（）[\]·;\n]|(?<=필수)\s+(?:및|그리고)\s+/)) {
       if (PREFERRED.test(clause)) continue;
       for (const match of clause.matchAll(YEARS_AT_LEAST)) years.add(Number(match[1] ?? match[2]));
     }

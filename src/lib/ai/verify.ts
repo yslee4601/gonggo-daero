@@ -329,7 +329,14 @@ export function verifyEntry(
       dropped.push({ text: checked.text, reason: "bad-value" });
       continue;
     }
-    marks.push({ ...markBase(checked, asOf), value: value as EntryValue });
+    const mark = { ...markBase(checked, asOf), value: value as EntryValue };
+    // OCR 표에서 AI가 값만 인용하면 같은 원문 행에 명시된 경력 항목명까지 보여 준다.
+    if (value === "경력만" && checked.where === "지원자격" && /^\d+\s*년\s*(?:↑|이상)$/.test(checked.quote)) {
+      const rows = (texts[checked.source] ?? "").split(/\r?\n/).filter((row) => row.includes(checked.quote));
+      const row = rows.length === 1 ? rows[0].trim() : "";
+      if (/^경력[\t :：]+(\d+\s*년\s*(?:↑|이상))$/.exec(row)?.[1] === checked.quote) mark.text = row;
+    }
+    marks.push(mark);
   }
   return { marks, dropped };
 }

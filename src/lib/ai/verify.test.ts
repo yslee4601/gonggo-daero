@@ -15,6 +15,16 @@ const TEXTS = { posting: POSTING, comparison: COMPARISON };
 const AS_OF = "2026-11-20";
 
 describe("원문 일치 검사 — 신입 지원 가능", () => {
+  it.each([
+    ["경력\t3년 ↑", "경력\t3년 ↑"],
+    ["근속\t3년 ↑", "3년 ↑"],
+    ["경력\t3년 ↑ 우대", "3년 ↑"],
+    ["경력\t3년 ↑\n근속\t3년 ↑", "3년 ↑"],
+  ])("숫자만 인용해도 출처의 경력 행이 하나로 특정될 때만 항목을 복원한다", (posting, expected) => {
+    const result = verifyEntry([{ source: "posting", where: "지원자격", text: "3년 ↑", value: "경력만" }], { posting }, AS_OF);
+    expect(result.marks[0].text).toBe(expected);
+  });
+
   it("원문에 있는 문장은 판정 재료가 된다", () => {
     const { marks, dropped } = verifyEntry(
       [{ source: "posting", where: "지원자격", text: "지원자격: 경력 3년 이상", value: "경력만" }],
