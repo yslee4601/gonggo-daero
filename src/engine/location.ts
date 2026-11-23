@@ -350,7 +350,7 @@ export function judgeLocation(marks: LocationMark[], facts: CompanyFact[]): Verd
       "NO_EVIDENCE",
       unreadable.length > 0
         ? "이 회사의 공식 주소에서 시·도와 시·군·구를 읽지 못해 공고의 근무지를 대조하지 못했습니다."
-        : "대조할 회사의 확인된 공식 주소가 없어 공고의 근무지를 대조하지 못했습니다.",
+        : "미리 검증한 회사 주소와 대조하지 못해 공고에 적힌 근무지만 표시했어요.",
       posting,
       [question],
       headline,
@@ -503,7 +503,7 @@ export function judgeLocation(marks: LocationMark[], facts: CompanyFact[]): Verd
     : `공고에 적힌 ${placeName} 근무지는 어떤 사업장인가요?`;
 
   if (sites.length === 0) {
-    return noSites(askAboutPlace, `공고의 근무지는 ${placeName} · 공식 주소와는 대조하지 못했어요`);
+    return noSites(askAboutPlace, `${placeName} · 미리 검증한 회사 주소와 대조하지 못했어요`);
   }
 
   // 사업장마다, 공고의 문장들이 그 사업장과 어떤 사이인지 본다.

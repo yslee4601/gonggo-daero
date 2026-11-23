@@ -11,6 +11,7 @@ describe("공고 입력 화면", () => {
       expect(html).toContain(title);
     }
     expect(html).toContain("내 공고 입력");
+    expect(html).toMatch(/<a [^>]*href="\/"[^>]*aria-label="공고대로 홈"/);
     expect(html).toContain("공고 한눈에");
     expect(html).toContain("연습용 공고 선택");
   });

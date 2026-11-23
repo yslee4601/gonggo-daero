@@ -479,8 +479,12 @@ export function PostingWorkspace({ imageInput = true }: { imageInput?: boolean }
       <header className="site-header">
         <div className="page-width header-content">
           <div className="wordmark">
-            <span className="brand-mark" aria-hidden="true"><span /></span>
-            공고대로
+            {/* A document navigation also resets the in-memory posting when already at /. */}
+            {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
+            <a href="/" className="wordmark-home" aria-label="공고대로 홈">
+              <span className="brand-mark" aria-hidden="true"><span /></span>
+              공고대로
+            </a>
             <span className="brand-context">{showingResult ? "공고 한눈에" : "공고 입력"}</span>
           </div>
           <nav className="header-actions" aria-label="공고 탐색">
@@ -526,6 +530,8 @@ export function PostingWorkspace({ imageInput = true }: { imageInput?: boolean }
             </section>
           ) : judged ? (
             <JudgeResult
+              key={judged.input.posting + "\u0000" + judged.input.comparison}
+                posting={[judged.input.posting, judged.input.comparison].filter(Boolean).join("\n")}
               fromImage={Boolean(imageSources.posting || imageSources.comparison)}
               verdict={judged.verdict}
               notes={judged.notes}

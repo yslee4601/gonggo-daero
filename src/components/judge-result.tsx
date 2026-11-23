@@ -4,6 +4,7 @@ import type { CompanyCandidate, CompanyNote, JudgeNotes } from "@/lib/judge-api"
 import type { Condition, Verdict } from "@/types";
 import { DemoResults } from "./demo-results";
 import { CompanySheet } from "./company-sheet";
+import { WorkplaceSources } from "./workplace-sources";
 import type { PostingSample } from "../../data/samples/postings";
 
 /** 현재 공식 자료를 판정에 쓰는 조건에만 회사 선택을 제공한다. */
@@ -30,7 +31,7 @@ function showsCompany(notes: JudgeNotes, condition: Condition): boolean {
 function describeCompany(company: CompanyNote): string | undefined {
   if (company.status === "matched") return `고른 회사 '${company.name}'의 공식 자료를 찾았어요.`;
   if (company.status === "candidates") return undefined;
-  return "자료를 준비한 회사 목록에서 이 공고의 회사를 찾지 못했어요. 그래서 공식 자료와 대조하지 않았어요.";
+  return "이 회사의 공식 주소는 공고대로에 미리 등록되어 있지 않아요.";
 }
 
 /**
@@ -45,7 +46,9 @@ export function describeNotes(notes: JudgeNotes, condition: Condition): string[]
   const lines: string[] = [];
   if (!notes.aiFailed) {
     lines.push(
-      "공고에서 문장을 찾는 일은 AI가 했어요. 찾은 문장이 공고에 그대로 있는지 확인하고 판정한 것은 정해진 규칙(코드)이에요.",
+      condition === "location"
+        ? "근무지 칸의 도로명 주소와 AI가 인용한 문장을 공고 원문에서 확인하고, 정해진 규칙으로 판정했어요."
+        : "공고에서 문장을 찾는 일은 AI가 했어요. 찾은 문장이 공고에 그대로 있는지 확인하고 판정한 것은 정해진 규칙(코드)이에요.",
     );
     const company = showsCompany(notes, condition) ? describeCompany(notes.company) : undefined;
     if (company) lines.push(company);
@@ -119,9 +122,10 @@ function CompanyChoice({
  * error: 다시 받지 못했을 때의 안내.
  */
 export function JudgeResult({
-  verdict, notes, sample, onChooseCompany, busy = false, error, fromImage = false,
+  verdict, notes, sample, onChooseCompany, busy = false, error, fromImage = false, posting = "",
 }: {
   verdict: Verdict;
+  posting?: string;
   notes: JudgeNotes;
   sample?: PostingSample;
   onChooseCompany?: ChooseCompany;
@@ -133,11 +137,13 @@ export function JudgeResult({
   const company = showsCompany(notes, verdict.condition) ? notes.company : undefined;
   // '회사 다시 고르기' 단추는 고른 회사 줄 바로 뒤에 붙인다.
   const chosenLine = company?.status === "matched" && onChooseCompany ? describeCompany(company) : undefined;
+  const lookup = Boolean(posting) && verdict.condition === "location" && company?.status !== "matched" && !notes.aiFailed && !notes.tooLong;
 
   return (
     <section className="demo-results" aria-labelledby="result-title">
       {fromImage && <p className="review-note">이 공고를 입력할 때 이미지에서 읽은 글을 사용했어요. 급여·경력 숫자는 원본 이미지와 대조해 주세요.</p>}
       <DemoResults verdict={verdict} postingDateLabel="판정일" />
+      {lookup && <WorkplaceSources posting={posting} evidence={verdict.evidence} />}
       {notes.aiFailed && <p className="review-note" role="status">AI가 공고를 읽지 못했어요. 입력 화면으로 돌아가면 작성한 글을 그대로 다시 보낼 수 있어요.</p>}
       {error && <p className="field-error" role="alert">{error}</p>}
       {company?.status === "candidates" && (
