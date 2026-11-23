@@ -113,6 +113,7 @@ function careerHeadline(marks: EntryMark[]): string {
     if (mark.value !== "경력만") continue;
     // 괄호 밖의 '우대'도 괄호 안 요건을 수식할 수 있다.
     const required = mark.text
+      .replace(/[（(]\s*(우대(?:사항|조건)?|선호|가산점|가점|우선)\s*[)）]/g, " $1")
       .replace(/[（(][^()（）]*[)）]\s*(?:우대|선호|가산?점|가점|우선)/g, "")
       .replace(/경력\s*[（(]\s*(\d+)\s*년\s*(?:이상|↑)\s*[)）]/g, "경력 $1년 이상")
       .replace(/(경력\s*[:：]?\s*\d+\s*년)\s*↑/g, "$1 이상");

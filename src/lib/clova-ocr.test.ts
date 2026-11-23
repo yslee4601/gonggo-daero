@@ -52,7 +52,7 @@ it("표가 단어 중간에서 끝나도 이어지는 우대 조건을 스킬 �
   expect(result.text).toBe("우대\t유관업무 경험자\n스킬\tC++\n별도 안내");
 });
 
-it.each(["경험", "경험 강점"])("경계에 걸친 단어의 중심이 표 안에 있어도 한 번만 쓴다 (%s)", (value) => {
+it.each(["경험", "경험 강점", "경험 강"])("경계에 걸친 단어의 중심이 표 안에 있어도 한 번만 쓴다 (%s)", (value) => {
   const result = readClovaPage({ inferResult: "SUCCESS",
     tables: [{ ...box(0, 0, 100, 30), cells: [{
       rowIndex: 0, columnIndex: 0, ...box(0, 0, 100, 30), cellTextLines: [{ cellWords: [{ inferText: value }] }],
@@ -71,6 +71,13 @@ it("왼쪽 병합 셀이 두 행을 차지해도 표의 이어지는 글은 오�
     cells: [cell(0, 1, "필수: 경력 3년", 0, 30), cell(0, 0, "개발", 0, 60), cell(1, 1, "우대: 유관업무", 30, 30)],
   }], fields: [word("경험자", 94, 40)] });
   expect(result.text).toBe("개발\t필수: 경력 3년\n\t우대: 유관업무 경험자");
+});
+
+it("다른 값과 결합한 항목명을 왼쪽의 빈 항목에 이어 붙이지 않는다", () => {
+  const result = readClovaPage({ inferResult: "SUCCESS", fields: [
+    word("경력", 40, 6), word("3년", 68, 6), word("학력", 8, 6),
+  ] });
+  expect(result.text).toBe("경력\t3년\n학력");
 });
 
 describe("공고 이미지 OCR 요청", () => {

@@ -4,7 +4,7 @@ interface Field extends Box { inferText: string; lineBreak?: boolean; inferConfi
 interface Cell extends Box {
   rowIndex: number;
   columnIndex: number;
-  cellTextLines?: { cellWords?: { inferText: string }[] }[];
+  cellTextLines?: { cellWords?: (Box & { inferText: string })[] }[];
 }
 interface Table extends Box { cells?: Cell[]; inferConfidence?: number }
 interface ClovaImage { inferResult?: string; fields?: Field[]; tables?: Table[] }
@@ -27,16 +27,19 @@ function union(a?: Area, b?: Area): Area | undefined {
 }
 
 function tableRows(table: Table) {
-  const rows = new Map<number, { columns: string[]; rightCell?: Area }>();
+  const rows = new Map<number, { columns: string[]; rightCell?: Area; lastWord?: Box & { inferText: string } }>();
   for (const cell of table.cells ?? []) {
     const row = rows.get(cell.rowIndex) ?? { columns: [] };
     const words = (cell.cellTextLines ?? []).flatMap((line) => line.cellWords ?? []);
-    if (cell.columnIndex >= row.columns.length) row.rightCell = bounds(cell);
+    if (cell.columnIndex >= row.columns.length) {
+      row.rightCell = bounds(cell);
+      row.lastWord = words.at(-1);
+    }
     row.columns[cell.columnIndex] = words.map((word) => word.inferText).join(" ");
     rows.set(cell.rowIndex, row);
   }
   return [...rows.entries()].sort(([a], [b]) => a - b)
-    .map(([, row]) => ({ text: row.columns.join("\t"), rightCell: row.rightCell }));
+    .map(([, row]) => ({ text: row.columns.join("\t"), rightCell: row.rightCell, lastWord: row.lastWord }));
 }
 
 const postingLabel = /^(?:모집분야|모집인원|고용형태|근무형태|급여|근무시간|근무지|지역|경력|학력|직책|우대|스킬|마감일)[:：]?$/;
@@ -47,9 +50,9 @@ const quantitySuffix = /^(?:↑|↓|이상|이하)$/;
 function joinFormLines(lines: Line[]) {
   const positioned = lines.filter((line): line is Line & { area: Area } => Boolean(line.area));
   const quantities = positioned.filter((line) => /^\d+(?:\.\d+)?\s*(?:년|개월|세|명)$/.test(line.text));
-  const labels = positioned.filter((line) => postingLabel.test(line.text));
+  const labels = new Set(positioned.filter((line) => postingLabel.test(line.text)));
   for (const line of [...quantities, ...labels]) {
-    const label = postingLabel.test(line.text);
+    const label = labels.has(line);
     const a = line.area;
     const height = a.bottom - a.top;
     let next: (Line & { area: Area }) | undefined;
@@ -60,7 +63,7 @@ function joinFormLines(lines: Line[]) {
         || Math.abs((a.top + a.bottom) - (b.top + b.bottom)) > Math.min(height, b.bottom - b.top) * 0.8) continue;
       if (!next || b.left < next.area.left) next = other;
     }
-    if (!next || postingLabel.test(next.text) || (!label && !quantitySuffix.test(next.text))) continue;
+    if (!next || labels.has(next) || (!label && !quantitySuffix.test(next.text))) continue;
     line.text += (label ? "\t" : " ") + next.text;
     line.area = union(line.area, next.area)!;
     next.text = "";
@@ -109,7 +112,16 @@ export function readClovaPage(image: ClovaImage) {
       const row = clipped ?? (continues ? continuation?.row : undefined);
       if (row) {
         finishLine();
-        if (!clipped || row.text.split(/\s+/).at(-1) !== field.inferText) row.text += " " + field.inferText;
+        const lastWord = clipped?.lastWord;
+        const previous = lastWord?.inferText.trim().split(/\s+/).at(-1);
+        const lastBox = lastWord && bounds(lastWord);
+        const overlaps = !lastBox || (area.left < lastBox.right && area.right > lastBox.left
+          && area.top < lastBox.bottom && area.bottom > lastBox.top);
+        if (previous && overlaps && field.inferText.startsWith(previous) && row.text.endsWith(previous)) {
+          row.text += field.inferText.slice(previous.length);
+        } else {
+          row.text += " " + field.inferText;
+        }
         continuation = field.lineBreak ? undefined : { row, last: area };
         continue;
       }
