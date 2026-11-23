@@ -10,7 +10,7 @@ interface Table extends Box { cells?: Cell[]; inferConfidence?: number }
 interface ClovaImage { inferResult?: string; fields?: Field[]; tables?: Table[] }
 
 interface Area { left: number; right: number; top: number; bottom: number }
-interface Line { text: string; area?: Area; firstWord?: Area }
+interface Line { text: string; area?: Area }
 
 function bounds(shape: Box): Area | undefined {
   const vertices = shape.boundingPoly?.vertices;
@@ -88,15 +88,32 @@ export function readClovaPage(image: ClovaImage) {
   const lines: Line[] = [];
   let words: string[] = [];
   let lineArea: Area | undefined;
-  let firstWord: Area | undefined;
+  let continuation: { row: Line; last: Area } | undefined;
   function finishLine() {
-    if (words.length) lines.push({ text: words.join(" "), area: lineArea, firstWord });
+    if (words.length) lines.push({ text: words.join(" "), area: lineArea });
     words = [];
     lineArea = undefined;
-    firstWord = undefined;
   }
   for (const field of image.fields ?? []) {
     const area = bounds(field);
+    if (area && field.inferText) {
+      const middle = (area.top + area.bottom) / 2;
+      const edge = tables.find((t) => area.left < t.area.right && area.right > t.area.right
+        && middle >= t.area.top && middle < t.area.bottom);
+      const clipped = edge?.rows.find((r) => r.area && middle >= r.area.top && middle < r.area.bottom);
+      // 표 경계가 글자 중간을 자르면 해당 행에 이어 쓴다. 이미 셀 끝에 포함된 단어는 한 번만 쓴다.
+      const last = continuation?.last;
+      const continues = last && area.left >= last.right - 1 && area.left - last.right <= 2 * (last.bottom - last.top)
+        && middle >= last.top && middle <= last.bottom;
+      const row = clipped ?? (continues ? continuation?.row : undefined);
+      if (row) {
+        finishLine();
+        if (!clipped || row.text.split(/\s+/).at(-1) !== field.inferText) row.text += " " + field.inferText;
+        continuation = field.lineBreak ? undefined : { row, last: area };
+        continue;
+      }
+    }
+    continuation = undefined;
     if (area && tables.some(({ area: t }) => {
       const x = (area.left + area.right) / 2, y = (area.top + area.bottom) / 2;
       return x >= t.left && x <= t.right && y >= t.top && y <= t.bottom;
@@ -105,7 +122,6 @@ export function readClovaPage(image: ClovaImage) {
       continue;
     }
     if (field.inferText) {
-      if (!words.length) firstWord = area;
       words.push(field.inferText);
       lineArea = union(lineArea, area);
     }
@@ -114,17 +130,6 @@ export function readClovaPage(image: ClovaImage) {
   finishLine();
   joinFormLines(lines);
   for (const { area, rows } of tables) {
-    // 표 오른쪽 경계가 단어 중간에서 끊겼으면 이어지는 일반 글을 원래 셀로 돌려놓는다.
-    for (const line of lines) {
-      const box = line.firstWord;
-      if (!line.text || !box || box.left >= area.right || box.right <= area.right) continue;
-      const middle = (box.top + box.bottom) / 2;
-      const row = rows.find((r) => r.area && middle >= r.area.top && middle < r.area.bottom);
-      if (row) {
-        row.text += " " + line.text;
-        line.text = "";
-      }
-    }
     lines.push({ text: rows.map((row) => row.text).join("\n"), area });
   }
   if (tables.length) lines.sort((a, b) => (a.area?.top ?? 0) - (b.area?.top ?? 0) || (a.area?.left ?? 0) - (b.area?.left ?? 0));

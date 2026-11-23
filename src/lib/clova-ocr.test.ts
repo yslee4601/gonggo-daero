@@ -52,6 +52,16 @@ it("표가 단어 중간에서 끝나도 이어지는 우대 조건을 스킬 �
   expect(result.text).toBe("우대\t유관업무 경험자\n스킬\tC++\n별도 안내");
 });
 
+it.each(["경험", "경험 강점"])("경계에 걸친 단어의 중심이 표 안에 있어도 한 번만 쓴다 (%s)", (value) => {
+  const result = readClovaPage({ inferResult: "SUCCESS",
+    tables: [{ ...box(0, 0, 100, 30), cells: [{
+      rowIndex: 0, columnIndex: 0, ...box(0, 0, 100, 30), cellTextLines: [{ cellWords: [{ inferText: value }] }],
+    }] }],
+    fields: [{ ...word("강점", 82, 7, 26), lineBreak: false }, word("우대", 114, 7)],
+  });
+  expect(result.text).toBe("경험 강점 우대");
+});
+
 describe("공고 이미지 OCR 요청", () => {
   const png = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
   const base = "https://example.apigw.ntruss.com/example/general";
